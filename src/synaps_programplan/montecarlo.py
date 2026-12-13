@@ -5,8 +5,12 @@ drivers (``OKRProgram.risk_drivers``, AACE 57R-09 style) occur with their
 probability and multiply the duration of their tasks by a triangular factor.
 Each draw is scheduled by a serial generation scheme: the accepted plan fixes
 the tie-break order, precedence, start windows and the named resources of that
-plan are respected, and the plan is not re-optimised. Milestones stay at
-duration 0, finished work does not move.
+plan are respected, and the plan is not re-optimised. A task with execution
+modes keeps the mode the plan chose: its duration is the centre of the draw and
+its demand is what the scheme books. A stand with a changeover matrix runs one
+job at a time and keeps the changeover gap between neighbours in different
+states, as the kernel and the checker do. Milestones stay at duration 0,
+finished work does not move.
 
 P50/P80/P90 are sample quantiles of that scheme and ``on_time_share`` is a
 sample frequency; neither is a proved probability. Every hard link keeps its
@@ -14,14 +18,18 @@ type and minimum lag. A draw whose earliest feasible start breaks a maximum
 lag is dropped (``scheduled_runs`` shrinks): the scheme does not re-optimise
 to repair it. Drivers that share a ``group`` use one common random number for
 occurrence, so a rarer driver in the group occurs only together with the more
-probable ones. A task's criticality index is the share of draws in which
-resource-free CPM gives it no float. Driver ranking re-runs the same draws
-(common random numbers) with one driver switched off and reports how many
-working days the P80 program finish gains.
+probable ones. A task's criticality index is the share of draws in which it
+has no float by the rule that marks critical work in the plan: network links
+plus resource links of that draw (work that starts exactly when the same
+resource, or the same stand after its changeover, is released), measured
+against the draw's finish and the hard end bounds. Driver ranking re-runs the
+same draws (common random numbers) with one driver switched off and reports
+how many working days the P80 program finish gains.
 """
 
 from __future__ import annotations
 
+import bisect
 import math
 import random
 from collections import defaultdict
@@ -149,6 +157,14 @@ class _Model:
     # Accepted-plan anchors of finished work. Simulated duration of DONE is 0,
     # so max-lag checks must use these indices, not the drawn duration.
     history: dict[str, tuple[int, int]]
+    # Planned duration of the way the plan chose: the mode's for a task with
+    # modes, the remaining work the kernel booked for started work.
+    base: dict[str, int] = field(default_factory=dict)
+    # task -> (stand, state) on stands with a changeover matrix, and the matrix.
+    stand: dict[str, tuple[str, str]] = field(default_factory=dict)
+    setup: dict[tuple[str, str, str], int] = field(default_factory=dict)
+    # End bounds the plan's critical marking uses (hard dates, horizon).
+    upper: dict[str, int] = field(default_factory=dict)
 
 
 def simulate(
@@ -275,6 +291,12 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
         if task.hard_finish is not None:
             hard_targets[task.id] = axis.boundary_after(task.hard_finish)
     lower = {task_id: window.lo for task_id, window in compiled.windows.items()}
+    base = {task_id: _planned_duration(task, rows.get(task_id), compiled) for task_id, task in tasks.items()}
+    stand = {
+        task_id: place
+        for task_id, place in compiled.stand_task.items()
+        if task_id in tasks and tasks[task_id].status is not TaskStatus.DONE
+    }
     model = _Model(
         program=program,
         compiled=compiled,
@@ -292,8 +314,27 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
             for row in plan.tasks
             if row.task_id in tasks and tasks[row.task_id].status is TaskStatus.DONE
         },
+        base=base,
+        stand=stand,
+        setup=dict(compiled.changeover_wd),
+        upper={task_id: window.hi for task_id, window in compiled.windows.items()},
     )
     return model, unbound
+
+
+def _planned_duration(task: Task, row: TaskPlan | None, compiled: Compiled) -> int:
+    """Duration the accepted plan gave this task: the centre of its draw."""
+    if task.status is TaskStatus.DONE:
+        return 0
+    if task.status is TaskStatus.IN_PROGRESS:
+        window = compiled.windows.get(task.id)
+        if window is not None:
+            return window.duration
+    if task.modes and row is not None:
+        for mode in task.modes:
+            if mode.code == row.mode_code:
+                return mode.duration_wd
+    return task.duration_wd
 
 
 def _run(
@@ -310,7 +351,7 @@ def _run(
     rng = random.Random(seed)
     out = _Runs()
     for _ in range(runs):
-        raw = _draw(rng, model.tasks, low_factor, high_factor)
+        raw = _draw(rng, model, low_factor, high_factor)
         multiplier: dict[str, float] = defaultdict(lambda: 1.0)
         occurrence = _occurrence_draws(drivers, rng)
         for driver in drivers:
@@ -324,7 +365,7 @@ def _run(
             for task_id in driver.task_ids:
                 multiplier[task_id] *= factor
         durations = {
-            task_id: _scaled(model.tasks[task_id], value, multiplier.get(task_id, 1.0))
+            task_id: _scaled(model, task_id, value, multiplier.get(task_id, 1.0))
             for task_id, value in raw.items()
         }
         placed = _schedule(model, durations)
@@ -347,28 +388,64 @@ def _run(
         if all(ends[task_id] <= bound for task_id, bound in model.hard_targets.items()):
             out.deadline_hits += 1
         if with_cpm:
-            result = cpm(
-                durations,
-                _constraints(model.program, durations),
-                {task_id: (1 if durations[task_id] == 0 else 0) for task_id in durations},
-            )
-            for task_id, slack in result.total_float.items():
-                if slack <= 0:
-                    out.critical_hits[task_id] += 1
+            for task_id in _critical(model, placed, durations):
+                out.critical_hits[task_id] += 1
     return out
 
 
-def _draw(
-    rng: random.Random, tasks: dict[str, Task], low_factor: float, high_factor: float
-) -> dict[str, float]:
+def _critical(model: _Model, placed: dict[str, int], durations: dict[str, int]) -> list[str]:
+    """Zero-float work of one draw by the plan's rule (``planner._mark_critical``)."""
+    active = {task_id for task_id in placed if model.tasks[task_id].status is not TaskStatus.DONE}
+    spans = {task_id: durations[task_id] for task_id in active}
+    arcs = [arc for arc in _constraints(model.program, durations) if arc[0] in active and arc[1] in active]
+    arcs.extend(_resource_links(model, placed, spans))
+    lower = {task_id: placed[task_id] for task_id in active}
+    upper = {task_id: model.upper[task_id] for task_id in active if task_id in model.upper}
+    result = cpm(spans, arcs, lower, upper_end=upper)
+    return [task_id for task_id in sorted(active) if result.late_start[task_id] - placed[task_id] <= 0]
+
+
+def _resource_links(
+    model: _Model, placed: dict[str, int], spans: dict[str, int]
+) -> list[tuple[str, str, int]]:
+    """A -> B when B starts exactly when A releases a resource B needs, the changeover included."""
+    users: dict[str, list[str]] = defaultdict(list)
+    for task_id in spans:
+        for resource_id in {resource_id for resource_id, _units in model.needs[task_id]}:
+            users[resource_id].append(task_id)
+    links: list[tuple[str, str, int]] = []
+    for group in users.values():
+        by_end: dict[int, list[str]] = defaultdict(list)
+        for task_id in group:
+            if spans[task_id] > 0:
+                by_end[placed[task_id] + spans[task_id]].append(task_id)
+        for task_id in group:
+            for previous in by_end.get(placed[task_id], []):
+                if previous != task_id:
+                    links.append((previous, task_id, spans[previous]))
+    jobs: dict[str, list[tuple[int, str]]] = defaultdict(list)
+    for task_id, (resource_id, _state) in model.stand.items():
+        if task_id in spans and spans[task_id] > 0:
+            jobs[resource_id].append((placed[task_id], task_id))
+    for resource_id, sequence in jobs.items():
+        sequence.sort()
+        for (prev_start, previous), (start, task_id) in zip(sequence, sequence[1:], strict=False):
+            gap = model.setup.get((resource_id, model.stand[previous][1], model.stand[task_id][1]), 0)
+            if gap > 0 and start == prev_start + spans[previous] + gap:
+                links.append((previous, task_id, spans[previous] + gap))
+    return links
+
+
+def _draw(rng: random.Random, model: _Model, low_factor: float, high_factor: float) -> dict[str, float]:
     out: dict[str, float] = {}
-    for task_id, task in tasks.items():
-        mode = task.duration_wd
+    for task_id, task in model.tasks.items():
+        mode = model.base.get(task_id, task.duration_wd)
         if task.status is TaskStatus.DONE or mode == 0:
             out[task_id] = 0.0
             continue
         if task.status is TaskStatus.IN_PROGRESS:
-            out[task_id] = float(task.remaining_wd if task.remaining_wd is not None else mode)
+            # Remaining work as the kernel booked it; started work is not redrawn.
+            out[task_id] = float(mode)
             continue
         low = max(1, round(mode * low_factor))
         high = max(low, round(mode * high_factor))
@@ -376,8 +453,9 @@ def _draw(
     return out
 
 
-def _scaled(task: Task, value: float, multiplier: float) -> int:
-    if task.status is TaskStatus.DONE or task.duration_wd == 0:
+def _scaled(model: _Model, task_id: str, value: float, multiplier: float) -> int:
+    task = model.tasks[task_id]
+    if task.status is TaskStatus.DONE or model.base.get(task_id, task.duration_wd) == 0:
         return 0
     return max(1, int(round(value * multiplier))) if value > 0 else 0
 
@@ -421,8 +499,9 @@ def _needs(
         row = rows.get(task_id)
         bound = row.bound if row is not None else {}
         pairs: list[tuple[str, int]] = []
-        missed = False
-        for demand in task.demands:
+        chosen = row.mode_code if row is not None else None
+        missed = bool(task.modes) and not any(mode.code == chosen for mode in task.modes)
+        for demand in task.demands_for(chosen):
             if demand.resource_id is not None:
                 pairs.append((demand.resource_id, demand.units))
             elif demand.skill_id is not None:
@@ -441,6 +520,8 @@ def _schedule(model: _Model, durations: dict[str, int]) -> dict[str, int] | None
     free = {rid: list(days) for rid, days in model.template.items()}
     placed: dict[str, int] = {}
     horizon = model.horizon
+    # Jobs already on each changeover stand: (start, end, state), kept sorted by start.
+    stands: dict[str, list[tuple[int, int, str]]] = defaultdict(list)
     for task_id in model.order:
         duration = durations[task_id]
         if model.tasks[task_id].status is TaskStatus.DONE:
@@ -464,17 +545,58 @@ def _schedule(model: _Model, durations: dict[str, int]) -> dict[str, int] | None
                 return None
             placed[task_id] = earliest
             continue
+        place = model.stand.get(task_id)
         start = _fit(free, model.needs[task_id], earliest, duration, horizon)
+        while start is not None and place is not None:
+            later = _stand_conflict(model, stands[place[0]], place, start, duration)
+            if later is None:
+                break
+            start = _fit(free, model.needs[task_id], later, duration, horizon)
         if start is None:
             return None
         for resource_id, units in model.needs[task_id]:
             row = free[resource_id]
             for day in range(start, start + duration):
                 row[day] -= units
+        if place is not None:
+            bisect.insort(stands[place[0]], (start, start + duration, place[1]))
         placed[task_id] = start
     if not _within_max_lags(model, placed, durations):
         return None
     return placed
+
+
+def _stand_conflict(
+    model: _Model, jobs: list[tuple[int, int, str]], place: tuple[str, str], start: int, duration: int
+) -> int | None:
+    """Next start worth trying when ``[start, start + duration)`` breaks the stand sequence.
+
+    The stand runs one job at a time and keeps the changeover gap from its
+    previous job and to its next one (``checker._check_changeover``). ``None``
+    means the slot fits. A start before the returned value cannot fit either.
+    """
+    resource_id, state = place
+    end = start + duration
+    previous: tuple[int, str] | None = None
+    following: tuple[int, int, str] | None = None
+    for job_start, job_end, job_state in jobs:
+        if job_end <= start:
+            previous = (job_end, job_state)
+        elif job_start >= end:
+            following = (job_start, job_end, job_state)
+            break
+        else:
+            return job_end
+    options: list[int] = []
+    if previous is not None:
+        ready = previous[0] + model.setup.get((resource_id, previous[1], state), 0)
+        if start < ready:
+            options.append(ready)
+    if following is not None:
+        gap = model.setup.get((resource_id, state, following[2]), 0)
+        if options or end + gap > following[0]:
+            options.append(following[1])
+    return min(options) if options else None
 
 
 def _within_max_lags(model: _Model, placed: dict[str, int], durations: dict[str, int]) -> bool:

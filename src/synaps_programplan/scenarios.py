@@ -367,6 +367,8 @@ def compare(program: OKRProgram, plans: list[PlanResult]) -> list[dict[str, obje
                     "shift_sum_wd": kpi.shift_sum_wd,
                     "shift_max_wd": kpi.shift_max_wd,
                     "peak_load_pct": peak,
+                    "pool_peak_pct": kpi.pool_peak_pct,
+                    "pool_limit_days": kpi.pool_limit_days,
                     "project_finish": {k: v.isoformat() for k, v in kpi.project_finish.items()},
                 }
             )

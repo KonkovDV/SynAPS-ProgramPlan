@@ -100,6 +100,15 @@ class ResourceKPI(_Strict):
     overload_days: int
 
 
+class PoolKPI(_Strict):
+    """Load of one competence pool: all people who have the skill, as the kernel limits it."""
+
+    skill_id: str
+    peak_pct: float
+    mean_pct: float
+    limit_days: int
+
+
 class KPI(_Strict):
     program_finish: date | None
     project_finish: dict[str, date]
@@ -110,6 +119,12 @@ class KPI(_Strict):
     moved_count: int
     shift_sum_wd: int
     shift_max_wd: int
+    # Competence pools: the level at which variant B keeps its reserve. ``None``
+    # when no work asks for a skill; then the per-resource load is the measure.
+    pools: list[PoolKPI] = Field(default_factory=list)
+    pool_peak_pct: float | None = None
+    # Working days, up to the plan's end, on which at least one pool has no spare capacity.
+    pool_limit_days: int | None = None
 
 
 class CauseKind(StrEnum):

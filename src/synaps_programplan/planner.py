@@ -35,6 +35,7 @@ from synaps_programplan.result import (
     MilestoneKPI,
     Outcome,
     PlanResult,
+    PoolKPI,
     ResourceKPI,
     Severity,
     TaskPlan,
@@ -666,7 +667,7 @@ def _mark_critical(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]
         d_src, d_dst = durations[edge.src_task_id], durations[edge.dst_task_id]
         base = {"FS": d_src, "SS": 0, "FF": d_src - d_dst, "SF": -d_dst}[edge.type.value]
         arcs.append((edge.src_task_id, edge.dst_task_id, base + edge.lag_wd))
-    arcs.extend(_resource_links(program, by_id))
+    arcs.extend(_resource_links(program, by_id, compiled))
     lower = {task_id: row.start_index for task_id, row in by_id.items()}
     upper = {task_id: compiled.windows[task_id].hi for task_id in by_id}
     result = cpm(durations, arcs, lower, upper_end=upper)
@@ -676,8 +677,14 @@ def _mark_critical(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]
         row.critical = slack <= 0
 
 
-def _resource_links(program: OKRProgram, rows: dict[str, TaskPlan]) -> list[tuple[str, str, int]]:
-    """A -> B when B starts exactly when A ends and both use the same resource."""
+def _resource_links(
+    program: OKRProgram, rows: dict[str, TaskPlan], compiled: Compiled | None = None
+) -> list[tuple[str, str, int]]:
+    """A -> B when B starts exactly when A ends and both use the same resource.
+
+    On a stand with a changeover matrix B may also start exactly when the
+    changeover after A ends: that gap is owed to A, so the link carries it.
+    """
     users: dict[str, list[TaskPlan]] = defaultdict(list)
     tasks = {task.id: task for task in program.tasks}
     for task_id, row in rows.items():
@@ -694,6 +701,27 @@ def _resource_links(program: OKRProgram, rows: dict[str, TaskPlan]) -> list[tupl
             for previous in by_end.get(row.start_index, []):
                 if previous.task_id != row.task_id and previous.end_index > previous.start_index:
                     links.append((previous.task_id, row.task_id, previous.end_index - previous.start_index))
+    if compiled is not None and compiled.stand_task:
+        links.extend(_changeover_links(compiled, rows))
+    return links
+
+
+def _changeover_links(compiled: Compiled, rows: dict[str, TaskPlan]) -> list[tuple[str, str, int]]:
+    """A -> B on a changeover stand when B starts exactly when the changeover after A ends."""
+    jobs: dict[str, list[TaskPlan]] = defaultdict(list)
+    for task_id, (resource_id, _state) in compiled.stand_task.items():
+        job = rows.get(task_id)
+        if job is not None and job.end_index > job.start_index:
+            jobs[resource_id].append(job)
+    links: list[tuple[str, str, int]] = []
+    for resource_id, sequence in jobs.items():
+        sequence.sort(key=lambda item: (item.start_index, item.task_id))
+        for previous, current in zip(sequence, sequence[1:], strict=False):
+            states = (compiled.stand_task[previous.task_id][1], compiled.stand_task[current.task_id][1])
+            gap = compiled.changeover_wd.get((resource_id, *states), 0)
+            if gap > 0 and current.start_index == previous.end_index + gap:
+                span = previous.end_index - previous.start_index
+                links.append((previous.task_id, current.task_id, span + gap))
     return links
 
 
@@ -729,6 +757,7 @@ def compute_kpi(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]) -
             )
         )
     resources = _resource_kpis(program, compiled, rows)
+    pools, limit_days = _pool_kpis(program, compiled, rows)
     shifts = [abs(row.shift_wd) for row in rows if row.shift_wd]
     return KPI(
         program_finish=max(project_finish.values()) if project_finish else None,
@@ -740,6 +769,9 @@ def compute_kpi(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]) -
         moved_count=len(shifts),
         shift_sum_wd=sum(shifts),
         shift_max_wd=max(shifts, default=0),
+        pools=pools,
+        pool_peak_pct=max((pool.peak_pct for pool in pools), default=None),
+        pool_limit_days=limit_days if pools else None,
     )
 
 
@@ -758,6 +790,46 @@ def resource_profiles(program: OKRProgram, compiled: Compiled, rows: list[TaskPl
             for day in range(max(0, row.start_index), min(horizon, row.end_index)):
                 load[rid][day] += demand.units
     return load
+
+
+def _pool_kpis(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]) -> tuple[list[PoolKPI], int]:
+    """Daily demand of each skill against the calendars of everyone who has it.
+
+    A person holds capacity in every pool of their skills, the same way the
+    kernel bounds each pool. Days count up to the end of the plan.
+    """
+    tasks = {task.id: task for task in program.tasks}
+    last = min(len(compiled.axis), max((row.end_index for row in rows), default=0))
+    demand: dict[str, list[int]] = {}
+    for row in rows:
+        task = tasks[row.task_id]
+        if task.status is TaskStatus.DONE:
+            continue
+        for item in task.demands_for(row.mode_code):
+            if item.skill_id is None:
+                continue
+            profile = demand.setdefault(item.skill_id, [0] * last)
+            for day in range(max(0, row.start_index), min(last, row.end_index)):
+                profile[day] += item.units
+    pools: list[PoolKPI] = []
+    tight = [False] * last
+    for skill_id in sorted(demand):
+        members = [r.id for r in program.resources if skill_id in r.skills]
+        available = [sum(compiled.availability[m][day] for m in members) for day in range(last)]
+        used = demand[skill_id]
+        ratios = [u / a for u, a in zip(used, available, strict=True) if a > 0]
+        total = sum(available)
+        full = [a > 0 and u >= a for u, a in zip(used, available, strict=True)]
+        tight = [old or new for old, new in zip(tight, full, strict=True)]
+        pools.append(
+            PoolKPI(
+                skill_id=skill_id,
+                peak_pct=round(100 * max(ratios, default=0.0), 1),
+                mean_pct=round(100 * sum(used) / total, 1) if total else 0.0,
+                limit_days=sum(full),
+            )
+        )
+    return pools, sum(tight)
 
 
 def _resource_kpis(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]) -> list[ResourceKPI]:

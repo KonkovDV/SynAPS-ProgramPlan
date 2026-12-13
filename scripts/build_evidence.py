@@ -36,7 +36,7 @@ COUNT_PATTERNS: dict[str, list[str]] = {
     "README.en.md": [r"Automated tests: (\d+)\."],
     "docs/quality-assurance.md": [
         r"Набор `tests/` \((\d+) тест",
-        r"Linux, Python 3\.13: (\d+) тест",
+        r"Linux, Python 3\.\d+: (\d+) тест",
         r"5 010 работах, (\d+) тест",
     ],
     "docs/gap-register.md": [r"(\d+) тест"],
@@ -62,6 +62,33 @@ _MONTHS = (
 def ru_date(iso: str) -> str:
     year, month, day = iso.split("-")
     return f"{day}.{month}.{year}"
+
+
+def ru_plural(count: int, one: str, few: str, many: str) -> str:
+    """Russian noun form for a count: 1 работа, 2 работы, 5 работ, 11 работ, 21 работа."""
+    if 11 <= count % 100 <= 14:
+        return many
+    if count % 10 == 1:
+        return one
+    if 2 <= count % 10 <= 4:
+        return few
+    return many
+
+
+def ru_days(count: int) -> str:
+    return f"{count} {ru_plural(count, 'рабочий день', 'рабочих дня', 'рабочих дней')}"
+
+
+def ru_moved(count: int) -> str:
+    verb = ru_plural(count, "сдвинута", "сдвинуты", "сдвинуто")
+    return f"{verb} {count} {ru_plural(count, 'работа', 'работы', 'работ')}"
+
+
+def ru_load(row: dict[str, Any]) -> str:
+    """How the demo script states the load impact of one variant."""
+    peak = float(row["pool_peak_pct"])
+    shown = f"{peak:.0f}" if peak.is_integer() else f"{peak:.1f}".replace(".", ",")
+    return f"пик загрузки пулов {shown} % и {ru_days(int(row['pool_limit_days']))} без запаса"
 
 
 def en_date(iso: str) -> str:
@@ -113,7 +140,9 @@ def _java() -> str | None:
         encoding="utf-8",
         errors="replace",
     )
-    lines = (proc.stderr or proc.stdout).splitlines()
+    # The JVM prints "Picked up JAVA_TOOL_OPTIONS: ..." first when that variable
+    # is set; it describes the machine, not the Java version.
+    lines = [line for line in (proc.stderr or proc.stdout).splitlines() if not line.startswith("Picked up ")]
     return lines[0] if lines else None
 
 
@@ -152,6 +181,8 @@ def demo_record(directory: Path) -> dict[str, Any]:
             "finish": finish,
             "tardiness_wd": None if kpi is None else kpi.tardiness_wd,
             "moved_tasks": None if kpi is None else kpi.moved_count,
+            "pool_peak_pct": None if kpi is None else kpi.pool_peak_pct,
+            "pool_limit_days": None if kpi is None else kpi.pool_limit_days,
             "plan_hash": result.evidence.get("plan_hash"),
         }
     risk = json.loads((directory / "risk_A.json").read_text(encoding="utf-8"))
@@ -199,20 +230,20 @@ def document_gaps(evidence: dict[str, Any]) -> list[str]:
     row_p = plans["P"]
     deadline = demo["infeasible_dates"][0]
     _need(readme, ru_date(row_a["finish"]), "README.md", gaps)
-    _need(readme, f"просрочка вех {row_a['tardiness_wd']} рабочих дней", "README.md", gaps)
-    _need(readme, f"сдвинута {row_a['moved_tasks']} работа", "README.md", gaps)
+    _need(readme, f"просрочка вех {ru_days(row_a['tardiness_wd'])}", "README.md", gaps)
+    _need(readme, ru_moved(row_a["moved_tasks"]), "README.md", gaps)
     _need(readme, ru_date(demo["risk_p80"]), "README.md", gaps)
     _need(readme, ru_date(deadline), "README.md", gaps)
     _need(
         script,
-        f"окончание {ru_date(row_b['finish'])} и просрочка {row_b['tardiness_wd']} рабочих дней",
+        f"окончание {ru_date(row_b['finish'])} и просрочка {ru_days(row_b['tardiness_wd'])}",
         "demo-script.md",
         gaps,
     )
     _need(
         script,
         f"{ru_date(row_a['finish'])}, просрочка вех {row_a['tardiness_wd']} р.д., "
-        f"сдвинута {row_a['moved_tasks']} работа",
+        f"{ru_moved(row_a['moved_tasks'])}",
         "demo-script.md",
         gaps,
     )
@@ -231,15 +262,20 @@ def document_gaps(evidence: dict[str, Any]) -> list[str]:
         )
     if row_p["claim"] == "OPTIMAL":
         _need(script, "Вердикт `OPTIMAL` у «Приоритета»", "demo-script.md", gaps)
+    for row in (row_a, row_b):
+        if row.get("pool_peak_pct") is not None:
+            _need(script, ru_load(row), "demo-script.md", gaps)
     _need(script, ru_date(demo["risk_p80"]), "demo-script.md", gaps)
     _need(script, f"{demo['top_driver_p80_gain_wd']} р.д.", "demo-script.md", gaps)
     _need(script, ru_date(deadline), "demo-script.md", gaps)
     counts = demo["conflicts"]
+    shared, pools = counts["SHARED_CONTENTION"], counts["SKILL_POOL_OVERLOAD"]
+    links, deadlines = counts["LINK_BROKEN"], counts["DEADLINE_AT_RISK"]
     conflict_line = (
-        f"{counts['SHARED_CONTENTION']} споров за общий ресурс, "
-        f"{counts['SKILL_POOL_OVERLOAD']} перегрузок пулов специалистов, "
-        f"{counts['LINK_BROKEN']} разорванные связи, "
-        f"{counts['DEADLINE_AT_RISK']} срока под угрозой"
+        f"{shared} {ru_plural(shared, 'спор', 'спора', 'споров')} за общий ресурс, "
+        f"{pools} {ru_plural(pools, 'перегрузка', 'перегрузки', 'перегрузок')} пулов специалистов, "
+        f"{links} {ru_plural(links, 'разорванная связь', 'разорванные связи', 'разорванных связей')}, "
+        f"{deadlines} {ru_plural(deadlines, 'срок', 'срока', 'сроков')} под угрозой"
     )
     _need(script, conflict_line, "demo-script.md", gaps)
     _need(english, en_date(row_a["finish"]), "README.en.md", gaps)

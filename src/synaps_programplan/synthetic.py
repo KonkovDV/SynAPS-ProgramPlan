@@ -68,7 +68,7 @@ class SyntheticSpec:
     maintenance: int = 1
     enterprises: tuple[str, ...] = ()
     seed: int = 7
-    start: date = date(2026, 10, 5)
+    start: date = date(2026, 12, 14)
     horizon_end: date = date(2029, 12, 28)
     infeasible: bool = False
 

@@ -203,6 +203,10 @@ def test_zero_uncertainty_reproduces_the_accepted_plan() -> None:
     assert risk.program_finish["p50"] == accepted.kpi.program_finish
     for item in risk.milestone_risk:
         assert item.p50 == accepted.task(item.task_id).finish
+    # The draw marks the same critical work as the plan, resource links included.
+    critical = {task_id for task_id, share in risk.criticality.items() if share == 1.0}
+    assert critical == {row.task_id for row in accepted.tasks if row.critical}
+    assert all(share in (0.0, 1.0) for share in risk.criticality.values())
 
 
 def test_earliest_start_bounds_the_simulation() -> None:
@@ -217,3 +221,103 @@ def test_dangling_task_is_a_quality_warning() -> None:
     codes = [item["code"] for item in found["issues"]]
     assert "DANGLING" in codes
     assert "NO_RESOURCES" in codes
+
+
+def test_zero_uncertainty_keeps_the_mode_the_plan_chose() -> None:
+    from synaps_programplan.model import ExecutionMode
+
+    # The plan puts b on the stand after a; the manual mode would take 20 days.
+    chooser = task(
+        "b",
+        3,
+        modes=[
+            ExecutionMode(code="stand", duration_wd=3, demands=uses("st")),
+            ExecutionMode(code="manual", duration_wd=20),
+        ],
+    )
+    prog = program(
+        [task("a", 3, demands=uses("st")), chooser, task("fin", 0)],
+        [dep("a", "fin"), dep("b", "fin")],
+        resources=[stand()],
+    )
+    accepted = plan(prog, SolveConfig(time_limit_s=10))
+    assert accepted.outcome.ok and accepted.kpi is not None
+    assert accepted.task("b").mode_code == "stand"
+    risk = simulate(prog, accepted, runs=4, seed=1, low_factor=1, high_factor=1, rank_drivers=False)
+    assert risk.program_finish["p50"] == accepted.kpi.program_finish == date(2026, 10, 12)
+    assert risk.unbound_tasks == []
+
+
+def test_zero_uncertainty_keeps_a_longer_mode_the_plan_chose() -> None:
+    from synaps_programplan.model import ExecutionMode
+
+    chooser = task(
+        "pick",
+        2,
+        modes=[
+            ExecutionMode(code="fast", duration_wd=2, demands=uses("st")),
+            ExecutionMode(code="alone", duration_wd=4),
+        ],
+    )
+    prog = program(
+        [task("hold", 5, demands=uses("st")), chooser, task("end", 0)],
+        [dep("pick", "end"), dep("hold", "end")],
+        resources=[stand()],
+    )
+    accepted = plan(prog, SolveConfig(time_limit_s=10))
+    assert accepted.outcome.ok and accepted.kpi is not None
+    risk = simulate(prog, accepted, runs=4, seed=1, low_factor=1, high_factor=1, rank_drivers=False)
+    assert risk.program_finish["p50"] == accepted.kpi.program_finish
+
+
+def test_zero_uncertainty_keeps_the_stand_changeover() -> None:
+    from synaps_programplan.model import Changeover, StandState
+
+    states = [
+        StandState(id="alpha", resource_id="st", code="ALPHA"),
+        StandState(id="beta", resource_id="st", code="BETA"),
+    ]
+    matrix = [
+        Changeover(resource_id="st", from_state_id="alpha", to_state_id="beta", duration_wd=4),
+        Changeover(resource_id="st", from_state_id="beta", to_state_id="alpha", duration_wd=4),
+    ]
+    jobs = [
+        task("a", 2, demands=uses("st"), stand_state_id="alpha"),
+        task("b", 2, demands=uses("st"), stand_state_id="beta"),
+    ]
+    prog = program(jobs, resources=[stand()], stand_states=states, changeovers=matrix)
+    accepted = plan(prog, SolveConfig(time_limit_s=10))
+    assert accepted.outcome.ok and accepted.kpi is not None
+    # Two days, four days of changeover, two days: the stand is free on day 8.
+    assert accepted.kpi.program_finish == date(2026, 10, 14)
+    risk = simulate(prog, accepted, runs=4, seed=1, low_factor=1, high_factor=1, rank_drivers=False)
+    assert risk.program_finish["p50"] == accepted.kpi.program_finish
+    # Both jobs drive the finish through the stand, as the plan marks them.
+    assert {row.task_id for row in accepted.tasks if row.critical} == {"a", "b"}
+    assert risk.criticality == {"a": 1.0, "b": 1.0}
+
+
+def test_criticality_follows_the_shared_resource_like_the_plan() -> None:
+    # No network link: b waits for the stand that a holds.
+    prog = program(
+        [task("a", 3, demands=uses("st")), task("b", 2, demands=uses("st"))],
+        resources=[stand()],
+    )
+    accepted = plan(prog, SolveConfig(time_limit_s=10))
+    assert accepted.outcome.ok
+    assert all(row.critical for row in accepted.tasks)
+    risk = simulate(prog, accepted, runs=4, seed=1, low_factor=1, high_factor=1, rank_drivers=False)
+    assert risk.criticality == {"a": 1.0, "b": 1.0}
+
+
+def test_work_with_float_is_not_critical_in_the_draws() -> None:
+    prog = program(
+        [task("long", 6), task("short", 2), task("end", 0)],
+        [dep("long", "end"), dep("short", "end")],
+    )
+    accepted = plan(prog, SolveConfig(time_limit_s=10))
+    assert accepted.outcome.ok
+    risk = simulate(prog, accepted, runs=4, seed=1, low_factor=1, high_factor=1, rank_drivers=False)
+    assert risk.criticality["long"] == 1.0
+    assert risk.criticality["short"] == 0.0
+    assert accepted.task("short").critical is False

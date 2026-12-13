@@ -137,9 +137,11 @@ function banner(){let h="";
  if(D.witness&&D.witness.infeasible)h+=`<div class="warnbox"><b>Программа невыполнима при текущих требованиях.</b> ${esc(D.witness.text)}<ul>${(D.witness.witness||[]).map(w=>`<li>${esc(w.text)}${w.suggestion?" → "+esc(w.suggestion):""}</li>`).join("")}</ul>${D.witness.minimal?"":"<span class='mute'>(набор может быть не минимальным: часть проверок не завершилась за лимит времени)</span>"}</div>`;
  h+=`<div class="small mute">План публикуется только если решатель вернул допустимое решение, проверка ядра SynAPS чиста и независимая доменная проверка не нашла жёстких нарушений. Ручные правки проверяются той же независимой проверкой.</div>`;
  $("banner").innerHTML=h}
-function cmp(){const rows=D.comparison;const cols=[["label","Вариант"],["claim","Вердикт"],["program_finish","Окончание программы"],["late_milestones","Просрочено вех"],["tardiness_wd","Просрочка, р.д."],["moved_tasks","Сдвинуто работ"],["shift_sum_wd","Σ сдвигов, р.д."],["shift_max_wd","Макс. сдвиг"],["peak_load_pct","Пик загрузки, %"]];
- const best={};["late_milestones","tardiness_wd","moved_tasks","shift_sum_wd","peak_load_pct"].forEach(k=>{const v=rows.filter(r=>r.ok&&r[k]!=null).map(r=>r[k]);if(v.length)best[k]=Math.min(...v)});
- $("cmp").innerHTML="<tr>"+cols.map(c=>`<th>${c[1]}</th>`).join("")+"</tr>"+rows.map(r=>"<tr>"+cols.map(([k])=>{let v=r[k];
+const LOADCOL={pool_peak_pct:"Самый высокий за план дневной спрос на одну компетенцию — доля всех людей с этим навыком",pool_limit_days:"Рабочие дни, когда хотя бы одна компетенция занята полностью: любая внеплановая работа этих людей сдвинет график",peak_load_pct:"Самая высокая дневная загрузка одного ресурса"};
+function loadCols(rows){return rows.some(r=>r.pool_peak_pct!=null)?[["pool_peak_pct","Пик пулов специалистов, %"],["pool_limit_days","Дней без запаса"]]:[["peak_load_pct","Пик загрузки, %"]]}
+function cmp(){const rows=D.comparison;const cols=[["label","Вариант"],["claim","Вердикт"],["program_finish","Окончание программы"],["late_milestones","Просрочено вех"],["tardiness_wd","Просрочка, р.д."],["moved_tasks","Сдвинуто работ"],["shift_sum_wd","Σ сдвигов, р.д."],["shift_max_wd","Макс. сдвиг"],...loadCols(rows)];
+ const best={};["late_milestones","tardiness_wd","moved_tasks","shift_sum_wd","peak_load_pct","pool_peak_pct","pool_limit_days"].forEach(k=>{const v=rows.filter(r=>r.ok&&r[k]!=null).map(r=>r[k]);if(v.length)best[k]=Math.min(...v)});
+ $("cmp").innerHTML="<tr>"+cols.map(c=>`<th${LOADCOL[c[0]]?` title="${esc(LOADCOL[c[0]])}"`:""}>${c[1]}</th>`).join("")+"</tr>"+rows.map(r=>"<tr>"+cols.map(([k])=>{let v=r[k];
   if(k==="claim")v=`<span class="badge ${esc(v)}">${esc(v)}</span>`+(r.duplicate_of?` <span class="mute small">= ${esc(r.duplicate_of)}</span>`:"");
   else if(k==="program_finish")v=fmt(v);else v=v==null?"—":esc(v);
   const b=best[k]!=null&&r[k]===best[k]&&r.ok?" style='font-weight:700;color:var(--ok)'":"";return `<td${b}>${v}</td>`}).join("")+"</tr>").join("")}
@@ -152,7 +154,8 @@ function kpis(){const s=cur();if(!s){$("kpis").innerHTML="<div class='mute'>Не
  const items=kpiItems(k);Object.entries(k.project_finish||{}).forEach(([p,d])=>items.push(["Окончание "+(projName[p]||p),fmt(d)]));
  $("kpis").innerHTML=items.map(([a,b])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(a)}</span></div>`).join("")}
 const peakOf=k=>Math.max(0,...((k&&k.resources)||[]).map(r=>r.peak_pct));
-function kpiItems(k){return [["Окончание программы",fmt(k.program_finish)],["Просрочено вех/сроков",k.late_count],["Суммарная просрочка, р.д.",k.tardiness_wd],["Сдвинуто работ",k.moved_count],["Σ сдвигов, р.д.",k.shift_sum_wd],["Пик загрузки ресурса, %",peakOf(k).toFixed(0)]]}
+const loadItems=k=>k.pool_peak_pct!=null?[["Пик загрузки пулов специалистов, %",Math.round(k.pool_peak_pct)],["Дней без запаса у специалистов",k.pool_limit_days]]:[["Пик загрузки ресурса, %",Math.round(peakOf(k))]];
+function kpiItems(k){return [["Окончание программы",fmt(k.program_finish)],["Просрочено вех/сроков",k.late_count],["Суммарная просрочка, р.д.",k.tardiness_wd],["Сдвинуто работ",k.moved_count],["Σ сдвигов, р.д.",k.shift_sum_wd],...loadItems(k)]}
 const tip=$("tip");function showTip(e,h){tip.innerHTML=h;tip.style.display="block";const x=Math.min(e.clientX+14,innerWidth-440);tip.style.left=x+"px";tip.style.top=(e.clientY+14)+"px"}function hideTip(){tip.style.display="none"}
 function taskTip(t){let h=`<b>${esc(t.name)}</b><br>${esc(projName[t.project]||t.project)} · ${t.milestone?"веха "+fmt(t.finish):fmt(t.start)+" — "+fmt(t.finish)+" ("+t.duration+" р.д.)"}`;
  if(t.edited)h+=`<br><b>Правка:</b> было ${t.milestone?fmt(t.orig.finish):fmt(t.orig.start)+" — "+fmt(t.orig.finish)}`;
@@ -182,7 +185,7 @@ function editChanged(){const s=cur(),n=Object.keys(edits()).length;
  $("editRepair").disabled=!n||!may("repair");$("decAccept").disabled=!may("decide")||n>0;
  clearTimeout(checkTimer);if(!n){$("editResult").innerHTML="";return}
  checkTimer=setTimeout(WB()?remoteCheck:localCheck,WB()?250:0)}
-function kpiDelta(k0,k){const rows=[["Окончание программы",k0.program_finish,k.program_finish,true],["Просрочено вех/сроков",k0.late_count,k.late_count],["Суммарная просрочка, р.д.",k0.tardiness_wd,k.tardiness_wd],["Сдвинуто работ",k0.moved_count,k.moved_count],["Пик загрузки ресурса, %",+peakOf(k0).toFixed(0),+peakOf(k).toFixed(0)]];
+function kpiDelta(k0,k){const load=loadItems(k0).map(([l,a],i)=>[l,a,(loadItems(k)[i]||[])[1]]);const rows=[["Окончание программы",k0.program_finish,k.program_finish,true],["Просрочено вех/сроков",k0.late_count,k.late_count],["Суммарная просрочка, р.д.",k0.tardiness_wd,k.tardiness_wd],["Сдвинуто работ",k0.moved_count,k.moved_count],...load];
  return `<table class="small" style="width:auto"><tr><th>Показатель</th><th>Вариант</th><th>С правками</th></tr>`+rows.map(([l,a,b,isDate])=>{const worse=isDate?(b>a):(b>a),better=isDate?(b<a):(b<a);
   return `<tr><td>${l}</td><td>${isDate?fmt(a):esc(a)}</td><td class="${worse?"delta-bad":better?"delta-good":""}">${isDate?fmt(b):esc(b)}</td></tr>`}).join("")+"</table>"}
 function violList(vs){const hard=vs.filter(v=>v.severity==="hard"),rest=vs.filter(v=>v.severity!=="hard");const show=hard.concat(rest).slice(0,30);
