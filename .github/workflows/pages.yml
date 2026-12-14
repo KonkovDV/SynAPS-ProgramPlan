@@ -1,18 +1,20 @@
 name: pages
 
-# Publishes site/ with the deck and the screenshots to GitHub Pages.
+# Builds the site from site/ with the deck and the screenshots on every change,
+# so a branch can be looked at before it is merged: the github-pages artifact of
+# the run is the site as it would be published. Only main is published.
 # In the repository settings, Pages must take its source from GitHub Actions.
 
 on:
   push:
-    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -29,6 +31,7 @@ jobs:
           path: _site
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
