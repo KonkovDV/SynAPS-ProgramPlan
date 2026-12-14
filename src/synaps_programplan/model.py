@@ -171,10 +171,20 @@ class Task(_Strict):
     test_article_id: str | None = None
     deliverable: str | None = None
     acceptance_doc: str | None = None
+    # Critical element (КЭ) of the product that this task advances, and the
+    # technology readiness level (УГТ, ГОСТ Р 58048) the element reaches once
+    # the task is finished. A level is reached when every task marked with it
+    # is finished, so a readiness criterion can be several control events.
+    critical_element: str | None = Field(default=None, min_length=1, max_length=80)
+    trl_level: int | None = Field(default=None, ge=1, le=9)
     domain_attributes: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
+        if self.trl_level is not None and self.critical_element is None:
+            raise ValueError(
+                f"task {self.id} names readiness level {self.trl_level} without a critical element"
+            )
         if self.kind is TaskKind.MILESTONE and self.duration_wd != 0:
             raise ValueError(f"milestone {self.id} must have duration_wd = 0")
         if self.kind is TaskKind.MILESTONE and (self.demands or self.modes):
@@ -226,6 +236,10 @@ class Task(_Strict):
             data.pop("modes", None)
         if isinstance(data, dict) and data.get("stand_state_id") is None:
             data.pop("stand_state_id", None)
+        if isinstance(data, dict):
+            for key in ("critical_element", "trl_level"):
+                if data.get(key) is None:
+                    data.pop(key, None)
         return data
 
     def demands_for(self, mode_code: str | None) -> list[Demand]:

@@ -2,6 +2,8 @@
 
 Sheets: Program, Projects, WBS, Tasks, Demands, Dependencies, Resources, Skills,
 Exceptions, Risks, Products, Configurations, Articles (the last four are optional).
+The columns ``critical_element`` and ``trl_level`` of Tasks are optional too:
+older workbooks without them are read as before.
 Dates are ISO ``YYYY-MM-DD``. Several skills in one cell are
 separated by ``;``. An empty id cell or a row whose first cell starts with
 ``#`` is skipped, so the template can carry a comment row.
@@ -93,6 +95,8 @@ _SHEETS: dict[str, list[str]] = {
         "product_id",
         "configuration_id",
         "test_article_id",
+        "critical_element",
+        "trl_level",
     ],
     "Products": ["id", "project_id", "code", "name"],
     "Configurations": ["id", "product_id", "code", "name"],
@@ -128,9 +132,29 @@ def write_excel(program: OKRProgram, path: Path) -> None:
         sheet = book.create_sheet(title)
         sheet.append(headers)
         for row in rows[title]:
-            sheet.append([row.get(header) for header in headers])
+            append_text_safe(sheet, [row.get(header) for header in headers])
         sheet.freeze_panes = "A2"
     book.save(path)
+
+
+# A cell that starts with one of these is read by Excel as a formula when it is
+# typed or edited; "\t" and "\r" hide such a start from the eye.
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def append_text_safe(sheet: Any, values: list[Any]) -> None:
+    """Append a row whose text stays text.
+
+    Names and codes come from imported plans. openpyxl stores a string that
+    starts with ``=`` as a formula, and Excel treats ``+``, ``-`` and ``@`` the
+    same way once the cell is edited. Such a cell is written as a string with a
+    quote prefix, so ``=HYPERLINK(...)`` in a task name stays a name.
+    """
+    sheet.append(values)
+    for cell in sheet[sheet.max_row]:
+        if isinstance(cell.value, str) and cell.value.startswith(_FORMULA_START):
+            cell.data_type = "s"
+            cell.quotePrefix = True
 
 
 def read_excel(path: Path, *, provenance: Provenance | None = None) -> OKRProgram:
@@ -182,6 +206,8 @@ def read_excel(path: Path, *, provenance: Provenance | None = None) -> OKRProgra
                 product_id=_opt(row, "product_id"),
                 configuration_id=_opt(row, "configuration_id"),
                 test_article_id=_opt(row, "test_article_id"),
+                critical_element=_opt(row, "critical_element"),
+                trl_level=_optional_int(row, "trl_level"),
             )
         )
     return OKRProgram(
@@ -361,6 +387,8 @@ def _rows(program: OKRProgram) -> dict[str, list[dict[str, Any]]]:
                 "product_id": t.product_id,
                 "configuration_id": t.configuration_id,
                 "test_article_id": t.test_article_id,
+                "critical_element": t.critical_element,
+                "trl_level": t.trl_level,
             }
             for t in program.tasks
         ],

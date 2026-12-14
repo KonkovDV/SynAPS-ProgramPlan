@@ -23,6 +23,7 @@ from synaps_programplan.model import OKRProgram, TaskStatus, required_changeover
 from synaps_programplan.montecarlo import RiskResult
 from synaps_programplan.planner import resource_profiles
 from synaps_programplan.publish import attestation_error
+from synaps_programplan.readiness import readiness_map
 from synaps_programplan.result import PlanResult
 from synaps_programplan.scenarios import compare
 from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_COMMIT, VERSION
@@ -106,6 +107,7 @@ def report_data(
             entry["load"] = {rid: values[:last] for rid, values in load.items()}
             entry["kpi"] = result.kpi.model_dump(mode="json") if result.kpi else None
             entry["violations"] = [v.model_dump(mode="json") for v in result.violations]
+            entry["readiness"] = [step.as_dict() for step in readiness_map(program, result)]
         scenarios.append(entry)
     edges = [
         {

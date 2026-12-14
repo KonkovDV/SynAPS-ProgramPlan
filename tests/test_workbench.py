@@ -322,6 +322,7 @@ def test_download_refuses_a_plan_whose_hash_was_rewritten(tmp_path: Path) -> Non
     assert "plan_hash" in response.json()["detail"]
     exported = client.get(f"/api/plans/{scenario_id}/mspdi")
     assert exported.status_code == 409
+    assert client.get(f"/api/plans/{scenario_id}/xlsx").status_code == 409
 
 
 def test_local_workbench_serves_the_report_and_checks(tmp_path: Path) -> None:
@@ -345,6 +346,9 @@ def test_local_workbench_serves_the_report_and_checks(tmp_path: Path) -> None:
     assert good["ok"]
     assert client.post("/api/check", json={"scenario": "nope", "moves": {}}).status_code == 404
     assert client.get(f"/api/plans/{accepted_id}/mspdi").text.startswith("<?xml")
+    workbook = client.get(f"/api/plans/{accepted_id}/xlsx")
+    assert workbook.status_code == 200 and workbook.content.startswith(b"PK")
+    assert workbook.headers["content-type"].startswith("application/vnd.openxmlformats")
 
 
 def test_local_workbench_rejects_foreign_host_headers(tmp_path: Path) -> None:

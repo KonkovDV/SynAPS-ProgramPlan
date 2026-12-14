@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from synaps_programplan.calendar import WorkCalendar, WorkdayAxis
 from synaps_programplan.model import OKRProgram, TaskStatus
+from synaps_programplan.readiness import unlinked_levels
 
 
 @dataclass(frozen=True)
@@ -152,6 +153,15 @@ def quality_issues(
                     )
                 )
                 break
+    for element, lower, higher, loose in unlinked_levels(program):
+        out.append(
+            QualityIssue(
+                "READINESS_UNLINKED",
+                f"КЭ «{element}»: событие УГТ {higher} не связано с событием УГТ {lower}; "
+                "без связи план может достичь уровней не по порядку",
+                loose[:50],
+            )
+        )
     return out
 
 

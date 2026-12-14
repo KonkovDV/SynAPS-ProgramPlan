@@ -43,6 +43,7 @@ from synaps_programplan.edits import ReplanMode, check_moves, repair_with_moves
 from synaps_programplan.evidence import fingerprint
 from synaps_programplan.io import load_plan, save_plan
 from synaps_programplan.io.mspdi import write_plan_mspdi
+from synaps_programplan.io.plan_excel import write_plan_excel
 from synaps_programplan.journal import (
     JournalError,
     append_decision,
@@ -480,6 +481,20 @@ def create_app(bench: Workbench) -> FastAPI:
             body,
             media_type="application/xml",
             headers={"Content-Disposition": f'attachment; filename="plan_{scenario_id}.xml"'},
+        )
+
+    @app.get("/api/plans/{scenario_id}/xlsx")
+    def plan_xlsx(scenario_id: str, who: User) -> Response:
+        _allowed(who, "view")
+        result = bench.accepted(scenario_id)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "plan.xlsx"
+            write_plan_excel(bench.program_of(result), result, path)
+            body = path.read_bytes()
+        return Response(
+            body,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="plan_{scenario_id}.xlsx"'},
         )
 
     return app

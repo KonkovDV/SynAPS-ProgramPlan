@@ -24,7 +24,7 @@ def _demo(tmp_path: Path) -> Path:
     save_plan(result, tmp_path / "plan_A.json")
     stamp = str(result.evidence["plan_hash"])
     (tmp_path / "report.html").write_text(f"<html>{stamp}</html>", encoding="utf-8")
-    for name in ("report_infeasible.html", "plan.xml", "risk_A.json"):
+    for name in ("report_infeasible.html", "plan.xml", "plan.xlsx", "risk_A.json"):
         (tmp_path / name).write_text("x", encoding="utf-8")
     return tmp_path
 
@@ -64,5 +64,5 @@ def test_doctor_exit_code_follows_the_checks(tmp_path: Path, monkeypatch: pytest
         monkeypatch.delenv(name, raising=False)
     root = _demo(tmp_path)
     assert main(["doctor", "--demo", str(root)]) == 0
-    (root / "plan.xml").unlink()
+    (root / "plan.xlsx").unlink()
     assert main(["doctor", "--demo", str(root)]) == 1

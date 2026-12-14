@@ -32,6 +32,7 @@ from synaps_programplan.io import file_sha256, load_plan, load_program, save_pla
 from synaps_programplan.io.excel import read_excel, write_template
 from synaps_programplan.io.mpp import read_mpp
 from synaps_programplan.io.mspdi import ImportReport, read_mspdi, write_plan_mspdi
+from synaps_programplan.io.plan_excel import write_plan_excel
 from synaps_programplan.io.xer import read_xer
 from synaps_programplan.journal import read_journal, verify_journal
 from synaps_programplan.merge import merge_projects, read_aliases_csv, read_links_csv
@@ -487,15 +488,31 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+_EXPORT_FORMATS = {".xml": "MSPDI", ".xlsx": "XLSX"}
+
+
 def cmd_export(args: argparse.Namespace) -> int:
+    suffix = Path(args.out).suffix.lower()
+    if suffix not in _EXPORT_FORMATS:
+        raise ValueError(f"--out must end in .xml (MS Project) or .xlsx (Excel), not {suffix or 'nothing'!r}")
     program = load_program(args.program)
     result = load_plan(args.plan)
     rejected = attestation_error(program, result)
     if rejected:
         _print({"error": rejected})
         return 1
-    write_plan_mspdi(program, result, args.out)
-    _print({"out": str(args.out), "tasks": len(result.tasks), "plan_hash": result.evidence.get("plan_hash")})
+    if suffix == ".xlsx":
+        write_plan_excel(program, result, args.out)
+    else:
+        write_plan_mspdi(program, result, args.out)
+    _print(
+        {
+            "out": str(args.out),
+            "format": _EXPORT_FORMATS[suffix],
+            "tasks": len(result.tasks),
+            "plan_hash": result.evidence.get("plan_hash"),
+        }
+    )
     return 0
 
 
@@ -570,6 +587,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
         attach_counterfactuals(program, base, top=args.counterfactuals, config=config)
         save_plan(base, out / f"plan_{base.scenario_id}.json")
         write_plan_mspdi(program, base, out / "plan.xml")
+        write_plan_excel(program, base, out / "plan.xlsx")
     tight = generate(SyntheticSpec(projects=args.projects, seed=args.seed, infeasible=True))
     witness = infeasibility_witness(tight, time_limit_s=max(4, args.time_limit // 2))
     (out / "witness_infeasible.json").write_text(json.dumps(witness, ensure_ascii=False, indent=1), "utf-8")
@@ -778,10 +796,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", type=Path, required=True)
     p.set_defaults(func=cmd_report)
 
-    p = sub.add_parser("export", help="принятый план в MS Project XML (MSPDI)")
+    p = sub.add_parser("export", help="принятый план в MS Project XML (.xml) или в Excel (.xlsx)")
     p.add_argument("program", type=Path)
     p.add_argument("plan", type=Path)
-    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True, help="формат по расширению: .xml или .xlsx")
     p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("repair", help="перепланирование на новую дату статуса")

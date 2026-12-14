@@ -81,6 +81,7 @@ th{background:#fafbfc;font-weight:600;cursor:pointer;position:sticky;top:0}
 <section class="card"><h2>Загрузка ресурсов</h2>
 <div class="bar"><label>Ресурс <select id="res"></select></label><span class="mute small">Тепловая карта: пиковая загрузка за месяц, % от доступного; клик по строке — дневной профиль</span></div>
 <div id="profile"></div><div class="scroll"><table class="heat" id="heat"></table></div></section>
+<section class="card" id="readyCard" hidden><h2>Готовность критических элементов (КЭ)</h2><p class="small mute">Дата, когда КЭ достигает уровня готовности (УГТ): все контрольные события уровня закончены. Запас и опоздание — в рабочих днях до срока события.</p><div class="scroll"><table id="ready"></table></div></section>
 <section class="card"><h2>Почему работы перенесены</h2><div class="scroll"><table id="why"></table></div></section>
 <section class="card"><h2>Конфликты исходных планов (до оптимизации)</h2><div class="scroll"><table id="conf"></table></div></section>
 <section class="card"><h2>Нарушения и предупреждения варианта</h2><div class="scroll"><table id="viol"></table></div></section>
@@ -148,9 +149,10 @@ function cmp(){const rows=D.comparison;const cols=[["label","Вариант"],["
 const cur=()=>D.scenarios.find(s=>s.id===$("scenario").value);
 function kpis(){const s=cur();if(!s){$("kpis").innerHTML="<div class='mute'>Нет принятого плана: все варианты отклонены или невыполнимы.</div>";$("verdict").innerHTML="";$("downloads").innerHTML="";return}
  const k=s.kpi||{};$("verdict").innerHTML=`<span class="badge ${esc(s.claim)}">${esc(s.claim)}</span> <span class="small mute">${esc(s.detail||"")}</span>`;
- $("downloads").innerHTML=WB()?`<button id="dlJson">план (JSON)</button> <button id="dlXml">план для MS Project (XML)</button>`:"";
+ $("downloads").innerHTML=WB()?`<button id="dlJson">план (JSON)</button> <button id="dlXml">план для MS Project (XML)</button> <button id="dlXlsx">план в Excel (XLSX)</button>`:"";
  if(WB()){$("dlJson").onclick=()=>api(`/api/plans/${encodeURIComponent(s.id)}`,{},true).then(b=>save(b,`plan_${s.id}.json`)).catch(e=>alert(e.message));
-  $("dlXml").onclick=()=>api(`/api/plans/${encodeURIComponent(s.id)}/mspdi`,{},true).then(b=>save(b,`plan_${s.id}.xml`)).catch(e=>alert(e.message))}
+  $("dlXml").onclick=()=>api(`/api/plans/${encodeURIComponent(s.id)}/mspdi`,{},true).then(b=>save(b,`plan_${s.id}.xml`)).catch(e=>alert(e.message));
+  $("dlXlsx").onclick=()=>api(`/api/plans/${encodeURIComponent(s.id)}/xlsx`,{},true).then(b=>save(b,`plan_${s.id}.xlsx`)).catch(e=>alert(e.message))}
  const items=kpiItems(k);Object.entries(k.project_finish||{}).forEach(([p,d])=>items.push(["Окончание "+(projName[p]||p),fmt(d)]));
  $("kpis").innerHTML=items.map(([a,b])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(a)}</span></div>`).join("")}
 const peakOf=k=>Math.max(0,...((k&&k.resources)||[]).map(r=>r.peak_pct));
@@ -320,8 +322,10 @@ function conf(){const rows=D.conflicts.concat(D.quality.map(q=>({kind:"КАЧЕ�
  tableSort($("conf"),rows,[["kind","Тип"],["severity","Важность"],["message","Описание"],["projects","ОКР",v=>esc((v||[]).map(p=>projName[p]||p).join(", "))],["start","С",fmt],["end","По",fmt]])}
 function viol(){const s=cur();const rows=s?s.violations:[];if(!rows.length){$("viol").innerHTML="<tr><td class='mute'>Нет.</td></tr>";return}
  tableSort($("viol"),rows,[["severity","Тип"],["code","Код"],["message","Описание"]])}
+function ready(){const s=cur();const rows=(s&&s.readiness)||[];$("readyCard").hidden=!rows.length;if(!rows.length){$("ready").innerHTML="";return}
+ tableSort($("ready"),rows.map(r=>({element:r.element,level:r.level,reached:r.reached,target:r.target,kind:r.target?(r.hard?"директивный":"плановый"):"",margin:r.margin_wd,order:r.out_of_order?"раньше нижнего уровня":"по порядку",events:r.names.join("; ")})),[["element","КЭ"],["level","УГТ"],["reached","Достигается",fmt],["target","Срок",fmt],["kind","Вид срока"],["margin","Запас (+) / опоздание (−), р.д."],["order","Порядок уровней"],["events","Контрольные события"]])}
 function evidence(){const s=cur();$("evidence").textContent=JSON.stringify(s?s.evidence:D.scenarios.map(x=>({id:x.id,claim:x.claim,detail:x.detail})),null,2)}
-function all(){selected=null;kpis();gantt();heat();profile();why();viol();evidence();editChanged()}
+function all(){selected=null;kpis();gantt();heat();profile();ready();why();viol();evidence();editChanged()}
 $("scenario").addEventListener("change",all);["zoom","proj","plant","resf","onlyCrit","onlyMoved","showBase","showFact","showEdges"].forEach(id=>$(id).addEventListener("change",gantt));
 $("gantt").addEventListener("scroll",()=>{if(G.painting||G.scrollWait)return;G.scrollWait=true;requestAnimationFrame(()=>{G.scrollWait=false;if(!G.painting)gantt()})});
 $("q").addEventListener("input",gantt);addEventListener("resize",()=>{if($("zoom").value==="fit")gantt()});$("res").addEventListener("change",profile);

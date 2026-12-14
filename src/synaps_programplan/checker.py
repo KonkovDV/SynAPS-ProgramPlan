@@ -57,7 +57,42 @@ def check_plan(program: OKRProgram, plan: list[TaskPlan]) -> list[Violation]:
     _check_changeover(ctx, rows, violations)
     _check_capacity(ctx, rows, violations)
     _check_skills(ctx, rows, violations)
+    _check_readiness(ctx, rows, violations)
     return violations
+
+
+def _check_readiness(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) -> None:
+    """A critical element should not reach a readiness level before a lower one.
+
+    A warning, not a hard violation: the order is the planner's to set with links,
+    and a plan that breaks it is still a plan that meets every constraint given.
+    """
+    levels: dict[str, dict[int, tuple[date, list[str]]]] = {}
+    for task_id in sorted(rows):
+        task = ctx.tasks[task_id]
+        if task.critical_element is None or task.trl_level is None:
+            continue
+        finish = rows[task_id].finish
+        known = levels.setdefault(task.critical_element, {})
+        when, ids = known.get(task.trl_level, (finish, []))
+        known[task.trl_level] = (max(when, finish), [*ids, task_id])
+    for element in sorted(levels):
+        latest: tuple[date, int, list[str]] | None = None
+        for level in sorted(levels[element]):
+            when, ids = levels[element][level]
+            if latest is not None and when < latest[0]:
+                out.append(
+                    Violation(
+                        code="READINESS_ORDER",
+                        severity=Severity.WARNING,
+                        message=f"critical element {element}: level {level} is reached on {when}, "
+                        f"before level {latest[1]} on {latest[0]}",
+                        task_ids=sorted({*ids, *latest[2]}),
+                        details={"element": element, "level": level, "lower_level": latest[1]},
+                    )
+                )
+            if latest is None or when > latest[0]:
+                latest = (when, level, ids)
 
 
 def _identity(ctx: _Ctx, plan: list[TaskPlan], out: list[Violation]) -> dict[str, TaskPlan]:

@@ -86,7 +86,7 @@ def demo_checks(directory: Path) -> list[Check]:
         out.append(Check(f"plan:{result.scenario_id}", error is None and not gaps, detail))
         if result.scenario_id == "A" and error is None:
             base_hash = str(result.evidence.get("plan_hash") or "")
-    for name in ("report.html", "report_infeasible.html", "plan.xml", "risk_A.json"):
+    for name in ("report.html", "report_infeasible.html", "plan.xml", "plan.xlsx", "risk_A.json"):
         path = directory / name
         out.append(Check(f"file:{name}", path.is_file() and path.stat().st_size > 0, str(path)))
     report = directory / "report.html"
