@@ -312,7 +312,7 @@ function months(){return [...new Set(D.axis.map(d=>d.slice(0,7)))]}
 function heat(){const s=cur();if(!s){$("heat").innerHTML="";return}const ms=months(),idx={};D.axis.forEach((d,i)=>{(idx[d.slice(0,7)]??=[]).push(i)});
  const used=ms.filter(m=>idx[m][0]<(Object.values(s.load)[0]||[]).length);
  let h="<tr><th>Ресурс</th>"+used.map(m=>`<th>${m.slice(5)}.${m.slice(2,4)}</th>`).join("")+"</tr>";
- D.resources.forEach(r=>{const L=s.load[r.id]||[],A=D.availability[r.id]||[];h+=`<tr data-r="${esc(r.id)}" style="cursor:pointer"><th style="text-align:left;white-space:nowrap">${esc(r.code)}</th>`;
+ D.resources.forEach(r=>{const L=s.load[r.id]||[],A=D.availability[r.id]||[];h+=`<tr data-r="${esc(r.id)}" style="cursor:pointer"><th style="text-align:left;white-space:nowrap">${esc(r.code)} <span class="mute" style="font-weight:400">${esc(r.name)}</span></th>`;
   used.forEach(m=>{let pk=0,over=false;idx[m].forEach(i=>{if(i>=L.length)return;const a=A[i]||0,u=L[i]||0;if(a>0)pk=Math.max(pk,u/a);if(u>a)over=true});
    const col=over?"#7f1d1d":pk===0?"#f3f4f6":pk<=.5?"#cfe8d6":pk<=.85?"#8fd1a5":pk<=1?"#f2c14e":"#d23f31";h+=`<td title="${esc(r.code)} ${m}: пик ${(pk*100).toFixed(0)}%" style="background:${col}"></td>`});h+="</tr>"});
  $("heat").innerHTML=h;$("heat").querySelectorAll("tr[data-r]").forEach(tr=>tr.addEventListener("click",()=>{$("res").value=tr.dataset.r;profile()}))}

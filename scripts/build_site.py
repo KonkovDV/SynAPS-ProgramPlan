@@ -23,6 +23,7 @@ MARKER = ".site-build"
 SHARED = {
     "SynAPS-ProgramPlan_ODK.pdf": "SynAPS-ProgramPlan_ODK.pdf",
     "SynAPS-ProgramPlan_ODK.pptx": "SynAPS-ProgramPlan_ODK.pptx",
+    "Video.mp4": "Video.mp4",
     "img/report-overview.png": "docs/img/report-overview.png",
     "img/report-load.png": "docs/img/report-load.png",
     "img/workbench-edit.png": "docs/img/workbench-edit.png",
