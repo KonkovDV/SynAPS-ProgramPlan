@@ -30,6 +30,7 @@ from synaps_programplan.model import (
     difference_constraints,
 )
 from synaps_programplan.quality import QualityIssue, quality_issues
+from synaps_programplan.wording import LINK_WORDS, Names, fte_share, joined, plural
 
 
 class ConflictKind(StrEnum):
@@ -138,21 +139,24 @@ def _overloads(
             elif demand.skill_id is not None:
                 skill_loads[demand.skill_id].append(row)
     out: list[Conflict] = []
+    names = Names(program)
     resources = {resource.id: resource for resource in program.resources}
     for resource_id, rows in loads.items():
         for excess in overloads(rows, availability[resource_id], 0):
             projects = sorted({tasks[ref].project_id for ref in excess.refs})
-            resource = resources[resource_id]
             shared = len(projects) > 1
             kind = ConflictKind.SHARED_CONTENTION if shared else ConflictKind.OVERLOAD
-            label = "стенд" if resource.kind in (ResourceKind.STAND, ResourceKind.LAB) else "ресурс"
+            if resources[resource_id].kind is ResourceKind.PERSON:
+                load = f"загрузка {fte_share(excess.peak_units)} при доступных {fte_share(excess.available)}"
+            else:
+                load = f"занято {excess.peak_units} при ёмкости {excess.available}"
+            contest = f"; конкурируют {joined([names.project(p) for p in projects])}" if shared else ""
             out.append(
                 Conflict(
                     kind=kind,
                     message=(
-                        f"{label} {resource.code}: нужно {excess.peak_units}, доступно {excess.available} "
-                        f"({_span(axis, excess.start, excess.end)})"
-                        + (f"; конкурируют ОКР: {', '.join(projects)}" if shared else "")
+                        f"{names.resource(resource_id)}: {load} "
+                        f"({_span(axis, excess.start, excess.end)}){contest}"
                     ),
                     tasks=list(excess.refs),
                     projects=projects,
@@ -172,8 +176,9 @@ def _overloads(
                 Conflict(
                     kind=ConflictKind.SKILL_POOL_OVERLOAD,
                     message=(
-                        f"компетенция {skill_id}: нужно {excess.peak_units / 10:g} FTE, "
-                        f"доступно {excess.available / 10:g} FTE ({_span(axis, excess.start, excess.end)})"
+                        f"Компетенция {names.skill(skill_id)}: спрос {fte_share(excess.peak_units)} ставки "
+                        f"при доступных {fte_share(excess.available)} "
+                        f"({_span(axis, excess.start, excess.end)})"
                     ),
                     tasks=list(excess.refs),
                     projects=projects,
@@ -189,15 +194,16 @@ def _overloads(
 
 
 def _span(axis: WorkdayAxis, start: int, end: int) -> str:
-    return (
-        f"{axis.start_date(start):%d.%m.%Y}–{axis.finish_date(start, end):%d.%m.%Y}, {end - start} раб. дн."
-    )
+    first, last = axis.start_date(start), axis.finish_date(start, end)
+    days = f"{first:%d.%m.%Y}" if first == last else f"{first:%d.%m.%Y}–{last:%d.%m.%Y}"
+    return f"{days}, {end - start}\u00a0р.д."  # no line break between the number and the unit
 
 
 def _broken_links(
     program: OKRProgram, axis: WorkdayAxis, positions: dict[str, tuple[int, int]]
 ) -> list[Conflict]:
     tasks = {task.id: task for task in program.tasks}
+    names = Names(program)
     out: list[Conflict] = []
     for edge in program.dependencies:
         src = positions.get(edge.src_task_id)
@@ -209,12 +215,16 @@ def _broken_links(
         delta = dst_value - src_value
         if delta < edge.lag_wd or (edge.max_lag_wd is not None and delta > edge.max_lag_wd):
             projects = sorted({tasks[edge.src_task_id].project_id, tasks[edge.dst_task_id].project_id})
+            if delta < edge.lag_wd:
+                gap = f"не хватает {edge.lag_wd - delta} р.д."
+            else:
+                gap = f"максимальный лаг превышен на {delta - (edge.max_lag_wd or 0)} р.д."
             out.append(
                 Conflict(
                     kind=ConflictKind.LINK_BROKEN,
                     message=(
-                        f"связь {edge.type.value} {edge.src_task_id} → {edge.dst_task_id} нарушена "
-                        f"в исходных планах: зазор {delta} раб. дн., требуется ≥ {edge.lag_wd}"
+                        f"Связь «{LINK_WORDS[edge.type.value]}» {names.task(edge.src_task_id)} → "
+                        f"{names.task(edge.dst_task_id)} нарушена в исходных планах: {gap}"
                     ),
                     tasks=[edge.src_task_id, edge.dst_task_id],
                     projects=projects,
@@ -248,6 +258,7 @@ def _deadline_risk(
     out: list[Conflict] = []
     risk: dict[str, str] = {}
     refs = program.reference_dates()
+    names = Names(program)
     for task_id in sorted(upper):
         task = tasks[task_id]
         slack = result.total_float[task_id]
@@ -261,8 +272,8 @@ def _deadline_risk(
                     kind=ConflictKind.DEADLINE_IMPOSSIBLE,
                     tasks=[task_id],
                     projects=[task.project_id],
-                    message=f"срок {bound:%d.%m.%Y} для «{task.name}» недостижим даже без учёта "
-                    f"ресурсов: не хватает {-slack} раб. дн. по критическому пути",
+                    message=f"Срок {bound:%d.%m.%Y} для {names.task(task_id)} недостижим даже без учёта "
+                    f"ресурсов: по критическому пути не хватает {-slack} р.д.",
                 )
             )
         elif hot and slack < 20:
@@ -273,8 +284,15 @@ def _deadline_risk(
                     tasks=[task_id, *hot[:10]],
                     projects=[task.project_id],
                     severity="medium",
-                    message=f"«{task.name}»: резерв {slack} раб. дн. до срока {bound:%d.%m.%Y}, "
-                    f"а {len(hot)} предшествующих работ попадают в перегрузки",
+                    message=f"{names.task(task_id)}: резерв {slack} р.д. до срока {bound:%d.%m.%Y}, "
+                    f"а {len(hot)} "
+                    + plural(
+                        len(hot),
+                        "предшествующая работа попадает",
+                        "предшествующие работы попадают",
+                        "предшествующих работ попадают",
+                    )
+                    + " в перегрузки",
                 )
             )
         else:
@@ -286,7 +304,7 @@ def _deadline_risk(
                     kind=ConflictKind.DEADLINE_MISSED_IN_SOURCE,
                     tasks=[task_id],
                     projects=[task.project_id],
-                    message=f"в исходном плане «{task.name}» завершается {source[1]:%d.%m.%Y}, "
+                    message=f"В исходном плане {names.task(task_id)} завершается {source[1]:%d.%m.%Y}, "
                     f"позже срока {bound:%d.%m.%Y}",
                 )
             )

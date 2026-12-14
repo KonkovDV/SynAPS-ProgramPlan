@@ -5,6 +5,9 @@ part of the plan hash, so a new wording there would turn every saved plan into a
 tampered one. The report, the workbench and the edit check show the wording
 built here instead, with task names in place of ids and dates as the planner
 reads them. A message this module does not recognise is shown unchanged.
+
+The helpers that name tasks, resources, skills and link types are shared with
+the conflict analysis of the source plans, so both read the same way.
 """
 
 from __future__ import annotations
@@ -30,12 +33,15 @@ def _p(template: str) -> re.Pattern[str]:
     return re.compile(pattern + "$")
 
 
-class _Names:
+class Names:
     def __init__(self, program: OKRProgram) -> None:
         self.projects = {p.id: p.code for p in program.projects}
         self.tasks = {t.id: t for t in program.tasks}
         self.resources = {r.id: r for r in program.resources}
         self.skills = {s.id: s.name for s in program.skills}
+
+    def project(self, project_id: str) -> str:
+        return self.projects.get(project_id) or project_id
 
     def task(self, task_id: str) -> str:
         task = self.tasks.get(task_id)
@@ -62,11 +68,18 @@ def _day(text: str) -> str:
     return date.fromisoformat(text).strftime("%d.%m.%Y")
 
 
-def _share(units: int) -> str:
+def fte_share(units: int) -> str:
     return f"{units * 100 // FTE_UNITS} %"
 
 
-def _plural(n: int, one: str, few: str, many: str) -> str:
+def joined(items: list[str]) -> str:
+    """«А», «А и Б», «А, Б и В»."""
+    if len(items) < 2:
+        return "".join(items)
+    return f"{', '.join(items[:-1])} и {items[-1]}"
+
+
+def plural(n: int, one: str, few: str, many: str) -> str:
     if n % 10 == 1 and n % 100 != 11:
         return one
     if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
@@ -74,27 +87,27 @@ def _plural(n: int, one: str, few: str, many: str) -> str:
     return many
 
 
-_LINKS = {
+LINK_WORDS = {
     "FS": "окончание — начало",
     "SS": "начало — начало",
     "FF": "окончание — окончание",
     "SF": "начало — окончание",
 }
 
-Render = Callable[[dict[str, str], _Names, Violation], str]
+Render = Callable[[dict[str, str], Names, Violation], str]
 
 
-def _precedence(m: dict[str, str], n: _Names, _v: Violation) -> str:
+def _precedence(m: dict[str, str], n: Names, _v: Violation) -> str:
     short = int(m["lag"]) - int(m["gap"])
-    return f"Связь «{_LINKS[m['kind']]}» {n.task(m['a'])} → {n.task(m['b'])}: не хватает {short} р.д."
+    return f"Связь «{LINK_WORDS[m['kind']]}» {n.task(m['a'])} → {n.task(m['b'])}: не хватает {short} р.д."
 
 
-def _max_lag(m: dict[str, str], n: _Names, _v: Violation) -> str:
+def _max_lag(m: dict[str, str], n: Names, _v: Violation) -> str:
     over = int(m["gap"]) - int(m["max"])
     return f"Связь {n.task(m['a'])} → {n.task(m['b'])}: превышен максимальный лаг на {over} р.д."
 
 
-def _capacity(m: dict[str, str], n: _Names, v: Violation) -> str:
+def _capacity(m: dict[str, str], n: Names, v: Violation) -> str:
     if v.resource_id is not None and v.resource_id in n.resources:
         name = n.resource(v.resource_id)
         person = n.resources[v.resource_id].kind is ResourceKind.PERSON
@@ -102,23 +115,23 @@ def _capacity(m: dict[str, str], n: _Names, v: Violation) -> str:
         name, person = n.resource_by_code(m["code"])
     used, free = int(m["used"]), int(m["free"])
     load = (
-        f"загрузка {_share(used)} при доступных {_share(free)}"
+        f"загрузка {fte_share(used)} при доступных {fte_share(free)}"
         if person
         else f"занято {used} при ёмкости {free}"
     )
     return f"{name}: {load}, перегрузка {m['days']} р.д."
 
 
-def _pool(m: dict[str, str], n: _Names, _v: Violation) -> str:
+def _pool(m: dict[str, str], n: Names, _v: Violation) -> str:
     return (
-        f"Компетенция {n.skill(m['skill'])}: спрос {_share(int(m['used']))} ставки "
-        f"при доступных {_share(int(m['free']))}, перегрузка {m['days']} р.д."
+        f"Компетенция {n.skill(m['skill'])}: спрос {fte_share(int(m['used']))} ставки "
+        f"при доступных {fte_share(int(m['free']))}, перегрузка {m['days']} р.д."
     )
 
 
-def _advisory(m: dict[str, str], _n: _Names, _v: Violation) -> str:
+def _advisory(m: dict[str, str], _n: Names, _v: Violation) -> str:
     count = int(m["count"])
-    noun = _plural(count, "потребность", "потребности", "потребностей")
+    noun = plural(count, "потребность", "потребности", "потребностей")
     planned = "запланирована" if noun == "потребность" else "запланированы"
     return (
         f"{count} {noun} в компетенциях {planned} на общую ёмкость подразделения без поимённого "
@@ -126,12 +139,12 @@ def _advisory(m: dict[str, str], _n: _Names, _v: Violation) -> str:
     )
 
 
-def _deadline(m: dict[str, str], n: _Names, _v: Violation) -> str:
+def _deadline(m: dict[str, str], n: Names, _v: Violation) -> str:
     what = "директивного срока" if m["label"] == "deadline" else "срока ОКР"
     return f"{n.task(m['t'])} заканчивается {_day(m['finish'])}, позже {what} {_day(m['bound'])}"
 
 
-def _moved(m: dict[str, str], n: _Names, v: Violation) -> str:
+def _moved(m: dict[str, str], n: Names, v: Violation) -> str:
     if v.code == "FROZEN_MOVED":
         return f"{n.task(m['t'])} в замороженном горизонте сдвинута с утверждённой даты"
     return f"Закреплённая работа {n.task(m['t'])} сдвинута с утверждённой даты"
@@ -299,9 +312,9 @@ _RULES: dict[str, list[tuple[re.Pattern[str], Render]]] = {
 CODES = frozenset(_RULES)
 
 
-def describe(violation: Violation, program: OKRProgram, names: _Names | None = None) -> str:
+def describe(violation: Violation, program: OKRProgram, names: Names | None = None) -> str:
     """The finding in Russian, or its own message when the wording is unknown."""
-    names = names or _Names(program)
+    names = names or Names(program)
     for pattern, render in _RULES.get(violation.code, []):
         match = pattern.match(violation.message)
         if match:
@@ -314,5 +327,5 @@ def describe(violation: Violation, program: OKRProgram, names: _Names | None = N
 
 def described(violations: list[Violation], program: OKRProgram) -> list[dict[str, object]]:
     """Violations as the screens get them: the stored fields plus ``text`` in Russian."""
-    names = _Names(program)
+    names = Names(program)
     return [dict(v.model_dump(mode="json"), text=describe(v, program, names)) for v in violations]

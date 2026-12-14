@@ -104,12 +104,19 @@ const idxOn=iso=>bisect(iso,false), bAfter=iso=>bisect(iso,true);
 const snap=iso=>D.axis[Math.min(idxOn(iso),D.axis.length-1)];
 const addDays=(iso,n)=>new Date(toD(iso).getTime()+n*DAY).toISOString().slice(0,10);
 
+const CLAIM_SAYS={INFEASIBLE:"решатель доказал, что такой план невыполним",REJECTED:"независимая проверка отклонила план",ERROR:"решатель не построил план",UNSUPPORTED_MODEL:"решатель не поддерживает такую модель"};
+const KIND_SAYS={OVERLOAD:"перегрузка ресурса",SHARED_CONTENTION:"спор ОКР за общий ресурс",SKILL_POOL_OVERLOAD:"перегрузка компетенции",LINK_BROKEN:"нарушена связь",DEADLINE_IMPOSSIBLE:"срок недостижим",DEADLINE_AT_RISK:"срок под угрозой",DEADLINE_MISSED_IN_SOURCE:"срок нарушен в исходном плане"};
+const QUALITY_SAYS={DANGLING:"работы без связей",OPEN_END:"открытый конец",NO_RESOURCES:"работы без ресурсов",LONG_TASK:"длинные работы",NEGATIVE_LAG:"отрицательный лаг",HIGH_LAG:"большой лаг",HARD_CONSTRAINTS:"много жёстких дат",STALE_PLANNED:"просроченный старт",NONWORKING_DATE:"дата на нерабочем дне",READINESS_UNLINKED:"уровни готовности не связаны"};
+const SEVERITY_SAYS={high:"высокая",medium:"средняя",low:"низкая",info:"к сведению",hard:"жёсткое",kpi:"показатель",warning:"предупреждение"};
+const CAUSE_SAYS={DEPENDENCY:"связь внутри ОКР",CROSS_PROJECT_DEPENDENCY:"связь с другой ОКР",DEPENDENCY_DONE:"связь с начатой работой",RESOURCE_CONTENTION:"спор ОКР за ресурс",RESOURCE_BUSY:"ресурс занят своей ОКР",CALENDAR_CLOSURE:"ресурс недоступен",CAPACITY_RESERVE:"запас ёмкости",WINDOW_STATUS_DATE:"дата статуса",WINDOW_EARLIEST_START:"«не раньше»",WINDOW_SHIFT_LIMIT:"лимит сдвига",WINDOW_PINNED:"закрепление",WINDOW_FROZEN:"заморозка",WINDOW_IN_PROGRESS:"работа уже идёт",WINDOW_SCENARIO:"условие варианта",OPTIMIZER_CHOICE:"выбор оптимизатора"};
+const ROLE_SAYS={planner:"планировщик",manager:"руководитель ОКР",observer:"наблюдатель"};
+const says=(map,code)=>`<span title="${esc(code)}">${esc(map[code]||code)}</span>`;
 async function api(path,opts={},raw=false){const h=Object.assign({"Content-Type":"application/json"},opts.headers||{});const t=sessionStorage.getItem("spp_token");if(t)h.Authorization="Bearer "+t;
  const r=await fetch(path,Object.assign({},opts,{headers:h,credentials:"omit",cache:"no-store"}));
  if(r.status===401){const t2=prompt("Токен доступа к рабочему месту (выдаёт администратор пилота):");if(t2){sessionStorage.setItem("spp_token",t2.trim());return api(path,opts,raw)}throw new Error("нужен токен доступа")}
  if(raw){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}
  let body=null;try{body=await r.json()}catch(e){}
- if(!r.ok){const d=body&&body.detail;throw new Error(typeof d==="string"?d:d&&d.claim?`вердикт ${d.claim}: ${d.detail||""}`:JSON.stringify(d))}
+ if(!r.ok){const d=body&&body.detail;throw new Error(typeof d==="string"?d:d&&d.claim?[CLAIM_SAYS[d.claim]||"вердикт "+d.claim,d.detail].filter(Boolean).join(": "):JSON.stringify(d))}
  return body}
 function save(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 
@@ -130,7 +137,7 @@ function boot(data,pick){D=data;
  $("res").innerHTML=D.resources.map(r=>`<option value="${esc(r.id)}">${esc(r.code)} — ${esc(r.name)}</option>`).join("");
  $("decCard").hidden=!WB();$("editRepair").hidden=$("editMode2").hidden=!may("repair");
  $("decAccept").disabled=$("decReject").disabled=!may("decide");
- if(WB())$("whoami").textContent=`${WB().user} · роль ${({planner:"планировщик",manager:"руководитель ОКР",observer:"наблюдатель"})[WB().role]||WB().role}`;
+ if(WB())$("whoami").textContent=`${WB().user} · роль ${ROLE_SAYS[WB().role]||WB().role}`;
  risk();conf();all();if(WB())journal()}
 function banner(){let h="";
  if(D.provisional_years.length)h+=`<div class="warnbox">Производственный календарь на ${D.provisional_years.join(", ")} не утверждён постановлением Правительства РФ — использовано правило ст. 112 ТК РФ (предварительно).</div>`;
@@ -271,7 +278,8 @@ $("editDownload").addEventListener("click",()=>{const s=cur();const body={scenar
 $("editRepair").addEventListener("click",async()=>{const s=cur(),btn=$("editRepair");btn.disabled=true;$("editResult").insertAdjacentHTML("afterbegin",`<div class="small mute" id="repairing">Пересчёт: правки закреплены, остальные работы перестраиваются…</div>`);
  try{const r=await api("/api/repair",{method:"POST",body:JSON.stringify({scenario:s.id,moves:edits(),mode:$("editMode2").value})});EDIT[s.id]={};HIST[s.id]=[];const d=await api("/api/data");boot(d,r.scenario);
   const how=r.mode==="stable"?"с минимумом перестановок":r.requested_mode==="stable"?"с переоптимизацией сроков: без перестановок других работ правка невыполнима":"с переоптимизацией сроков";
-  const churn=r.churn?` Сдвинуто ${r.churn.moved} из ${r.churn.tasks}: ${r.churn.downstream} по связям за правкой, ${r.churn.resource} на общих ресурсах, ${r.churn.other} без связи с правкой.`:" ";
+  const pin=r.churn&&r.churn.pinned?(r.churn.pinned===1?"1 — сама правка, ":`${r.churn.pinned} — сами правки, `):"";
+  const churn=r.churn?` Сдвинуто ${r.churn.moved} из ${r.churn.tasks}: ${pin}${r.churn.downstream} по связям за правкой, ${r.churn.resource} на общих ресурсах, ${r.churn.other} без связи с правкой.`:" ";
   $("editResult").innerHTML=`<div class="okbox">Новый вариант <b>${esc(r.scenario)}</b> построен ${esc(how)}, принят проверкой (${esc(r.claim)}) и добавлен в сравнение.${churn} Решение о нём — в разделе «Решение по варианту».</div>`}
  catch(e){const el=$("repairing");if(el)el.remove();$("editResult").insertAdjacentHTML("afterbegin",`<div class="errbox">План с этими правками не принят: ${esc(e.message)}. Измените правки или отмените их.</div>`);btn.disabled=false}});
 
@@ -283,9 +291,9 @@ $("decAccept").addEventListener("click",()=>decide("accept"));$("decReject").add
 async function journal(){try{const r=await api("/api/decisions");const ok=r.integrity.ok;
  $("journalState").innerHTML=`Журнал решений: ${r.integrity.records} записей · целостность цепочки: ${ok?"<span class='badge CLEAN'>проверена</span>":`<span class='badge HARD'>нарушена в записи ${esc(r.integrity.broken_at)}</span> ${esc(r.integrity.reason)}`}`;
  const names={accept:"принят",reject:"отклонён",repair:"пересчёт с правками"};
- const rows=r.records.slice().reverse().map(x=>({seq:x.seq,at:x.at.replace("T"," ").slice(0,19),user:x.user,role:x.role,action:names[x.action]||x.action,scenario:x.scenario_id,hash:(x.plan_hash||"—").slice(0,12),reason:x.reason}));
+ const rows=r.records.slice().reverse().map(x=>({seq:x.seq,at:x.at.replace("T"," ").slice(0,19),user:x.user,role:ROLE_SAYS[x.role]||x.role,action:names[x.action]||x.action,scenario:x.scenario_id,hash:(x.plan_hash||"—").slice(0,12),reason:x.reason}));
  if(!rows.length){$("journal").innerHTML="<tr><td class='mute'>Решений пока нет.</td></tr>";return}
- tableSort($("journal"),rows,[["seq","№"],["at","Время (UTC)"],["user","Пользователь"],["role","Роль"],["action","Действие"],["scenario","Вариант"],["hash","plan_hash"],["reason","Обоснование"]])}
+ tableSort($("journal"),rows,[["seq","№"],["at","Время (UTC)"],["user","Пользователь"],["role","Роль"],["action","Действие"],["scenario","Вариант"],["hash","Хеш плана"],["reason","Обоснование"]])}
  catch(e){$("journalState").textContent=e.message}}
 
 /* ---- risk ---- */
@@ -318,12 +326,12 @@ function tableSort(tb,rows,cols){let key=null,dir=1;function draw(){const rs=key
  tb.querySelectorAll("th").forEach(th=>th.onclick=()=>{const k=th.dataset.k;dir=key===k?-dir:1;key=k;draw()})}draw()}
 function why(){const s=cur();if(!s){$("why").innerHTML="";return}const rows=s.tasks.filter(t=>t.why).map(t=>({name:t.name,project:projName[t.project],shift:t.shift,code:t.why.cause_code,text:t.why.text,cf:t.why.counterfactual?t.why.counterfactual.text:""}));
  if(!rows.length){$("why").innerHTML="<tr><td class='mute'>Объяснения не рассчитаны или сдвигов нет.</td></tr>";return}
- tableSort($("why"),rows,[["project","ОКР"],["name","Работа"],["shift","Сдвиг, р.д."],["code","Причина"],["text","Объяснение"],["cf","Если оставить на месте"]])}
-function conf(){const rows=D.conflicts.concat(D.quality.map(q=>({kind:"КАЧЕСТВО: "+q.code,message:q.message,severity:q.severity,projects:[],start:null,end:null})));
+ tableSort($("why"),rows,[["project","ОКР"],["name","Работа"],["shift","Сдвиг, р.д."],["code","Причина",v=>says(CAUSE_SAYS,v)],["text","Объяснение"],["cf","Если оставить на месте"]])}
+function conf(){const rows=D.conflicts.map(c=>Object.assign({},c,{kind:KIND_SAYS[c.kind]||c.kind})).concat(D.quality.map(q=>({kind:"качество данных: "+(QUALITY_SAYS[q.code]||q.code),message:q.message,severity:q.severity,projects:[],start:null,end:null})));
  if(!rows.length){$("conf").innerHTML="<tr><td class='mute'>Анализ исходных планов не выполнялся или конфликтов нет.</td></tr>";return}
- tableSort($("conf"),rows,[["kind","Тип"],["severity","Важность"],["message","Описание"],["projects","ОКР",v=>esc((v||[]).map(p=>projName[p]||p).join(", "))],["start","С",fmt],["end","По",fmt]])}
+ tableSort($("conf"),rows,[["kind","Тип"],["severity","Важность",v=>says(SEVERITY_SAYS,v)],["message","Описание"],["projects","ОКР",v=>esc((v||[]).map(p=>projName[p]||p).join(", "))],["start","С",fmt],["end","По",fmt]])}
 function viol(){const s=cur();const rows=s?s.violations:[];if(!rows.length){$("viol").innerHTML="<tr><td class='mute'>Нет.</td></tr>";return}
- tableSort($("viol"),rows.map(v=>({severity:v.severity,code:v.code,text:v.text||v.message})),[["severity","Тип"],["code","Код"],["text","Описание"]])}
+ tableSort($("viol"),rows.map(v=>({severity:v.severity,code:v.code,text:v.text||v.message})),[["severity","Важность",v=>says(SEVERITY_SAYS,v)],["code","Код"],["text","Описание"]])}
 function ready(){const s=cur();const rows=(s&&s.readiness)||[];$("readyCard").hidden=!rows.length;if(!rows.length){$("ready").innerHTML="";return}
  tableSort($("ready"),rows.map(r=>({element:r.element,level:r.level,reached:r.reached,target:r.target,kind:r.target?(r.hard?"директивный":"плановый"):"",margin:r.margin_wd,order:r.out_of_order?"раньше нижнего уровня":"по порядку",events:r.names.join("; ")})),[["element","КЭ"],["level","УГТ"],["reached","Достигается",fmt],["target","Срок",fmt],["kind","Вид срока"],["margin","Запас (+) / опоздание (−), р.д.",v=>v==null?"—":v<0?`<span class="delta-bad">−${-v}</span>`:`+${v}`],["order","Порядок уровней",v=>v==="по порядку"?v:`<span class="delta-bad">${esc(v)}</span>`],["events","Контрольные события"]])}
 function evidence(){const s=cur();$("evidence").textContent=JSON.stringify(s?s.evidence:D.scenarios.map(x=>({id:x.id,claim:x.claim,detail:x.detail})),null,2)}

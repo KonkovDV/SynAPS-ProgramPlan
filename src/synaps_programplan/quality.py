@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from synaps_programplan.calendar import WorkCalendar, WorkdayAxis
 from synaps_programplan.model import OKRProgram, TaskStatus
 from synaps_programplan.readiness import unlinked_levels
+from synaps_programplan.wording import Names, plural
 
 
 @dataclass(frozen=True)
@@ -83,31 +84,36 @@ def quality_issues(
     has_succ = {edge.src_task_id for edge in program.dependencies}
     dangling = [t.id for t in program.tasks if t.id not in has_pred and t.id not in has_succ]
     if dangling:
-        out.append(QualityIssue("DANGLING", f"{len(dangling)} работ без связей", dangling[:50]))
+        out.append(QualityIssue("DANGLING", f"{_works(len(dangling))} без связей", dangling[:50]))
     open_end = [
         t.id for t in program.tasks if t.id in has_pred and t.id not in has_succ and t.duration_wd > 0
     ]
     if open_end:
         out.append(
             QualityIssue(
-                "OPEN_END", f"{len(open_end)} работ без последователей (не ведут к вехе)", open_end[:50]
+                "OPEN_END",
+                f"{_works(len(open_end))} без последователей: "
+                + ("не ведёт к вехе" if len(open_end) == 1 else "не ведут к вехе"),
+                open_end[:50],
             )
         )
     no_res = [t.id for t in program.tasks if t.duration_wd > 0 and not t.all_demands()]
     if no_res:
-        out.append(QualityIssue("NO_RESOURCES", f"{len(no_res)} работ без назначенных ресурсов", no_res[:50]))
+        out.append(
+            QualityIssue("NO_RESOURCES", f"{_works(len(no_res))} без назначенных ресурсов", no_res[:50])
+        )
     long_tasks = [t.id for t in program.tasks if t.duration_wd > limits.long_task_wd]
     if long_tasks:
         out.append(
             QualityIssue(
                 "LONG_TASK",
-                f"{len(long_tasks)} работ длиннее {limits.long_task_wd} раб. дн.",
+                f"{_works(len(long_tasks))} длиннее {limits.long_task_wd} р.д.",
                 long_tasks[:50],
             )
         )
     leads = [f"{e.src_task_id}->{e.dst_task_id}" for e in program.dependencies if e.lag_wd < 0]
     if leads:
-        out.append(QualityIssue("NEGATIVE_LAG", f"{len(leads)} связей с отрицательным лагом", leads[:50]))
+        out.append(QualityIssue("NEGATIVE_LAG", f"{_links(len(leads))} с отрицательным лагом", leads[:50]))
     long_lags = [
         f"{e.src_task_id}->{e.dst_task_id}" for e in program.dependencies if e.lag_wd > limits.high_lag_wd
     ]
@@ -115,7 +121,7 @@ def quality_issues(
         out.append(
             QualityIssue(
                 "HIGH_LAG",
-                f"{len(long_lags)} связей с задержкой больше {limits.high_lag_wd} раб. дн.",
+                f"{_links(len(long_lags))} с задержкой больше {limits.high_lag_wd} р.д.",
                 long_lags[:50],
             )
         )
@@ -125,7 +131,7 @@ def quality_issues(
         out.append(
             QualityIssue(
                 "HARD_CONSTRAINTS",
-                f"{len(hard)} работ с жёсткими датами (порог {hard_limit})",
+                f"{_works(len(hard))} с жёсткими датами при пороге {hard_limit}",
                 hard[:50],
             )
         )
@@ -138,16 +144,21 @@ def quality_issues(
     if stale:
         out.append(
             QualityIssue(
-                "STALE_PLANNED", f"{len(stale)} работ должны были начаться до даты статуса", stale[:50]
+                "STALE_PLANNED",
+                f"{_works(len(stale))} "
+                + ("должна была" if len(stale) % 10 == 1 and len(stale) % 100 != 11 else "должны были")
+                + " начаться до даты статуса",
+                stale[:50],
             )
         )
+    names = Names(program)
     for task in program.tasks:
         for value in (task.planned_start, task.earliest_start):
             if value is not None and task.duration_wd > 0 and not calendar.is_workday(value):
                 out.append(
                     QualityIssue(
                         "NONWORKING_DATE",
-                        f"дата {value} работы {task.id} — нерабочий день",
+                        f"Дата {value:%d.%m.%Y} у работы {names.task(task.id)} приходится на нерабочий день",
                         [task.id],
                         "info",
                     )
@@ -163,6 +174,14 @@ def quality_issues(
             )
         )
     return out
+
+
+def _works(count: int) -> str:
+    return f"{count} {plural(count, 'работа', 'работы', 'работ')}"
+
+
+def _links(count: int) -> str:
+    return f"{count} {plural(count, 'связь', 'связи', 'связей')}"
 
 
 def quality_report(program: OKRProgram) -> dict[str, object]:

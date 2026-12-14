@@ -15,6 +15,12 @@ def _codes(prog) -> set[str]:
     return {item.kind.value for item in found.conflicts} | {item.code for item in found.quality}
 
 
+def _said(prog) -> str:
+    found = analyze(prog)
+    (message,) = [item.message for item in found.conflicts] + [item.message for item in found.quality]
+    return message
+
+
 def _linked(work: str, **extra):
     """A resourced task that leads to a milestone, so only the planted issue remains."""
     return program(
@@ -70,3 +76,14 @@ def test_each_planted_violation_has_its_own_code() -> None:
     }
     for code, prog in expect.items():
         assert _codes(prog) == {code}, code
+    said = {code: _said(prog) for code, prog in expect.items()}
+    assert said["DANGLING"] == "1 работа без связей"
+    assert said["OPEN_END"] == "1 работа без последователей: не ведёт к вехе"
+    assert said["HIGH_LAG"] == "1 связь с задержкой больше 20 р.д."
+    assert said["HARD_CONSTRAINTS"] == "6 работ с жёсткими датами при пороге 5"
+    assert said["STALE_PLANNED"] == "1 работа должна была начаться до даты статуса"
+    assert said["NONWORKING_DATE"] == "Дата 10.10.2026 у работы «sat» (P1) приходится на нерабочий день"
+    assert said["DEADLINE_IMPOSSIBLE"] == (
+        "Срок 05.10.2026 для «late» (P1) недостижим даже без учёта ресурсов: "
+        "по критическому пути не хватает 4 р.д."
+    )

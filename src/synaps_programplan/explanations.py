@@ -22,19 +22,21 @@ from typing import Any
 
 from synaps_programplan.compiler import Compiled, anchor_is_end_dst, anchor_is_end_src, compile_program
 from synaps_programplan.evidence import fingerprint
-from synaps_programplan.model import OKRProgram, TaskStatus, required_changeover
+from synaps_programplan.model import OKRProgram, ResourceKind, TaskStatus, required_changeover
 from synaps_programplan.planner import Adjustments, SolveConfig, adjustments_of, plan, plan_hash
 from synaps_programplan.result import CauseKind, Claim, Explanation, ExplanationFact, PlanResult, TaskPlan
+from synaps_programplan.wording import LINK_WORDS, fte_share, joined, plural
 
 _WINDOW_TEXT = {
     "status_date": "не может начаться раньше даты статуса программы",
     "earliest_start": "ограничение «не раньше» в исходном плане",
     "shift_limit": "достигнут допустимый лимит сдвига",
-    "pinned": "работа закреплена (pinned)",
+    "pinned": "работа закреплена",
     "frozen": "работа в зоне заморозки плана",
     "in_progress": "работа уже выполняется",
     "scenario": (
-        "ограничение варианта: сценарий или ручная правка (закрепление, «не раньше исходного варианта»)"
+        "ограничение варианта: не раньше утверждённых дат, закрепление при ручной правке "
+        "или пересчёт с минимумом перестановок"
     ),
 }
 
@@ -108,15 +110,17 @@ def explain(
         shift = row.shift_wd or 0
         head = f"«{row.name}»"
         if shift > 0:
-            head += f" сдвинута на {shift} раб. дн. позже"
+            head += f" сдвинута на {shift}\u00a0р.д. позже"  # the number stays with its unit
         elif shift < 0:
-            head += f" перенесена на {-shift} раб. дн. раньше"
+            head += f" перенесена на {-shift}\u00a0р.д. раньше"
         root = ""
         if len(chain) > 1:
             root_cause = _cause(ctx, chain[-1])
             if root_cause.code not in ("DEPENDENCY", "CROSS_PROJECT_DEPENDENCY", "CYCLE_GUARD"):
+                links = len(chain) - 1
                 root = (
-                    f"; первопричина через {len(chain) - 1} зв.: «{ctx.names[chain[-1]]}» — {root_cause.text}"
+                    f"; первопричина через {links} {plural(links, 'звено', 'звена', 'звеньев')}: "
+                    f"«{ctx.names[chain[-1]]}» — {root_cause.text}"
                 )
         dates = [row.start.isoformat(), *cause.dates]
         seen: list[str] = []
@@ -127,7 +131,7 @@ def explain(
         task = program.task(row.task_id)
         chosen = next((mode for mode in task.modes if mode.code == row.mode_code), None)
         if chosen is not None:
-            mode_text = f"выбран режим {chosen.code}, {chosen.duration_wd} раб. дн."
+            mode_text = f"выбран режим {chosen.code}, {chosen.duration_wd} р.д."
             text = f"{head}: {mode_text}" + (f". {cause.text}{root}" if shift else "")
             kind = CauseKind.MODE_SELECTION
             code = CauseKind.MODE_SELECTION.value
@@ -324,8 +328,8 @@ def _edge_bounds(ctx: _Ctx, task_id: str) -> list[tuple[int, str, str]]:
         else:
             value = src.end_index if anchor_is_end_src(edge.type) else src.start_index
         bound = value + edge.lag_wd - (duration if anchor_is_end_dst(edge.type) else 0)
-        lag = f"{edge.lag_wd:+d}" if edge.lag_wd else ""
-        out.append((bound, edge.src_task_id, f"{edge.type.value}{lag}"))
+        lag = f" с лагом {edge.lag_wd:+d} р.д." if edge.lag_wd else ""
+        out.append((bound, edge.src_task_id, f"«{LINK_WORDS[edge.type.value]}»{lag}"))
     return out
 
 
@@ -387,7 +391,7 @@ def _cause(ctx: _Ctx, task_id: str) -> _Cause:
             answer = _Cause(
                 code="DEPENDENCY_DONE",
                 refs=[src],
-                text=f"ждёт выполненную/начатую работу «{ctx.names.get(src, src)}»",
+                text=f"ждёт выполненную или начатую работу «{ctx.names.get(src, src)}»",
                 kind=CauseKind.PRECEDENCE,
                 blocker_task_id=src,
             )
@@ -437,14 +441,21 @@ def _changeover_cause(ctx: _Ctx, row: TaskPlan) -> _Cause | None:
         code=CauseKind.SETUP_TRANSITION.value,
         refs=[previous_id],
         text=(
-            f"переналадка стенда {named.resource_id} с {previous.stand_state_id} "
-            f"на {task.stand_state_id}, {required} раб. дн."
+            f"переналадка стенда «{_resource_name(ctx, named.resource_id)}» с {previous.stand_state_id} "
+            f"на {task.stand_state_id}, {required} р.д."
         ),
         kind=CauseKind.SETUP_TRANSITION,
         resource_id=named.resource_id,
         blocker_task_id=previous_id,
         dates=(ctx.rows[previous_id].finish.isoformat(),),
     )
+
+
+def _resource_name(ctx: _Ctx, resource_id: str) -> str:
+    for resource in ctx.program.resources:
+        if resource.id == resource_id:
+            return resource.name
+    return resource_id
 
 
 def _project_code(ctx: _Ctx, project_id: str) -> str:
@@ -498,14 +509,16 @@ def _resource_cause(ctx: _Ctx, row: TaskPlan) -> _Cause:
             ]
             when = f"{ctx.compiled.axis.days[day]:%d.%m.%Y}"
             raw = ctx.compiled.availability[rid][day]
+            amount = fte_share if resource.kind is ResourceKind.PERSON else str
             if not occupants and raw > 0:
                 if reserve is None:
                     reserve = _Cause(
                         code="CAPACITY_RESERVE",
                         refs=[rid],
                         text=(
-                            f"{resource.code}: резерв варианта оставил {ctx.avail[rid][day]} из {raw} ед., "
-                            f"задаче нужно {demand.units} ({when})"
+                            f"у ресурса «{resource.name}» резерв варианта оставил "
+                            f"{amount(ctx.avail[rid][day])} из {amount(raw)}, "
+                            f"а работе нужно {amount(demand.units)} ({when})"
                         ),
                         kind=_load_kind(ctx, rid, skill),
                         resource_id=rid,
@@ -515,18 +528,19 @@ def _resource_cause(ctx: _Ctx, row: TaskPlan) -> _Cause:
                 return _Cause(
                     code="CALENDAR_CLOSURE",
                     refs=[rid],
-                    text=f"{resource.code} недоступен {when} (отпуск/ТО/календарь ресурса)",
+                    text=f"ресурс «{resource.name}» недоступен {when}: отпуск, ремонт или календарь ресурса",
                     kind=_closure_kind(ctx, rid, day, skill),
                     resource_id=rid,
                 )
             others = sorted({ctx.projects[item] for item in occupants} - {row.project_id})
-            names = ", ".join(f"«{ctx.names[item]}»" for item in occupants[:3])
+            shown = [f"«{ctx.names[item]}»" for item in occupants[:3]]
+            works = ("работой " if len(shown) == 1 else "работами ") + joined(shown)
             foreign = ", ".join(_project_code(ctx, item) for item in others)
             blocker = occupants[0]
             return _Cause(
                 code="RESOURCE_CONTENTION" if others else "RESOURCE_BUSY",
                 refs=[rid, *occupants],
-                text=f"{resource.code} занят {when}: {names}" + (f" ({foreign})" if foreign else ""),
+                text=f"ресурс «{resource.name}» занят {when} {works}" + (f" ({foreign})" if foreign else ""),
                 kind=_load_kind(ctx, rid, skill),
                 resource_id=rid,
                 blocker_task_id=blocker,
@@ -535,7 +549,7 @@ def _resource_cause(ctx: _Ctx, row: TaskPlan) -> _Cause:
     return reserve or _Cause(
         code="OPTIMIZER_CHOICE",
         refs=[],
-        text="положение выбрано оптимизатором (ограничение не активно)",
+        text="дату выбрал оптимизатор ради общей цели, ни одно ограничение её не держит",
         kind=CauseKind.OPTIMIZER_CHOICE,
     )
 
@@ -590,8 +604,8 @@ def counterfactual(
         )
         out["other_tasks_moved"] = len([t for t in moved if t != task_id])
         out["text"] = (
-            f"Если оставить «{row.name}» на утверждённых датах: срок программы "
-            f"{out['program_finish_delta_wd']:+d} раб. дн., "
+            f"Если оставить «{row.name}» на утверждённых датах: окончание программы "
+            f"{out['program_finish_delta_wd']:+d} р.д., "
             f"просроченных вех {out['late_milestones_delta']:+d}, "
             f"сдвинется других работ: {out['other_tasks_moved']}"
         )
@@ -624,6 +638,12 @@ class Requirement:
 
 
 _LATEST_SUFFIX = "#latest_finish"
+_ABSENCE = {
+    "VACATION": "отпуск",
+    "MAINTENANCE": "ремонт",
+    "BOOKED_EXTERNAL": "внешняя бронь",
+    "OTHER": "прочее",
+}
 
 
 def relaxable_requirements(program: OKRProgram) -> list[Requirement]:
@@ -667,12 +687,15 @@ def relaxable_requirements(program: OKRProgram) -> list[Requirement]:
         out.append(
             Requirement("freeze", "freeze", f"заморозка плана до {program.freeze.freeze_until:%d.%m.%Y}")
         )
+    names = {resource.id: resource.name for resource in program.resources}
     for index, row in enumerate(program.capacity_exceptions):
         out.append(
             Requirement(
                 "capacity_exception",
                 str(index),
-                f"недоступность {row.resource_id} {row.start:%d.%m}–{row.end:%d.%m.%Y} ({row.reason})",
+                f"недоступность «{names.get(row.resource_id, row.resource_id)}» "
+                f"{row.start:%d.%m.%Y}–{row.end:%d.%m.%Y} "
+                f"({_ABSENCE.get(row.reason.value, row.reason.value)})",
             )
         )
     for edge in program.dependencies:
@@ -681,7 +704,8 @@ def relaxable_requirements(program: OKRProgram) -> list[Requirement]:
                 Requirement(
                     "max_lag",
                     f"{edge.src_task_id}>{edge.dst_task_id}",
-                    f"макс. лаг {edge.max_lag_wd} р.д. {edge.src_task_id}→{edge.dst_task_id}",
+                    f"максимальный лаг {edge.max_lag_wd} р.д. между «{program.task(edge.src_task_id).name}» "
+                    f"и «{program.task(edge.dst_task_id).name}»",
                 )
             )
     return out
@@ -830,5 +854,5 @@ def _needed_relaxation(program: OKRProgram, item: Requirement, config: SolveConf
     if target is not None:
         axis = compile_program(program).axis
         out["relax_by_wd"] = max(0, axis.boundary_after(finish) - axis.boundary_after(target))
-        out["suggestion"] = f"перенести срок на {finish:%d.%m.%Y} (+{out['relax_by_wd']} раб. дн.)"
+        out["suggestion"] = f"перенести срок на {finish:%d.%m.%Y} (+{out['relax_by_wd']} р.д.)"
     return out

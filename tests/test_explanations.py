@@ -37,6 +37,9 @@ def test_stored_explanation_matches_a_fresh_reading_of_the_plan() -> None:
     assert result.outcome.ok
     result.explanations = explain(prog, result)
     assert result.explanations
+    assert result.explanations[0].text == (
+        "«b» сдвинута на 3\u00a0р.д. позже: ресурс «st» занят 07.10.2026 работой «a» (P1)"
+    )
     assert explanation_gaps(prog, result) == []
     result.explanations[0].text = "работа сдвинута по другой причине"
     assert explanation_gaps(prog, result)
@@ -83,7 +86,9 @@ def test_a_capacity_reserve_is_not_called_a_vacation() -> None:
     reasons = explain(prog, result, adjustments=Adjustments(capacity_scale={"eng": 0.8}))
     text = next(item.text for item in reasons if item.task_id == "a")
     assert "отпуск" not in text
-    assert "резерв варианта" in text
+    assert text.endswith(
+        "у ресурса «eng» резерв варианта оставил 80 % из 100 %, а работе нужно 100 % (09.10.2026)"
+    )
     queued = program(
         [
             task("a", 3, "p1", demands=uses("eng", 10), planned_start=monday, planned_finish=wednesday),
@@ -97,7 +102,7 @@ def test_a_capacity_reserve_is_not_called_a_vacation() -> None:
     assert delayed.cause_code == "RESOURCE_CONTENTION"
     assert delayed.fact is not None
     assert delayed.fact.kind is CauseKind.RESOURCE_CAPACITY
-    assert "отпуск" not in delayed.text
+    assert delayed.text == "«b» сдвинута на 3\u00a0р.д. позже: ресурс «eng» занят 07.10.2026 работой «a» (P1)"
 
 
 def test_every_moved_task_has_a_fact_that_matches_the_plan() -> None:
