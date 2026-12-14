@@ -135,8 +135,10 @@ function boot(data,pick){D=data;
 function banner(){let h="";
  if(D.provisional_years.length)h+=`<div class="warnbox">Производственный календарь на ${D.provisional_years.join(", ")} не утверждён постановлением Правительства РФ — использовано правило ст. 112 ТК РФ (предварительно).</div>`;
  if(D.program.provenance!=="customer_anonymized")h+=`<div class="warnbox">Данные: ${esc(PROV[D.program.provenance]||D.program.provenance)}. Это не расчёт по файлам заказчика.</div>`;
- if(D.witness&&D.witness.infeasible)h+=`<div class="warnbox"><b>Программа невыполнима при текущих требованиях.</b> ${esc(D.witness.text)}<ul>${(D.witness.witness||[]).map(w=>`<li>${esc(w.text)}${w.suggestion?" → "+esc(w.suggestion):""}</li>`).join("")}</ul>${D.witness.minimal?"":"<span class='mute'>(набор может быть не минимальным: часть проверок не завершилась за лимит времени)</span>"}</div>`;
- h+=`<div class="small mute">План публикуется только если решатель вернул допустимое решение, проверка ядра SynAPS чиста и независимая доменная проверка не нашла жёстких нарушений. Ручные правки проверяются той же независимой проверкой.</div>`;
+ if(D.witness&&D.witness.infeasible){const ws=D.witness.witness||[];
+  const lead=!ws.length?esc(D.witness.text):ws.length===1?"Требование, из-за которого план не строится:":"Требования, которые нельзя выполнить вместе:";
+  h+=`<div class="warnbox"><b>Программа невыполнима при текущих требованиях.</b> ${lead}${ws.length?`<ul>${ws.map(w=>`<li>${esc(w.text)}${w.suggestion?" → "+esc(w.suggestion):""}</li>`).join("")}</ul>`:""}${D.witness.advice?`<div>${esc(D.witness.advice)}.</div>`:""}${D.witness.minimal?"":"<span class='mute'>(набор может быть не минимальным: часть проверок не завершилась за лимит времени)</span>"}</div>`}
+ h+=`<div class="small mute">План публикуется, только если решатель вернул допустимое решение, проверка ядра SynAPS чиста и независимая доменная проверка не нашла жёстких нарушений. Ручные правки проверяются той же независимой проверкой.</div>`;
  $("banner").innerHTML=h}
 const LOADCOL={pool_peak_pct:"Самый высокий за план дневной спрос на одну компетенцию — доля всех людей с этим навыком",pool_limit_days:"Рабочие дни, когда хотя бы одна компетенция занята полностью: любая внеплановая работа этих людей сдвинет график",peak_load_pct:"Самая высокая дневная загрузка одного ресурса"};
 function loadCols(rows){return rows.some(r=>r.pool_peak_pct!=null)?[["pool_peak_pct","Пик пулов специалистов, %"],["pool_limit_days","Дней без запаса"]]:[["peak_load_pct","Пик загрузки, %"]]}

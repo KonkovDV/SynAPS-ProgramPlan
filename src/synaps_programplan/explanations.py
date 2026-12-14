@@ -748,7 +748,7 @@ def infeasibility_witness(
             "fact_kind": CauseKind.INFEASIBILITY_CONFLICT.value,
             "witness": [],
             "minimal": True,
-            "text": "программа невыполнима даже без директивных сроков и закреплений: "
+            "text": "Даже без директивных сроков и закреплений план не строится: "
             "не хватает горизонта планирования или ресурсов (резерв ресурса < требования работы)",
         }
     kept = list(requirements)
@@ -778,21 +778,35 @@ def infeasibility_witness(
         "minimal": minimal,
         "probes": probes,
         "text": _witness_text(witness),
+        "advice": _witness_advice(witness),
     }
 
 
-def _witness_text(witness: list[dict[str, Any]]) -> str:
-    text = "несовместимы требования: " + "; ".join(
-        str(item.get("text") or item.get("ref")) for item in witness
-    )
-    if len(witness) < 2 or any("alone_sufficient" not in item for item in witness):
-        return text
+def _witness_advice(witness: list[dict[str, Any]]) -> str:
+    """What relaxing a single requirement does, where the solver has checked it."""
     flags = [item.get("alone_sufficient") for item in witness]
+    if len(witness) == 1:
+        if flags == [False]:
+            return "Снять только это требование недостаточно: план всё равно не строится"
+        return ""
+    if any("alone_sufficient" not in item for item in witness):
+        return ""
     if all(flag is True for flag in flags):
-        return text + ". Достаточно ослабить любое из них"
+        return "Достаточно ослабить любое из них"
     if all(flag is False for flag in flags):
-        return text + ". Ослабления одного недостаточно: нужно ослабить весь набор"
-    return text
+        return "Ослабления одного недостаточно: нужно ослабить весь набор"
+    return ""
+
+
+def _witness_text(witness: list[dict[str, Any]]) -> str:
+    lead = (
+        "Требование, из-за которого план не строится"
+        if len(witness) == 1
+        else "Требования, которые нельзя выполнить вместе"
+    )
+    text = f"{lead}: " + "; ".join(str(item.get("text") or item.get("ref")) for item in witness)
+    advice = _witness_advice(witness)
+    return f"{text}. {advice}" if advice else text
 
 
 def _needed_relaxation(program: OKRProgram, item: Requirement, config: SolveConfig) -> dict[str, Any]:

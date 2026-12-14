@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Kxrf6ngh32lSSc9QPKGD7LbTBg0TxvTv8BrkVWIfHbI=' 'sha256-v+OOl8QYd+gqCE6CJUy0pJgAb0p0lX7sPR6j4X32UKY='; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Kxrf6ngh32lSSc9QPKGD7LbTBg0TxvTv8BrkVWIfHbI=' 'sha256-LPdXhC2mQ1jhxgZGGzhXHup741GbIhLhPTB12YmMp4g='; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>Сводный план программы ОКР — Учебная программа ОКР</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--mute:#6b7280;--line:#e3e6eb;--crit:#d23f31;--ok:#1f8a4c;--warn:#c27c0e;--base:#c9ced6;--focus:#3b7dd8}
@@ -135,8 +135,10 @@ function boot(data,pick){D=data;
 function banner(){let h="";
  if(D.provisional_years.length)h+=`<div class="warnbox">Производственный календарь на ${D.provisional_years.join(", ")} не утверждён постановлением Правительства РФ — использовано правило ст. 112 ТК РФ (предварительно).</div>`;
  if(D.program.provenance!=="customer_anonymized")h+=`<div class="warnbox">Данные: ${esc(PROV[D.program.provenance]||D.program.provenance)}. Это не расчёт по файлам заказчика.</div>`;
- if(D.witness&&D.witness.infeasible)h+=`<div class="warnbox"><b>Программа невыполнима при текущих требованиях.</b> ${esc(D.witness.text)}<ul>${(D.witness.witness||[]).map(w=>`<li>${esc(w.text)}${w.suggestion?" → "+esc(w.suggestion):""}</li>`).join("")}</ul>${D.witness.minimal?"":"<span class='mute'>(набор может быть не минимальным: часть проверок не завершилась за лимит времени)</span>"}</div>`;
- h+=`<div class="small mute">План публикуется только если решатель вернул допустимое решение, проверка ядра SynAPS чиста и независимая доменная проверка не нашла жёстких нарушений. Ручные правки проверяются той же независимой проверкой.</div>`;
+ if(D.witness&&D.witness.infeasible){const ws=D.witness.witness||[];
+  const lead=!ws.length?esc(D.witness.text):ws.length===1?"Требование, из-за которого план не строится:":"Требования, которые нельзя выполнить вместе:";
+  h+=`<div class="warnbox"><b>Программа невыполнима при текущих требованиях.</b> ${lead}${ws.length?`<ul>${ws.map(w=>`<li>${esc(w.text)}${w.suggestion?" → "+esc(w.suggestion):""}</li>`).join("")}</ul>`:""}${D.witness.advice?`<div>${esc(D.witness.advice)}.</div>`:""}${D.witness.minimal?"":"<span class='mute'>(набор может быть не минимальным: часть проверок не завершилась за лимит времени)</span>"}</div>`}
+ h+=`<div class="small mute">План публикуется, только если решатель вернул допустимое решение, проверка ядра SynAPS чиста и независимая доменная проверка не нашла жёстких нарушений. Ручные правки проверяются той же независимой проверкой.</div>`;
  $("banner").innerHTML=h}
 const LOADCOL={pool_peak_pct:"Самый высокий за план дневной спрос на одну компетенцию — доля всех людей с этим навыком",pool_limit_days:"Рабочие дни, когда хотя бы одна компетенция занята полностью: любая внеплановая работа этих людей сдвинет график",peak_load_pct:"Самая высокая дневная загрузка одного ресурса"};
 function loadCols(rows){return rows.some(r=>r.pool_peak_pct!=null)?[["pool_peak_pct","Пик пулов специалистов, %"],["pool_limit_days","Дней без запаса"]]:[["peak_load_pct","Пик загрузки, %"]]}
@@ -323,7 +325,7 @@ function conf(){const rows=D.conflicts.concat(D.quality.map(q=>({kind:"КАЧЕ�
 function viol(){const s=cur();const rows=s?s.violations:[];if(!rows.length){$("viol").innerHTML="<tr><td class='mute'>Нет.</td></tr>";return}
  tableSort($("viol"),rows.map(v=>({severity:v.severity,code:v.code,text:v.text||v.message})),[["severity","Тип"],["code","Код"],["text","Описание"]])}
 function ready(){const s=cur();const rows=(s&&s.readiness)||[];$("readyCard").hidden=!rows.length;if(!rows.length){$("ready").innerHTML="";return}
- tableSort($("ready"),rows.map(r=>({element:r.element,level:r.level,reached:r.reached,target:r.target,kind:r.target?(r.hard?"директивный":"плановый"):"",margin:r.margin_wd,order:r.out_of_order?"раньше нижнего уровня":"по порядку",events:r.names.join("; ")})),[["element","КЭ"],["level","УГТ"],["reached","Достигается",fmt],["target","Срок",fmt],["kind","Вид срока"],["margin","Запас (+) / опоздание (−), р.д."],["order","Порядок уровней"],["events","Контрольные события"]])}
+ tableSort($("ready"),rows.map(r=>({element:r.element,level:r.level,reached:r.reached,target:r.target,kind:r.target?(r.hard?"директивный":"плановый"):"",margin:r.margin_wd,order:r.out_of_order?"раньше нижнего уровня":"по порядку",events:r.names.join("; ")})),[["element","КЭ"],["level","УГТ"],["reached","Достигается",fmt],["target","Срок",fmt],["kind","Вид срока"],["margin","Запас (+) / опоздание (−), р.д.",v=>v==null?"—":v<0?`<span class="delta-bad">−${-v}</span>`:`+${v}`],["order","Порядок уровней",v=>v==="по порядку"?v:`<span class="delta-bad">${esc(v)}</span>`],["events","Контрольные события"]])}
 function evidence(){const s=cur();$("evidence").textContent=JSON.stringify(s?s.evidence:D.scenarios.map(x=>({id:x.id,claim:x.claim,detail:x.detail})),null,2)}
 function all(){selected=null;kpis();gantt();heat();profile();ready();why();viol();evidence();editChanged()}
 $("scenario").addEventListener("change",all);["zoom","proj","plant","resf","onlyCrit","onlyMoved","showBase","showFact","showEdges"].forEach(id=>$(id).addEventListener("change",gantt));
