@@ -7,12 +7,16 @@ or violations found; 2 - bad input or usage.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import logging
 import sys
+import zipfile
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Concatenate
+from xml.etree.ElementTree import ParseError
 
 from pydantic import ValidationError
 
@@ -44,6 +48,22 @@ from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_
 
 def _print(payload: Any) -> None:
     sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=1, default=str) + "\n")
+
+
+# What a reader raises on a file it cannot make sense of. They are caught only
+# around the call that reads that file: the same exception anywhere else is a
+# bug and keeps its traceback.
+_UNREADABLE = (KeyError, IndexError, TypeError, AttributeError, csv.Error, ParseError, zipfile.BadZipFile)
+
+
+def _read[**P, T](
+    reader: Callable[Concatenate[Path, P], T], path: Path, *args: P.args, **kwargs: P.kwargs
+) -> T:
+    """``reader(path, ...)``; a file the reader cannot make sense of is an input error naming the file."""
+    try:
+        return reader(path, *args, **kwargs)
+    except _UNREADABLE as exc:
+        raise ValueError(f"{path.name}: the file cannot be read ({type(exc).__name__}: {exc})") from exc
 
 
 def _config(args: argparse.Namespace) -> SolveConfig:
@@ -95,7 +115,8 @@ def cmd_import(args: argparse.Namespace) -> int:
     if args.files[0].suffix.lower() == ".xlsx":
         if len(args.files) != 1:
             raise ValueError("Excel-импорт принимает одну книгу со всеми ОКР")
-        program = read_excel(
+        program = _read(
+            read_excel,
             args.files[0],
             provenance=Provenance(
                 kind=ProvenanceKind(args.provenance),
@@ -115,11 +136,11 @@ def cmd_import(args: argparse.Namespace) -> int:
         return 0
     report = ImportReport()
     projects = []
-    links = read_links_csv(args.links) if args.links else []
-    aliases = read_aliases_csv(args.aliases) if args.aliases else {}
+    links = _read(read_links_csv, args.links) if args.links else []
+    aliases = _read(read_aliases_csv, args.aliases) if args.aliases else {}
     for index, path in enumerate(args.files):
         if path.suffix.lower() == ".xer":
-            imported, cross = read_xer(path, report=report)
+            imported, cross = _read(read_xer, path, report=report)
             for project in imported:
                 project.source_hash = file_sha256(path)
             projects.extend(imported)
@@ -127,12 +148,12 @@ def cmd_import(args: argparse.Namespace) -> int:
             continue
         if path.suffix.lower() in {".mpp", ".mpx"}:
             code = args.codes[index] if args.codes and index < len(args.codes) else f"okr{index + 1}"
-            project = read_mpp(path, code=code, report=report, deadline_hard=not args.soft_deadlines)
+            project = _read(read_mpp, path, code=code, report=report, deadline_hard=not args.soft_deadlines)
             project.source_hash = file_sha256(path)
             projects.append(project)
             continue
         code = args.codes[index] if args.codes and index < len(args.codes) else f"okr{index + 1}"
-        project = read_mspdi(path, code=code, report=report, deadline_hard=not args.soft_deadlines)
+        project = _read(read_mspdi, path, code=code, report=report, deadline_hard=not args.soft_deadlines)
         project.source_hash = file_sha256(path)
         projects.append(project)
     if len({p.code for p in projects}) != len(projects):
@@ -251,6 +272,9 @@ def cmd_replan(args: argparse.Namespace) -> int:
     program = load_program(args.program)
     base = load_plan(args.plan)
     moves = _moves(args.moves)
+    unknown = sorted(set(moves) - {row.task_id for row in base.tasks})
+    if unknown:
+        raise ValueError(f"{args.moves.name}: unknown tasks in moves: {unknown[:5]}")
     result = repair_with_moves(
         program,
         base,
@@ -323,19 +347,35 @@ def cmd_witness(args: argparse.Namespace) -> int:
 def _what_ifs(spec: str | None) -> list[WhatIf]:
     if not spec:
         return []
-    raw = json.loads(Path(spec).read_text(encoding="utf-8"))
-    out = []
-    for item in raw:
-        out.append(
-            WhatIf(
-                label=item.get("label", "Что если"),
-                add_capacity=item.get("add_capacity", {}),
-                move_deadline={k: date.fromisoformat(v) for k, v in item.get("move_deadline", {}).items()},
-                drop_projects=item.get("drop_projects", []),
-                delay_task_wd=item.get("delay_task_wd", {}),
-            )
-        )
-    return out
+    path = Path(spec)
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, list) or not all(isinstance(item, dict) for item in raw):
+        raise ValueError(f"{path.name}: expected a list of what-if objects")
+    try:
+        return [_what_if(item) for item in raw]
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{path.name}: {exc}") from exc
+
+
+def _what_if(item: dict[str, Any]) -> WhatIf:
+    def table(name: str) -> dict[str, Any]:
+        value = item.get(name, {})
+        if not isinstance(value, dict):
+            raise TypeError(f"{name} must be an object")
+        return value
+
+    dropped = item.get("drop_projects", [])
+    if not isinstance(dropped, list):
+        raise TypeError("drop_projects must be a list")
+    return WhatIf(
+        label=str(item.get("label", "Что если")),
+        add_capacity={str(key): int(value) for key, value in table("add_capacity").items()},
+        move_deadline={
+            str(key): date.fromisoformat(str(value)) for key, value in table("move_deadline").items()
+        },
+        drop_projects=[str(project) for project in dropped],
+        delay_task_wd={str(key): int(value) for key, value in table("delay_task_wd").items()},
+    )
 
 
 def cmd_scenarios(args: argparse.Namespace) -> int:
@@ -357,8 +397,20 @@ def cmd_report(args: argparse.Namespace) -> int:
     risk = _risk_for(program, plans, args.risk_runs, args.risk_scenario, args.seed)
     html_text = build_report(program, plans, analyze(program), witness, risk=risk)
     args.out.write_text(html_text, encoding="utf-8")
-    _print({"out": str(args.out), "plans": len(plans), "accepted": sum(p.outcome.ok for p in plans)})
-    return 0
+    # Accepted means what the comparison table shows: the plan passes the publish
+    # gate on the program it was solved on. A plan that claims acceptance and does
+    # not pass is shown without dates and fails the command.
+    errors = [attestation_error(program_for_plan(program, p), p) for p in plans]
+    rejected = [
+        {"scenario": p.scenario_id, "error": error}
+        for p, error in zip(plans, errors, strict=True)
+        if p.outcome.ok and error
+    ]
+    summary: dict[str, Any] = {"out": str(args.out), "plans": len(plans), "accepted": errors.count(None)}
+    if rejected:
+        summary["rejected"] = rejected
+    _print(summary)
+    return 1 if rejected else 0
 
 
 def _risk_for(
@@ -549,7 +601,7 @@ def cmd_journal(args: argparse.Namespace) -> int:
     from synaps_programplan.journal import seal_journal
 
     check = (
-        seal_journal(args.journal, key=args.key)
+        seal_journal(args.journal, key=args.key, anchor=args.anchor)
         if args.seal
         else verify_journal(args.journal, anchor=args.anchor, key=args.key)
     )
@@ -791,7 +843,15 @@ def main(argv: list[str] | None = None) -> int:
         logging.getLogger("synaps").setLevel(logging.WARNING)
     try:
         code: int = args.func(args)
-    except (ValidationError, ValueError, FileNotFoundError, json.JSONDecodeError) as exc:
+    except (
+        ValidationError,
+        ValueError,
+        json.JSONDecodeError,
+        FileNotFoundError,
+        IsADirectoryError,
+        NotADirectoryError,
+        PermissionError,
+    ) as exc:
         sys.stderr.write(f"SynAPS-ProgramPlan: input error: {exc}\n")
         return 2
     return code

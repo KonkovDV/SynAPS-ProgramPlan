@@ -240,6 +240,7 @@ def _json_for_script(data: dict[str, Any]) -> str:
 
 
 _SCRIPT_BLOCK = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.DOTALL | re.IGNORECASE)
+_SLOT = re.compile(r"__(TITLE|DATA|SCRIPT_SRC)__")
 
 
 def _script_hash(body: str) -> str:
@@ -247,8 +248,8 @@ def _script_hash(body: str) -> str:
     return "sha256-" + base64.b64encode(digest).decode("ascii")
 
 
-def _script_src(page: str, nonce: str | None) -> tuple[str, str]:
-    """CSP source for the inline scripts, and the page with those scripts marked.
+def _script_src(page: str, nonce: str | None) -> str:
+    """CSP source for the inline scripts of the page.
 
     A hash is of the exact script text. A hash and ``'unsafe-inline'`` together
     make the browser ignore ``'unsafe-inline'``, so styles stay on
@@ -257,16 +258,23 @@ def _script_src(page: str, nonce: str | None) -> tuple[str, str]:
     if nonce is not None:
         if re.fullmatch(r"[0-9a-f]+", nonce) is None:
             raise ValueError("CSP nonce must be hexadecimal")
-        stamped = _SCRIPT_BLOCK.sub(
-            lambda match: f'<script nonce="{nonce}"{match.group(1)}>{match.group(2)}</script>',
-            page,
-        )
-        return f"'nonce-{nonce}'", stamped
+        return f"'nonce-{nonce}'"
     bodies = _SCRIPT_BLOCK.findall(page)
     if not bodies:
         raise RuntimeError("report has no script to pin")
-    sources = " ".join(f"'{_script_hash(body)}'" for _attrs, body in bodies)
-    return sources, page
+    return " ".join(f"'{_script_hash(body)}'" for _attrs, body in bodies)
+
+
+def _stamp_nonce(page: str, nonce: str) -> str:
+    return _SCRIPT_BLOCK.sub(
+        lambda match: f'<script nonce="{nonce}"{match.group(1)}>{match.group(2)}</script>',
+        page,
+    )
+
+
+def _fill(parts: list[str], values: dict[str, str]) -> str:
+    """Template text at even positions, slot names at odd ones, filled in one pass."""
+    return "".join(values[part] if index % 2 else part for index, part in enumerate(parts))
 
 
 def _setup_field(program: OKRProgram, compiled: Any, row: Any, rows: list[Any]) -> dict[str, Any]:
@@ -312,14 +320,22 @@ def _setup_field(program: OKRProgram, compiled: Any, row: Any, rows: list[Any]) 
 
 
 def render_html(data: dict[str, Any], title: str | None = None, *, nonce: str | None = None) -> str:
+    """The report page. The template is cut at its slots once, before anything is put in them,
+    so a name that spells a slot (``__DATA__``) stays text and fills nothing."""
     payload = _json_for_script(data)
     heading = html.escape(title or f"Сводный план программы ОКР — {data['program']['name']}")
     template = resources.files("synaps_programplan").joinpath("report_template.html").read_text("utf-8")
-    page = template.replace("__TITLE__", heading).replace("__DATA__", payload)
-    script_src, page = _script_src(page, nonce)
-    if "__SCRIPT_SRC__" not in page:
+    parts = _SLOT.split(template)
+    slots = parts[1::2]
+    if slots.count("DATA") != 1:
+        raise RuntimeError("report template must have exactly one data placeholder")
+    if "SCRIPT_SRC" not in slots:
         raise RuntimeError("report template has no script policy placeholder")
-    return page.replace("__SCRIPT_SRC__", script_src)
+    values = {"TITLE": heading, "DATA": payload, "SCRIPT_SRC": ""}
+    # The policy sits in the head, outside every script, so the scripts hash the same before and after.
+    values["SCRIPT_SRC"] = _script_src(_fill(parts, values), nonce)
+    page = _fill(parts, values)
+    return page if nonce is None else _stamp_nonce(page, nonce)
 
 
 def build_report(

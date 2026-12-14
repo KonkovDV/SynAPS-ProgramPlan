@@ -16,6 +16,9 @@ from synaps_programplan.result import PlanResult
 from synaps_programplan.workbench import Workbench, create_app
 from tests.conftest import dep, program, stand, task, uses
 
+# The local workbench answers only on loopback host names.
+LOCAL = "http://127.0.0.1:8765"
+
 
 def _case() -> tuple[OKRProgram, PlanResult]:
     prog = program(
@@ -221,9 +224,9 @@ def test_proxy_identity_is_rejected_without_the_shared_secret(
     monkeypatch.setenv("SYNAPS_PROGRAMPLAN_PROXY_SECRET", "s3cret")
     prog, accepted = _case()
     bench = Workbench(program=prog, plans=[accepted], journal=tmp_path / "j.jsonl")
-    client = TestClient(create_app(bench))
+    client = TestClient(create_app(bench), base_url=LOCAL)
     ignored = client.get("/api/data", headers={"X-Remote-User": "ivanov", "X-Remote-Role": "observer"})
-    assert ignored.status_code == 200 and ignored.json()["workbench"]["user"] == "local"
+    assert ignored.status_code == 401
     rejected = client.get(
         "/api/data",
         headers={"X-Synaps-Proxy-Secret": "nope", "X-Remote-User": "ivanov", "X-Remote-Role": "planner"},
@@ -307,7 +310,7 @@ def _client(tmp_path: Path, spec: str = "") -> tuple[TestClient, Workbench]:
         config=SolveConfig(time_limit_s=5),
         tokens=TokenStore.parse(spec),
     )
-    return TestClient(create_app(bench)), bench
+    return TestClient(create_app(bench), base_url=LOCAL), bench
 
 
 def test_download_refuses_a_plan_whose_hash_was_rewritten(tmp_path: Path) -> None:
@@ -367,7 +370,7 @@ def test_restart_restores_journaled_variants_and_keeps_numbering(tmp_path: Path)
     assert client.post("/api/repair", json={"scenario": sid, "moves": {"a": "2026-10-12"}}).status_code == 200
     _, again = _client(tmp_path)
     assert again.restored == ["R1"] and [p.scenario_id for p in again.plans] == [sid, "R1"]
-    second = TestClient(create_app(again)).post(
+    second = TestClient(create_app(again), base_url=LOCAL).post(
         "/api/repair", json={"scenario": sid, "moves": {"a": "2026-10-13"}}
     )
     assert second.json()["scenario"] == "R2"

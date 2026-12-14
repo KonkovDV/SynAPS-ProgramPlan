@@ -12,7 +12,7 @@ from synaps_programplan.isolate import plan_isolated
 from synaps_programplan.planner import SolveConfig
 from tests.conftest import dep, program, task
 
-client = TestClient(app)
+client = TestClient(app, client=("127.0.0.1", 50000))
 
 
 def test_too_many_resources_and_a_long_horizon_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:

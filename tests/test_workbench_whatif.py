@@ -19,7 +19,7 @@ def _what_if_bench(tmp_path, what_if: WhatIf):
     scenarios = run_scenarios(prog, SolveConfig(solver="greedy"), what_ifs=[what_if])
     found = next(p for p in scenarios.plans if p.metadata.get("what_if") and p.outcome.ok)
     bench = Workbench(program=prog, plans=[found], journal=tmp_path / "decisions.jsonl")
-    return TestClient(create_app(bench)), found
+    return TestClient(create_app(bench), base_url="http://127.0.0.1:8765"), found
 
 
 def test_a_move_on_a_what_if_plan_is_checked_against_its_own_program(tmp_path) -> None:

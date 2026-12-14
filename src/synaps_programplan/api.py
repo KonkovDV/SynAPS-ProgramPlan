@@ -1,9 +1,10 @@
 """Stateless HTTP surface over the same functions as the command line.
 
 A solve response is HTTP 200 only when the plan passes ``attestation_error``:
-accepted by the solver, and both hashes match. Anything else is 409. Storage,
-roles and the operator journal live in the workbench (``workbench.py``,
-``SynAPS-ProgramPlan serve``), not in this process.
+accepted by the solver, both hashes match and the checker finds no hard
+violation. Anything else is 409. Storage, roles and the operator journal live
+in the workbench (``workbench.py``, ``SynAPS-ProgramPlan serve``), not in this
+process.
 """
 
 from __future__ import annotations
@@ -17,9 +18,9 @@ from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-from starlette.middleware.base import RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from synaps_programplan.auth import TokenStore
 from synaps_programplan.checker import check_plan
@@ -36,7 +37,8 @@ from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_
 
 app = FastAPI(title=NAME, version=VERSION)
 MAX_BODY_BYTES = 32 * 1024 * 1024
-_LOCAL_CLIENTS = frozenset({"127.0.0.1", "::1", "localhost", "testclient"})
+_TOO_LARGE = "request body is larger than 32 MiB"
+_LOCAL_CLIENTS = frozenset({"127.0.0.1", "::1", "localhost"})
 _HITS: dict[str, deque[float]] = {}
 _RATE_LOCK = Lock()
 
@@ -50,7 +52,17 @@ def _declared_body_too_large(request: Request) -> JSONResponse | None:
     except ValueError:
         return JSONResponse(status_code=400, content={"detail": "content-length is not an integer"})
     if size > MAX_BODY_BYTES:
-        return JSONResponse(status_code=413, content={"detail": "request body is larger than 32 MiB"})
+        return JSONResponse(status_code=413, content={"detail": _TOO_LARGE})
+    return None
+
+
+def _not_json(request: Request) -> JSONResponse | None:
+    """Every POST carries JSON. A form or a bare body from another site's page gets 415."""
+    if request.method != "POST":
+        return None
+    media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if media_type != "application/json":
+        return JSONResponse(status_code=415, content={"detail": "request body must be application/json"})
     return None
 
 
@@ -80,24 +92,8 @@ def _too_many_requests(request: Request) -> JSONResponse | None:
     return None
 
 
-@app.middleware("http")
-async def refuse_oversized_or_anonymous_remote(
-    request: Request, call_next: RequestResponseEndpoint
-) -> Response:
-    """32 MiB is the body cap. Without tokens only a local client is answered.
-
-    ``Content-Length`` above the cap is refused before the body is read.
-    ``request.body()`` is what Starlette replays to the handler; ``stream()``
-    would leave that handler with an empty body.
-    """
-    refused = _declared_body_too_large(request)
-    if refused is not None:
-        return refused
-    limited = _too_many_requests(request)
-    if limited is not None:
-        return limited
-    if len(await request.body()) > MAX_BODY_BYTES:
-        return JSONResponse(status_code=413, content={"detail": "request body is larger than 32 MiB"})
+def _anonymous_or_remote(request: Request) -> JSONResponse | None:
+    """Without tokens only a local client is answered; a remote one also needs HTTPS."""
     host = request.client.host if request.client else ""
     remote = host not in _LOCAL_CLIENTS
     if remote and request.url.scheme != "https":
@@ -113,7 +109,54 @@ async def refuse_oversized_or_anonymous_remote(
             return JSONResponse(status_code=401, content={"detail": "token rejected"})
     elif remote:
         return JSONResponse(status_code=401, content={"detail": "remote API requires a token"})
-    return await call_next(request)
+    return None
+
+
+def _capped(receive: Receive) -> Receive:
+    """``receive`` that stops a body without ``Content-Length`` once it passes the cap.
+
+    The endpoint reads the body through this, so at most the cap and one chunk
+    are held. FastAPI passes an ``HTTPException`` raised while it reads the
+    body on to its handler, which answers 413.
+    """
+    received = 0
+
+    async def capped() -> Message:
+        nonlocal received
+        message = await receive()
+        if message["type"] == "http.request":
+            received += len(message.get("body", b""))
+            if received > MAX_BODY_BYTES:
+                raise HTTPException(status_code=413, detail=_TOO_LARGE)
+        return message
+
+    return capped
+
+
+class _RequestGate:
+    """Rate, address, token, size and media type, all from headers, before any body is read.
+
+    32 MiB is the body cap: ``Content-Length`` above it is refused at once, and
+    a chunked body is counted while it streams in.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope)
+        for check in (_too_many_requests, _anonymous_or_remote, _declared_body_too_large, _not_json):
+            refused = check(request)
+            if refused is not None:
+                await refused(scope, receive, send)
+                return
+        await self.app(scope, _capped(receive), send)
+
+
+app.add_middleware(_RequestGate)
 
 
 class SolveRequest(BaseModel):

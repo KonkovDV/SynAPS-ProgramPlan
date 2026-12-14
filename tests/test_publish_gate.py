@@ -17,7 +17,7 @@ from synaps_programplan.scenarios import compare
 from tests.conftest import dep, program, task
 from tests.test_cli import _solve
 
-client = TestClient(app)
+client = TestClient(app, client=("127.0.0.1", 50000))
 
 
 def _solved() -> tuple[dict, dict]:

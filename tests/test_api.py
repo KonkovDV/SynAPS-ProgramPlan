@@ -8,7 +8,7 @@ from synaps_programplan import api
 from synaps_programplan.api import app
 from tests.conftest import dep, program, task
 
-client = TestClient(app)
+client = TestClient(app, client=("127.0.0.1", 50000))
 
 
 def _body(prog) -> dict:

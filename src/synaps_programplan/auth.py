@@ -100,8 +100,9 @@ def proxy_principal(secret_header: str | None, user: str | None, role: str | Non
 
     The proxy must send ``X-Synaps-Proxy-Secret`` equal to
     ``SYNAPS_PROGRAMPLAN_PROXY_SECRET`` together with ``X-Remote-User`` and
-    ``X-Remote-Role``. A user header without that secret is ignored by the
-    caller; a wrong secret is not a principal.
+    ``X-Remote-Role``. A missing or wrong secret, or a missing user or role,
+    gives no principal; with a proxy secret configured the workbench then
+    answers 401.
     """
     expected = os.environ.get(PROXY_SECRET_ENV)
     if not expected or not secret_header or not hmac.compare_digest(expected, secret_header):

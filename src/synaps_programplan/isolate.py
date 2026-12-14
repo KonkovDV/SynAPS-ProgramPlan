@@ -3,6 +3,10 @@
 The cap is the working set of the child, in megabytes. It is off unless a
 caller passes ``memory_mb``. The compute service turns it on with
 ``SYNAPS_PROGRAMPLAN_MEMORY_MB``.
+
+The plan comes back through a pipe that the parent reads while it watches the
+child. A plan larger than the pipe buffer blocks the child until the parent
+reads it, so waiting for the child to exit first would wait for the timeout.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ import os
 import sys
 import time
 from dataclasses import asdict
+from multiprocessing.connection import Connection
 from pathlib import Path
 
 from synaps_programplan.model import OKRProgram
@@ -48,43 +53,60 @@ def plan_isolated(
     if memory_mb < 1:
         raise ValueError("memory_mb must be at least 1")
     context = multiprocessing.get_context("spawn")
-    queue: multiprocessing.Queue[str] = context.Queue()
+    reader, writer = context.Pipe(duplex=False)
     process = context.Process(
         target=_solve_worker,
-        args=(program.model_dump_json(), asdict(config), queue),
+        args=(program.model_dump_json(), asdict(config), writer),
     )
     process.start()
+    # Only the child holds the write end now: when it dies, the read end sees
+    # end of file instead of waiting for a writer that is still open here.
+    writer.close()
     deadline = time.monotonic() + (timeout_s if timeout_s is not None else config.time_limit_s + 30)
     reason = ""
-    while process.is_alive():
-        if time.monotonic() > deadline:
-            reason = "timeout"
-            process.terminate()
-            break
-        rss = process_rss_mb(process.pid or 0)
-        if rss is not None and rss > memory_mb:
-            reason = "memory"
-            process.terminate()
-            break
-        time.sleep(0.05)
+    raw: bytes | None = None
+    try:
+        while True:
+            alive = process.is_alive()
+            if reader.poll(0.05):
+                try:
+                    raw = reader.recv_bytes()
+                except EOFError:
+                    raw = None
+                break
+            if not alive:
+                break
+            if time.monotonic() > deadline:
+                reason = "timeout"
+                process.terminate()
+                break
+            rss = process_rss_mb(process.pid or 0)
+            if rss is not None and rss > memory_mb:
+                reason = "memory"
+                process.terminate()
+                break
+    finally:
+        reader.close()
     process.join(10)
+    if process.is_alive():
+        process.kill()
+        process.join()
     if reason == "memory":
         raise MemoryError(f"solver process exceeded {memory_mb} MiB")
     if reason == "timeout":
         raise TimeoutError("solver process exceeded its time limit")
-    if process.exitcode not in (0, None):
-        raise RuntimeError(f"solver process exited with code {process.exitcode}")
-    try:
-        raw = queue.get_nowait()
-    except Exception as exc:
-        raise RuntimeError("solver process ended without a plan") from exc
+    if raw is None:
+        if process.exitcode not in (0, None):
+            raise RuntimeError(f"solver process exited with code {process.exitcode}")
+        raise RuntimeError("solver process ended without a plan")
     return PlanResult.model_validate_json(raw)
 
 
-def _solve_worker(program_json: str, config: dict[str, object], queue: multiprocessing.Queue[str]) -> None:
+def _solve_worker(program_json: str, config: dict[str, object], writer: Connection[bytes, bytes]) -> None:
     program = OKRProgram.model_validate_json(program_json)
     result = plan(program, SolveConfig(**config))  # type: ignore[arg-type]
-    queue.put(result.model_dump_json())
+    writer.send_bytes(result.model_dump_json().encode("utf-8"))
+    writer.close()
 
 
 def _windows_rss_mb(pid: int) -> float | None:

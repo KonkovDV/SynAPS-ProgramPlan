@@ -11,11 +11,15 @@ memory and serves the same HTML report with an edit mode on top:
 * accept / reject a variant with a reason - written to a hash-chained journal.
 
 Roles come from ``SYNAPS_PROGRAMPLAN_TOKENS`` (see ``auth``). Without tokens
-the server only answers on loopback host names.
+the server only answers on loopback host names. With
+``SYNAPS_PROGRAMPLAN_PROXY_SECRET`` set, every request must come through the
+proxy with that secret and a signed-in user. Identity, body size and media
+type are settled from the headers before any body is read.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import secrets
 import tempfile
@@ -25,19 +29,27 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
+from starlette.datastructures import Headers
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from synaps_programplan.auth import Principal, TokenStore, proxy_principal
+from synaps_programplan.auth import PROXY_SECRET_ENV, Principal, TokenStore, proxy_principal
 from synaps_programplan.checker import check_plan
 from synaps_programplan.conflicts import Analysis, analyze
 from synaps_programplan.edits import ReplanMode, check_moves, repair_with_moves
 from synaps_programplan.evidence import fingerprint
 from synaps_programplan.io import load_plan, save_plan
 from synaps_programplan.io.mspdi import write_plan_mspdi
-from synaps_programplan.journal import append_decision, read_journal, verify_journal, witness_path
+from synaps_programplan.journal import (
+    JournalError,
+    append_decision,
+    read_journal,
+    verify_journal,
+    witness_path,
+)
 from synaps_programplan.model import OKRProgram
 from synaps_programplan.montecarlo import RiskResult
 from synaps_programplan.planner import SolveConfig, plan_hash
@@ -47,7 +59,9 @@ from synaps_programplan.result import PlanResult, Severity
 from synaps_programplan.scenarios import program_for_plan
 from synaps_programplan.versions import NAME, VERSION
 
-LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1", "testserver"]
+LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"]
+# Requests here are edits and decisions: a few hundred kilobytes at most.
+MAX_BODY_BYTES = 1024 * 1024
 
 
 def exposure_refusal(host: str, *, authenticated: bool, tls: bool) -> str | None:
@@ -174,26 +188,32 @@ def _edit_number(scenario_id: str) -> int:
     return int(match.group(1)) if match else 0
 
 
-def _principal(request: Request, authorization: Annotated[str | None, Header()] = None) -> Principal:
-    bench: Workbench = request.app.state.bench
-    # A user header from a proxy counts only together with the shared secret.
-    # A secret that does not match is a rejection, not a fall-through to local mode.
-    if request.headers.get("x-synaps-proxy-secret") is not None:
-        proxied = proxy_principal(
-            request.headers.get("x-synaps-proxy-secret"),
-            request.headers.get("x-remote-user"),
-            request.headers.get("x-remote-role"),
-        )
+def _authenticate(bench: Workbench, headers: Headers) -> Principal:
+    """The caller, from the headers alone.
+
+    With ``SYNAPS_PROGRAMPLAN_PROXY_SECRET`` set, only the proxy is a way in:
+    a request without the secret is refused even when tokens are set or none
+    are. A user header from a proxy counts only together with the shared
+    secret, and a secret that does not match is a rejection, not a
+    fall-through to local mode.
+    """
+    secret = headers.get("x-synaps-proxy-secret")
+    if secret is not None or os.environ.get(PROXY_SECRET_ENV):
+        proxied = proxy_principal(secret, headers.get("x-remote-user"), headers.get("x-remote-role"))
         if proxied is None:
             raise HTTPException(status_code=401, detail="proxy authentication rejected")
         return proxied
-    token = None
-    if authorization and authorization.lower().startswith("bearer "):
-        token = authorization[7:].strip()
+    authorization = headers.get("authorization") or ""
+    token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else None
     found = bench.tokens.authenticate(token)
     if found is None:
         raise HTTPException(status_code=401, detail="token required", headers={"WWW-Authenticate": "Bearer"})
     return found
+
+
+def _principal(request: Request) -> Principal:
+    bench: Workbench = request.app.state.bench
+    return _authenticate(bench, request.headers)
 
 
 User = Annotated[Principal, Depends(_principal)]
@@ -220,11 +240,86 @@ class DecisionRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=2000)
 
 
+def _too_large() -> HTTPException:
+    return HTTPException(status_code=413, detail=f"request body is larger than {MAX_BODY_BYTES} bytes")
+
+
+def _capped(receive: Receive) -> Receive:
+    """``receive`` that stops a body without ``Content-Length`` once it passes the cap.
+
+    FastAPI passes an ``HTTPException`` raised while it reads the body on to
+    its handler, which answers 413; the rest of the body is never read.
+    """
+    received = 0
+
+    async def capped() -> Message:
+        nonlocal received
+        message = await receive()
+        if message["type"] == "http.request":
+            received += len(message.get("body", b""))
+            if received > MAX_BODY_BYTES:
+                raise _too_large()
+        return message
+
+    return capped
+
+
+class _RequestGate:
+    """Identity, size and media type from the headers, before the body is read.
+
+    Only ``GET /`` is open, and only outside proxy mode: the page carries no
+    data and asks for a token itself. A POST must say ``application/json``, so
+    a form or a bare body sent by another site's page is refused with 415
+    whatever the installed FastAPI makes of it.
+    """
+
+    def __init__(self, app: ASGIApp, bench: Workbench) -> None:
+        self.app = app
+        self.bench = bench
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        try:
+            self._admit(Request(scope))
+        except HTTPException as exc:
+            refusal = JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+            await refusal(scope, receive, send)
+            return
+        await self.app(scope, _capped(receive), send)
+
+    def _admit(self, request: Request) -> None:
+        page = request.method in ("GET", "HEAD") and request.url.path == "/"
+        if not page or os.environ.get(PROXY_SECRET_ENV):
+            _authenticate(self.bench, request.headers)
+        declared = request.headers.get("content-length")
+        if declared is not None:
+            try:
+                size = int(declared)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="content-length is not an integer") from exc
+            if size > MAX_BODY_BYTES:
+                raise _too_large()
+        if request.method == "POST":
+            media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+            if media_type != "application/json":
+                raise HTTPException(status_code=415, detail="request body must be application/json")
+
+
+def _journal(bench: Workbench, **record: Any) -> dict[str, Any]:
+    try:
+        return append_decision(bench.journal, **record)
+    except JournalError as exc:
+        raise HTTPException(status_code=409, detail=f"decision journal failed verification: {exc}") from exc
+
+
 def create_app(bench: Workbench) -> FastAPI:
     app = FastAPI(title=f"{NAME} workbench", version=VERSION, docs_url=None, redoc_url=None)
     app.state.bench = bench
     if not bench.tokens.enabled:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOOPBACK_HOSTS)
+    app.add_middleware(_RequestGate, bench=bench)
 
     @app.middleware("http")
     async def _headers(request: Request, call_next: Any) -> Response:
@@ -275,6 +370,9 @@ def create_app(bench: Workbench) -> FastAPI:
                     status_code=422,
                     detail="правка варианта «что если» не поддерживается: он посчитан на другой программе",
                 )
+            unknown = sorted(set(body.moves) - {row.task_id for row in base.tasks})
+            if unknown:
+                raise HTTPException(status_code=422, detail=f"unknown tasks in moves: {unknown[:5]}")
             bench._edits += 1
             scenario_id = f"R{bench._edits}"
             label = f"{scenario_id} · правка {base.scenario_id}: закреплено {len(body.moves)}"
@@ -292,13 +390,9 @@ def create_app(bench: Workbench) -> FastAPI:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             replan = result.metadata.get("replan", {})
             error = attestation_error(program_for_plan(bench.program, result), result)
-            if error is None:
-                bench.plans.append(result)
-                if bench.save_dir is not None:
-                    bench.save_dir.mkdir(parents=True, exist_ok=True)
-                    save_plan(result, bench.save_dir / f"plan_{scenario_id}.json")
-            append_decision(
-                bench.journal,
+            # The journal comes first: a variant it refuses to record is not published.
+            _journal(
+                bench,
                 action="repair",
                 user=who.user,
                 role=who.role.value,
@@ -315,6 +409,11 @@ def create_app(bench: Workbench) -> FastAPI:
                     "churn": replan.get("churn"),
                 },
             )
+            if error is None:
+                bench.plans.append(result)
+                if bench.save_dir is not None:
+                    bench.save_dir.mkdir(parents=True, exist_ok=True)
+                    save_plan(result, bench.save_dir / f"plan_{scenario_id}.json")
         summary = {
             "scenario": scenario_id,
             "ok": result.outcome.ok,
@@ -334,15 +433,21 @@ def create_app(bench: Workbench) -> FastAPI:
     @app.get("/api/decisions")
     def decisions(who: User) -> dict[str, Any]:
         _allowed(who, "view")
-        return {"records": read_journal(bench.journal), "integrity": verify_journal(bench.journal).as_dict()}
+        try:
+            return {
+                "records": read_journal(bench.journal),
+                "integrity": verify_journal(bench.journal).as_dict(),
+            }
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=f"decision journal is unreadable: {exc}") from exc
 
     @app.post("/api/decisions")
     def decide(body: DecisionRequest, who: User) -> dict[str, Any]:
         _allowed(who, "decide")
         with bench._lock:
             result = bench.accepted(body.scenario) if body.action == "accept" else bench.find(body.scenario)
-            return append_decision(
-                bench.journal,
+            return _journal(
+                bench,
                 action=body.action,
                 user=who.user,
                 role=who.role.value,
@@ -369,7 +474,7 @@ def create_app(bench: Workbench) -> FastAPI:
         result = bench.accepted(scenario_id)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "plan.xml"
-            write_plan_mspdi(bench.program, result, path)
+            write_plan_mspdi(bench.program_of(result), result, path)
             body = path.read_bytes()
         return Response(
             body,
