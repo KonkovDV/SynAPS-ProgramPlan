@@ -5,6 +5,7 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 out/
+_site/
 wheelhouse/
 out_demo.*
 scratch/

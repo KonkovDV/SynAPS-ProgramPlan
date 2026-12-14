@@ -1,6 +1,8 @@
 <p align="center">
   <img src="Logo.png" alt="SynAPS ProgramPlan" width="420">
   <br><br>
+  <a href="https://konkovdv.github.io/SynAPS-ProgramPlan/"><img src="https://img.shields.io/badge/Сайт_проекта-konkovdv.github.io-0F1E3D?style=for-the-badge" alt="Сайт проекта"></a>
+  <br><br>
   <b>Презентация для ОДК · 20 слайдов</b>
   <br><br>
   <a href="SynAPS-ProgramPlan_ODK.pptx"><img src="https://img.shields.io/badge/PowerPoint-.pptx-D24726?style=for-the-badge&logo=microsoftpowerpoint&logoColor=white" alt="PowerPoint"></a>
@@ -112,6 +114,8 @@ SynAPS-ProgramPlan serve out/demo/program.json out/demo/plan_A.json out/demo/pla
 - `report_infeasible.html` — программа с невыполнимым сроком, без дат сводного плана;
 - `program.json`, `plan_*.json`, `risk_A.json` — программа, планы с хешами и оценка риска;
 - `plan.xml` и `plan.xlsx` — принятый план для MS Project и та же сводка в книге Excel.
+
+Та же сборка выложена на [сайте проекта](https://konkovdv.github.io/SynAPS-ProgramPlan/#demo): оба отчёта открываются в браузере, выгрузки для MS Project и Excel скачиваются, ставить ничего не нужно.
 
 Открыть оба HTML заранее. Порядок экрана и команды обмена с MS Project — в [сценарии показа](docs/acceptance/demo-script.md). Установка на машину заказчика, в том числе без интернета, проверка стенда и запасные пути — в [инструкции для стенда](docs/acceptance/demo-stand.md). Повторный запуск с другим лимитом времени или на машине другой скорости может дать другой план: для показа держат файлы, собранные этой командой.
 

@@ -3,9 +3,13 @@
 *.pptx binary
 *.mp4 binary
 *.png binary
+*.jpg binary
+*.xlsx binary
 
 # Written by scripts; diffs collapse in review.
 evidence.json linguist-generated
 sbom.cdx.json linguist-generated
 requirements.lock linguist-generated
 requirements-hashed.txt linguist-generated
+# Copied from the output of the demo command; diffs collapse in review.
+site/demo/** linguist-generated

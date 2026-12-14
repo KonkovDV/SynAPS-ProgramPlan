@@ -31,6 +31,7 @@ jobs:
       - run: python -m pytest tests -q
       - run: python scripts/build_evidence.py --check
       - run: python scripts/lint_claims.py
+      - run: python scripts/build_site.py _site
       - run: ruff check src tests scripts
       - run: ruff format --check src tests scripts
       - run: mypy src

@@ -1,6 +1,8 @@
 <p align="center">
   <img src="Logo.png" alt="SynAPS ProgramPlan" width="420">
   <br><br>
+  <a href="https://konkovdv.github.io/SynAPS-ProgramPlan/"><img src="https://img.shields.io/badge/Project_site-konkovdv.github.io-0F1E3D?style=for-the-badge" alt="Project site"></a>
+  <br><br>
   <b>Presentation for UEC · 20 slides</b>
   <br><br>
   <a href="SynAPS-ProgramPlan_ODK.pptx"><img src="https://img.shields.io/badge/PowerPoint-.pptx-D24726?style=for-the-badge&logo=microsoftpowerpoint&logoColor=white" alt="PowerPoint"></a>
@@ -112,6 +114,8 @@ The command above writes `out/demo` (the directory is not in git):
 - `report_infeasible.html` — a programme whose deadline cannot be met, with no consolidated-plan dates;
 - `program.json`, `plan_*.json`, `risk_A.json` — the programme, the plans with their hashes and the risk estimate;
 - `plan.xml` and `plan.xlsx` — the accepted plan for MS Project and the same plan as an Excel workbook.
+
+The same build is on the [project site](https://konkovdv.github.io/SynAPS-ProgramPlan/#demo) (in Russian): both reports open in a browser and the MS Project and Excel exports download, with nothing to install.
 
 Open both HTML files before the meeting. The order of the screens and the MS Project round trip are in the [demonstration script](docs/acceptance/demo-script.md) (Russian). Installing on the customer's machine, offline included, checking it, and what to do if something fails are in the [stand guide](docs/acceptance/demo-stand.md) (Russian). Running the command again with a different time limit, or on a machine of different speed, may produce a different plan: keep the files built by this command.
 

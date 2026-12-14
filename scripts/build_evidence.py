@@ -41,6 +41,7 @@ COUNT_PATTERNS: dict[str, list[str]] = {
     ],
     "docs/gap-register.md": [r"(\d+) тест"],
     "docs/pilot-and-roadmap.md": [r"(\d+) автоматическ"],
+    "site/index.html": [r"<b>(\d+)</b><span>автоматическ"],
 }
 
 _MONTHS = (
@@ -284,6 +285,22 @@ def document_gaps(evidence: dict[str, Any]) -> list[str]:
     _need(english, en_date(demo["risk_p80"]), "README.en.md", gaps)
     _need(english, en_date(deadline), "README.en.md", gaps)
     _need(english, f"`{row_a['claim']}`", "README.en.md", gaps)
+    site = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+    for needle in (
+        ru_date(row_a["finish"]),
+        f"просрочка вех {ru_days(row_a['tardiness_wd'])}",
+        ru_moved(row_a["moved_tasks"]),
+        ru_date(demo["risk_p80"]),
+        ru_date(deadline),
+    ):
+        _need(site, needle, "site/index.html", gaps)
+    # The report on the site is the build the record describes, not an older one.
+    report = (ROOT / "site" / "demo" / "report.html").read_text(encoding="utf-8")
+    for plan_id, row in plans.items():
+        if row.get("plan_hash"):
+            _need(report, row["plan_hash"], "site/demo/report.html", gaps)
+        else:
+            gaps.append(f"evidence.json: plan {plan_id} has no plan_hash")
     return gaps
 
 
@@ -295,12 +312,12 @@ def policy_gaps() -> list[str]:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     if "build_evidence.py --check" not in workflow:
         gaps.append("CI does not check evidence.json")
-    pins = re.findall(r"uses: actions/\S+@(\S+)", workflow)
-    if not pins:
+    if not re.findall(r"uses: actions/\S+@(\S+)", workflow):
         gaps.append("CI workflow has no actions to pin")
-    for pin in pins:
-        if re.fullmatch(r"[0-9a-f]{40}", pin) is None:
-            gaps.append(f"action pin {pin} is not a full commit SHA")
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        for action, pin in re.findall(r"uses: ([\w.-]+/[\w./-]+)@(\S+)", path.read_text(encoding="utf-8")):
+            if re.fullmatch(r"[0-9a-f]{40}", pin) is None:
+                gaps.append(f"{path.name}: {action}@{pin} is not pinned to a full commit SHA")
     return gaps
 
 
