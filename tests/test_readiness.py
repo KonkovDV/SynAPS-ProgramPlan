@@ -13,6 +13,7 @@ from synaps_programplan.conflicts import analyze
 from synaps_programplan.evidence import fingerprint
 from synaps_programplan.io.excel import read_excel, write_excel
 from synaps_programplan.io.plan_excel import write_plan_excel
+from synaps_programplan.model import OKRProgram
 from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.readiness import readiness_map, unlinked_levels
 from synaps_programplan.report import report_data
@@ -120,3 +121,23 @@ def test_marks_leave_old_programs_and_their_hash_as_they_were(tmp_path: Path) ->
     assert loaded.task("m").critical_element is None
     write_excel(plain, path)
     assert fingerprint(read_excel(path).tasks) == fingerprint(plain.tasks)
+
+
+def test_the_example_in_the_docs_shows_the_levels_a_shared_stand_makes_late() -> None:
+    path = Path(__file__).resolve().parents[1] / "docs" / "examples" / "readiness.json"
+    prog = OKRProgram.model_validate_json(path.read_text(encoding="utf-8"))
+    assert unlinked_levels(prog) == []
+    result = plan(prog, SolveConfig(time_limit_s=10))
+    assert result.outcome.ok
+    steps = readiness_map(prog, result)
+    assert [(s.element, s.level) for s in steps] == [
+        ("Камера сгорания", 3),
+        ("Камера сгорания", 4),
+        ("Камера сгорания", 5),
+        ("Рабочая лопатка ТВД", 3),
+        ("Рабочая лопатка ТВД", 4),
+        ("Рабочая лопатка ТВД", 5),
+    ]
+    late = {(s.element, s.level) for s in steps if s.margin_wd is not None and s.margin_wd < 0}
+    assert late == {("Камера сгорания", 5), ("Рабочая лопатка ТВД", 4)}
+    assert not any(s.out_of_order for s in steps)

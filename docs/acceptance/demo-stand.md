@@ -89,7 +89,7 @@ SynAPS-ProgramPlan doctor --demo out/demo
 3. Открыть `out/demo/report.html` и `out/demo/report_infeasible.html` в браузере. В шапке: «данные: учебные» и «лабораторный прототип, подтверждённый уровень 4».
 4. Проверить на проекторе: Гант читается в масштабе «вся программа», заголовок ОКР сворачивается, список «Предприятие» отбирает одну площадку.
 5. Сделать копию каталога: `out/demo-backup`. Если показ пойдёт с чужого компьютера — ещё одну на съёмном носителе.
-6. Если будет рабочее место: `SynAPS-ProgramPlan serve out/demo/program.json out/demo/plan_A.json out/demo/plan_D.json --journal out/demo/decisions.jsonl --risk-runs 40` и открыть `http://127.0.0.1:8765/`. Сервер слушает только этот компьютер.
+6. Если будет рабочее место: `SynAPS-ProgramPlan serve out/demo/program.json out/demo/plan_A.json out/demo/plan_D.json --journal out/demo/decisions.jsonl --risk-runs 40 --seed 7` и открыть `http://127.0.0.1:8765/`. Сервер слушает только этот компьютер.
 
 ## Если что-то пошло не так
 

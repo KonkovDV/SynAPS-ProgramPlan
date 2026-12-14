@@ -21,6 +21,7 @@ from synaps_programplan.explanations import explain
 from synaps_programplan.model import OKRProgram, ResourceKind, TaskStatus
 from synaps_programplan.planner import Adjustments, SolveConfig, _mark_critical, compute_kpi, plan
 from synaps_programplan.result import PlanResult, Severity, TaskPlan
+from synaps_programplan.wording import described
 
 ReplanMode = Literal["stable", "optimise"]
 
@@ -93,7 +94,7 @@ def check_moves(program: OKRProgram, base: PlanResult, moves: dict[str, date]) -
     return {
         "ok": not hard,
         "hard": len(hard),
-        "violations": [v.model_dump(mode="json") for v in violations],
+        "violations": described(violations, program),
         "kpi": kpi.model_dump(mode="json"),
         "moved": [
             {

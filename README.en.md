@@ -49,7 +49,7 @@ The scheduler has been measured on the public sets used by research groups and s
 | RCPSP/max j10, j20, j30 | 810 | Start-to-start links, minimum and maximum lags. Every instance known to be infeasible is proved infeasible. Known optima match on every instance except one |
 | Study programmes | 3 sizes | Up to 64 projects and 2,688 activities. A plan is accepted at every size. CP-SAT cuts the greedy plan's total tardiness by 54%, 45% and 28% |
 
-Runs use a 10 s solver limit per instance (60 s for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 263.
+Runs use a 10 s solver limit per instance (60 s for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 269.
 
 ## What the programme manager gets
 
@@ -63,7 +63,7 @@ Runs use a 10 s solver limit per instance (60 s for the study programmes), one t
 
 Which module and which test covers each requirement is in [`docs/traceability-matrix.md`](docs/traceability-matrix.md). The guides are in Russian.
 
-![Planner's desk: edit mode on the Gantt chart](docs/img/workbench-edit.png)
+![Planner's desk: an edit on the Gantt chart and its immediate check](docs/img/workbench-edit.png)
 
 ## Why a plan can be trusted
 
@@ -97,10 +97,10 @@ Python 3.12 or newer. On Astra Linux and RED OS, whose system Python is older, i
 pip install "SynAPS-ProgramPlan[api] @ git+https://github.com/KonkovDV/SynAPS-ProgramPlan.git"
 SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 40 --out-dir out/demo
 SynAPS-ProgramPlan doctor --demo out/demo
-SynAPS-ProgramPlan serve out/demo/program.json out/demo/plan_A.json out/demo/plan_D.json --journal out/demo/decisions.jsonl --risk-runs 40
+SynAPS-ProgramPlan serve out/demo/program.json out/demo/plan_A.json out/demo/plan_D.json --journal out/demo/decisions.jsonl --risk-runs 40 --seed 7
 ```
 
-`demo` builds the demonstration in the next section. `doctor` computes nothing: it checks the install and matches every built plan against the programme by hash. Exit code 0 means the machine is ready. `serve` opens the planner's desk at `http://127.0.0.1:8765/`. It is the same report, and from it you edit the plan, reschedule, record a decision and keep the journal.
+`demo` builds the demonstration in the next section. `doctor` computes nothing: it checks the install and matches every built plan against the programme by hash. Exit code 0 means the machine is ready. `serve` opens the planner's desk at `http://127.0.0.1:8765/`. It is the same report, and from it you edit the plan, reschedule, record a decision and keep the journal. `--seed 7` is the seed `demo` uses for the risk samples, so the desk shows the same P80 as the report: with 40 samples another seed moves P80 by weeks.
 
 ## Demonstration
 
@@ -140,7 +140,7 @@ The P80 of the programme finish under the accepted plan is 23 May 2029. Every ri
 
 Each step is worked through with examples in [`docs/user-guide.md`](docs/user-guide.md).
 
-![Schedule risk of the accepted plan: P80, risk drivers and milestones](docs/img/workbench-risk-journal.png)
+![A decision in the journal and the schedule risk of the accepted plan: P80, risk drivers and milestones](docs/img/workbench-risk-journal.png)
 
 ## The effect to measure
 

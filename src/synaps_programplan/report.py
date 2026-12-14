@@ -27,6 +27,7 @@ from synaps_programplan.readiness import readiness_map
 from synaps_programplan.result import PlanResult
 from synaps_programplan.scenarios import compare
 from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_COMMIT, VERSION
+from synaps_programplan.wording import described
 
 
 def report_data(
@@ -106,7 +107,7 @@ def report_data(
             load = resource_profiles(program, compiled, result.tasks)
             entry["load"] = {rid: values[:last] for rid, values in load.items()}
             entry["kpi"] = result.kpi.model_dump(mode="json") if result.kpi else None
-            entry["violations"] = [v.model_dump(mode="json") for v in result.violations]
+            entry["violations"] = described(result.violations, program)
             entry["readiness"] = [step.as_dict() for step in readiness_map(program, result)]
         scenarios.append(entry)
     edges = [
