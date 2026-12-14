@@ -1,0 +1,23 @@
+name: Предложение
+description: Новое правило планирования, формат импорта или отчёт
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Задача
+      description: Какую ситуацию планирования программа сейчас не учитывает?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предложение
+      description: Изменение модели, импорта или отчёта; как его проверит независимая проверка?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Как проверить результат
+      description: Программа, бенчмарк или тест, на котором видно, что изменение работает.

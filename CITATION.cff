@@ -1,0 +1,36 @@
+# SynAPS-ProgramPlan
+
+cff-version: 1.2.0
+title: SynAPS-ProgramPlan
+message: If you use this software, please cite it using these metadata.
+type: software
+authors:
+  - family-names: Konkov
+    given-names: Dmitrij
+    alias: KonkovDV
+repository-code: https://github.com/KonkovDV/SynAPS-ProgramPlan
+url: https://github.com/KonkovDV/SynAPS-ProgramPlan
+abstract: >-
+  Consolidated planning of an R&D programme. Several projects that share
+  specialists and test stands, with links and lags, deadlines, alternative
+  modes and stand changeovers, are compiled into one CP-SAT model on the SynAPS
+  kernel. An independent checker checks every plan before it is shown,
+  exported or journaled, and an infeasible deadline is explained by a witness
+  set of requirements. Plans are read from MS Project (MSPDI, MPP), Primavera
+  P6 XER and Excel, and every approximation is reported. Risk to milestones is
+  estimated by Monte Carlo (P50, P80, P90), plan variants are compared side by
+  side, and decisions are kept in a hash-chained journal. The engine is
+  evaluated on PSPLIB j30, j60, j120 and RCPSP/max.
+keywords:
+  - project scheduling
+  - multi-project scheduling
+  - resource-constrained project scheduling
+  - RCPSP
+  - constraint programming
+  - CP-SAT
+  - programme management
+  - schedule risk analysis
+  - MS Project
+  - Primavera P6
+license: MIT
+version: "0.1.0"

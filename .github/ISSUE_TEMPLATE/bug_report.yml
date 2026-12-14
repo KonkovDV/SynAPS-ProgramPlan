@@ -1,0 +1,36 @@
+name: Ошибка
+description: Неверный план или вердикт, сбой, потеря при импорте
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Приложите синтетическую или обезличенную программу: `python scripts/anonymize_program.py program.json --shift-days 100 --out anonymized.json`. Реальные планы предприятий и персональные данные не прикладывайте.
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Что ожидалось
+      description: Для неверного плана — какое требование он нарушает, или вывод команды `check`.
+  - type: textarea
+    id: repro
+    attributes:
+      label: Как воспроизвести (входные файлы, команда, лимит времени)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Окружение
+      description: ОС, версия Python, версия Java (для MPP).
+  - type: input
+    id: version
+    attributes:
+      label: Версия или коммит SynAPS-ProgramPlan
+    validations:
+      required: true

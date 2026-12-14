@@ -1,0 +1,11 @@
+# Deliverables: no text diffs and no line-ending conversion.
+*.pdf binary
+*.pptx binary
+*.mp4 binary
+*.png binary
+
+# Written by scripts; diffs collapse in review.
+evidence.json linguist-generated
+sbom.cdx.json linguist-generated
+requirements.lock linguist-generated
+requirements-hashed.txt linguist-generated

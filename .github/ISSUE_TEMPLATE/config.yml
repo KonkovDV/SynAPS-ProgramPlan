@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Уязвимость или данные ограниченного доступа
+    url: https://github.com/KonkovDV/SynAPS-ProgramPlan/security/advisories/new
+    about: Не открывайте публичный issue с уязвимостью, реальными планами или персональными данными.
+  - name: Ядро SynAPS
+    url: https://github.com/KonkovDV/SynAPS
+    about: Ядро планирования, на котором построен ProgramPlan.
