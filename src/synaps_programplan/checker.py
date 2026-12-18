@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date
 
-from synaps_programplan.calendar import DayCounter, WorkCalendar
+from synaps_programplan.calendar import DayCounter, WorkCalendar, reference_anchor, started_work_left
 from synaps_programplan.capacity import Load, overloads
 from synaps_programplan.model import (
     DependencyType,
@@ -182,13 +182,21 @@ def _check_task(ctx: _Ctx, task: Task, row: TaskPlan, out: list[Violation]) -> N
         )
     end = ctx.end_anchor(row)
     if task.status is TaskStatus.IN_PROGRESS:
-        if task.remaining_wd is not None and end - ctx.base != task.remaining_wd:
+        # The remaining work the compiler schedules: given, or the duration
+        # less the working days elapsed since the actual start.
+        left = started_work_left(
+            ctx.counter,
+            ctx.base,
+            task.actual_start or ctx.planning_start,
+            task.duration_wd,
+            task.remaining_wd,
+        )
+        if end - ctx.base != left:
             out.append(
                 Violation(
                     code="DURATION_MISMATCH",
                     severity=HARD,
-                    message=f"task {task.id} remaining work is {end - ctx.base} wd, "
-                    f"expected {task.remaining_wd}",
+                    message=f"task {task.id} remaining work is {end - ctx.base} wd, expected {left}",
                     task_ids=ids,
                 )
             )
@@ -292,10 +300,12 @@ def _check_reference(ctx: _Ctx, task: Task, row: TaskPlan, start: int, out: list
         return
     ref_start, ref_finish = reference
     ids = [task.id]
+    # The working day the approved dates stand for, as the compiler reads them:
+    # an approved date on a weekend or a holiday is not a move.
+    ref = reference_anchor(ctx.counter, ref_start, ref_finish, task.duration_wd == 0)
     frozen = ctx.program.freeze.freeze_until is not None and ref_start < ctx.program.freeze.freeze_until
     if (task.pinned and ctx.program.freeze.freeze_pinned) or frozen:
-        moved = row.finish != ref_finish if task.duration_wd == 0 else row.start != ref_start
-        if moved:
+        if start != ref:
             code = "PINNED_MOVED" if task.pinned else "FROZEN_MOVED"
             out.append(
                 Violation(
@@ -306,22 +316,16 @@ def _check_reference(ctx: _Ctx, task: Task, row: TaskPlan, start: int, out: list
                 )
             )
         return
-    if task.shift_limit_wd is not None:
-        ref = (
-            ctx.counter.boundary_after(ref_finish)
-            if task.duration_wd == 0
-            else ctx.counter.ordinal_on_or_after(ref_start)
-        )
-        if abs(start - ref) > task.shift_limit_wd:
-            out.append(
-                Violation(
-                    code="SHIFT_LIMIT_EXCEEDED",
-                    severity=HARD,
-                    message=f"task {task.id} moved {start - ref} wd (limit {task.shift_limit_wd})",
-                    task_ids=ids,
-                    details={"shift_wd": start - ref},
-                )
+    if task.shift_limit_wd is not None and abs(start - ref) > task.shift_limit_wd:
+        out.append(
+            Violation(
+                code="SHIFT_LIMIT_EXCEEDED",
+                severity=HARD,
+                message=f"task {task.id} moved {start - ref} wd (limit {task.shift_limit_wd})",
+                task_ids=ids,
+                details={"shift_wd": start - ref},
             )
+        )
 
 
 def _needs_reference(ctx: _Ctx, task: Task) -> bool:
@@ -380,56 +384,67 @@ def _occupancy(ctx: _Ctx, task: Task, row: TaskPlan) -> tuple[int, int] | None:
 
 
 def _check_changeover(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) -> None:
-    """A stand keeps a gap between different states, and that gap is not work."""
+    """A stand with a changeover matrix runs one job at a time, as the kernel runs it.
+
+    Each job starts after the job that ends last before it, plus the changeover
+    from that job's state to its own (none for the same state); that gap is not
+    work. Two jobs at once are a gap below zero, whatever the capacity of the
+    stand and whatever their states.
+    """
     if not ctx.program.changeovers:
         return
     states = {row.id: row for row in ctx.program.stand_states}
-    groups: dict[str, list[tuple[Task, TaskPlan, int, int]]] = defaultdict(list)
+    stands = {row.resource_id for row in ctx.program.changeovers}
+    groups: dict[str, list[tuple[Task, int, int]]] = defaultdict(list)
     for task_id, row in rows.items():
         task = ctx.tasks[task_id]
         named = states.get(task.stand_state_id or "")
-        if named is None or task.status is TaskStatus.DONE:
+        if named is None or named.resource_id not in stands or task.status is TaskStatus.DONE:
             continue
-        start = ctx.start_anchor(task, row)
-        end = ctx.end_anchor(row)
-        groups[named.resource_id].append((task, row, start, end))
+        groups[named.resource_id].append((task, ctx.start_anchor(task, row), ctx.end_anchor(row)))
     for resource_id, items in groups.items():
-        items.sort(key=lambda item: (item[2], item[0].id))
-        for index, (task, _row, start, _end) in enumerate(items):
-            if index == 0:
-                continue
-            previous, _prev_row, _prev_start, prev_end = items[index - 1]
+        items.sort(key=lambda item: (item[1], item[0].id))
+        last, last_end = items[0][0], items[0][2]
+        reported: set[tuple[str, str]] = set()
+        for task, start, end in items[1:]:
             required = required_changeover(
-                ctx.program, resource_id, previous.stand_state_id or "", task.stand_state_id or ""
+                ctx.program, resource_id, last.stand_state_id or "", task.stand_state_id or ""
             )
-            if required <= 0:
-                continue
-            if start - prev_end < required:
+            if start - last_end < required:
                 out.append(
                     Violation(
                         code="CHANGEOVER_SHORT",
                         severity=HARD,
                         message=(
                             f"stand {resource_id} needs {required} wd between "
-                            f"{previous.id} and {task.id}, gap is {start - prev_end}"
+                            f"{last.id} and {task.id}, gap is {start - last_end}"
                         ),
-                        task_ids=[previous.id, task.id],
+                        task_ids=[last.id, task.id],
                         resource_id=resource_id,
                     )
                 )
-            window = (prev_end, prev_end + required)
-            for other, _other_row, other_start, other_end in items:
-                if other.id == previous.id or other_end <= window[0] or other_start >= window[1]:
-                    continue
-                out.append(
-                    Violation(
-                        code="CHANGEOVER_OVERLAP",
-                        severity=HARD,
-                        message=(f"changeover on {resource_id} after {previous.id} overlaps work {other.id}"),
-                        task_ids=[previous.id, other.id],
-                        resource_id=resource_id,
+            if required > 0:
+                for other, other_start, other_end in items:
+                    pair = (last.id, other.id)
+                    if (
+                        other is last
+                        or pair in reported
+                        or other_end <= last_end
+                        or other_start >= last_end + required
+                    ):
+                        continue
+                    reported.add(pair)
+                    out.append(
+                        Violation(
+                            code="CHANGEOVER_OVERLAP",
+                            severity=HARD,
+                            message=f"changeover on {resource_id} after {last.id} overlaps work {other.id}",
+                            task_ids=[last.id, other.id],
+                            resource_id=resource_id,
+                        )
                     )
-                )
+            if end >= last_end:
+                last, last_end = task, end
 
 
 def _check_capacity(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) -> None:
@@ -487,11 +502,15 @@ def _availability(ctx: _Ctx, resource_id: str, lo: int, hi: int) -> list[int]:
 
 
 def _check_skills(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) -> None:
+    """Every skill demand of planned work names one person who has the skill and the capacity.
+
+    A department pool that holds the demand is not enough: three 0.6-FTE jobs
+    fit two people's pool and no two people, and a job split across two
+    people's vacations fits neither. Only a named person proves the plan.
+    """
     resources = {resource.id: resource for resource in ctx.program.resources}
-    pooled = not skill_pool_conflicts(ctx.program)
-    if pooled:
+    if not skill_pool_conflicts(ctx.program):
         _check_skill_pools(ctx, rows, out)
-    advisory: list[str] = []
     for task_id, row in rows.items():
         task = ctx.tasks[task_id]
         if task.status is TaskStatus.DONE or task.duration_wd == 0:
@@ -500,9 +519,6 @@ def _check_skills(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) ->
             if demand.skill_id is None:
                 continue
             bound = row.bound.get(demand.skill_id)
-            if bound is None and pooled:
-                advisory.append(task_id)
-                continue
             if bound is None:
                 out.append(
                     Violation(
@@ -524,16 +540,6 @@ def _check_skills(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) ->
                         resource_id=bound,
                     )
                 )
-    if advisory:
-        out.append(
-            Violation(
-                code="SKILL_BINDING_ADVISORY",
-                severity=Severity.WARNING,
-                message=f"{len(advisory)} skill demands are planned on department capacity without a named "
-                "person (no clash-free naming exists for these dates)",
-                task_ids=sorted(set(advisory))[:50],
-            )
-        )
 
 
 def _check_skill_pools(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) -> None:

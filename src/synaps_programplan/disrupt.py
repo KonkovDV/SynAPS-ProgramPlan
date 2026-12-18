@@ -19,9 +19,10 @@ from synaps_programplan.model import (
     CapacityException,
     ExceptionReason,
     OKRProgram,
+    Task,
     TaskStatus,
 )
-from synaps_programplan.result import PlanResult
+from synaps_programplan.result import PlanResult, TaskPlan
 
 
 @dataclass
@@ -56,6 +57,7 @@ def roll_forward(
                     actual_start=row.start,
                     actual_finish=row.finish,
                     remaining_wd=None,
+                    **_settled_mode(task, row),
                 )
             elif row.start < status_date and not row.is_milestone:
                 remaining = calendar.count_workdays(status_date, row.finish)
@@ -63,6 +65,7 @@ def roll_forward(
                     status=TaskStatus.IN_PROGRESS,
                     actual_start=task.actual_start or row.start,
                     remaining_wd=remaining,
+                    **_settled_mode(task, row),
                 )
         tasks.append(task.model_copy(update=update))
     freeze_until = None
@@ -83,6 +86,22 @@ def roll_forward(
     return OKRProgram.model_validate(data)
 
 
+def _settled_mode(task: Task, row: TaskPlan) -> dict[str, object]:
+    """Work that has started keeps the way it was planned: its chosen mode becomes the task.
+
+    Execution modes are a choice for planned work only, so a started or
+    finished task takes the duration and the demands of the mode its plan chose.
+    """
+    if not task.modes:
+        return {}
+    chosen = next((mode for mode in task.modes if mode.code == row.mode_code), None)
+    if chosen is None:
+        raise ValueError(
+            f"task {task.id} has execution modes, and the plan names none of them ({row.mode_code!r})"
+        )
+    return {"modes": [], "demands": list(chosen.demands), "duration_wd": chosen.duration_wd}
+
+
 def apply_disruption(program: OKRProgram, disruption: Disruption) -> OKRProgram:
     tasks = []
     for task in program.tasks:
@@ -93,7 +112,9 @@ def apply_disruption(program: OKRProgram, disruption: Disruption) -> OKRProgram:
                 update={"remaining_wd": base + extra, "duration_wd": task.duration_wd + extra}
             )
         elif extra and task.status is TaskStatus.PLANNED and task.duration_wd > 0:
-            task = task.model_copy(update={"duration_wd": task.duration_wd + extra})
+            # Every mode takes the delay, so the task stays as long as its shortest mode.
+            modes = [mode.model_copy(update={"duration_wd": mode.duration_wd + extra}) for mode in task.modes]
+            task = task.model_copy(update={"duration_wd": task.duration_wd + extra, "modes": modes})
         tasks.append(task)
     exceptions = list(program.capacity_exceptions)
     for resource_id, start, end in disruption.unavailable:

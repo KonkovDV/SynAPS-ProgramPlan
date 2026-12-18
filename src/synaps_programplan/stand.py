@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.metadata
+import json
 import os
 import platform
 import sys
@@ -17,6 +18,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from synaps_programplan.versions import SYNAPS_COMMIT
+
+# 3.11 is the system Python of Astra Linux SE 1.8; the whole test suite runs on it in CI.
+MIN_PYTHON = (3, 11)
 
 _REQUIRED = ("synaps", "synaps.precedence", "ortools", "pydantic", "defusedxml", "openpyxl")
 _WORKBENCH = ("fastapi", "uvicorn", "httpx")
@@ -34,11 +38,50 @@ class Check:
         return {"name": self.name, "ok": self.ok, "blocking": self.blocking, "detail": self.detail}
 
 
+def installed_kernel_commit() -> str | None:
+    """Commit of the installed SynAPS kernel as pip recorded it (PEP 610), or None.
+
+    pip writes ``direct_url.json`` with ``vcs_info.commit_id`` when the kernel
+    comes from git. A wheel installed from the offline wheelhouse records a file
+    URL and no commit: there the hashes in requirements-hashed.txt vouch for it.
+    """
+    try:
+        raw = importlib.metadata.distribution("synaps").read_text("direct_url.json")
+    except importlib.metadata.PackageNotFoundError:
+        return None
+    if not raw:
+        return None
+    try:
+        vcs = json.loads(raw).get("vcs_info") or {}
+    except (ValueError, AttributeError):
+        return None
+    commit = vcs.get("commit_id") if isinstance(vcs, dict) else None
+    return commit if isinstance(commit, str) and commit else None
+
+
+def _kernel_check() -> Check:
+    installed = installed_kernel_commit()
+    if installed is None:
+        # Not blocking: a wheel from the wheelhouse is checked by its hash at install time.
+        return Check(
+            "synaps_commit",
+            True,
+            f"закреплён {SYNAPS_COMMIT}; установщик коммит не записал (колесо из набора), "
+            "подлинность колеса проверяет хеш в requirements-hashed.txt",
+            blocking=False,
+        )
+    return Check(
+        "synaps_commit",
+        installed == SYNAPS_COMMIT,
+        installed if installed == SYNAPS_COMMIT else f"установлен {installed}, закреплён {SYNAPS_COMMIT}",
+    )
+
+
 def environment_checks() -> list[Check]:
     out = [
         Check(
             "python",
-            sys.version_info >= (3, 12),
+            sys.version_info >= MIN_PYTHON,
             f"{platform.python_version()} ({platform.system()} {platform.machine()})",
         )
     ]
@@ -51,7 +94,7 @@ def environment_checks() -> list[Check]:
     except importlib.metadata.PackageNotFoundError:
         ortools = "absent"
     out.append(Check("ortools_version", ortools == "9.15.6755", ortools))
-    out.append(Check("synaps_commit", len(SYNAPS_COMMIT) == 40, SYNAPS_COMMIT))
+    out.append(_kernel_check())
     present = [name for name in _MODEL_VARS if os.environ.get(name, "").strip()]
     out.append(
         Check(

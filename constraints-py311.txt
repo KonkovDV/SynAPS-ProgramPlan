@@ -1,0 +1,8 @@
+# Ограничения для установки на Python 3.11 (системный Python Astra Linux SE 1.8).
+# В метаданных ядра SynAPS записано Requires-Python >=3.12, хотя код ядра работает на 3.11,
+# поэтому установка идёт с --ignore-requires-python. Этот ключ отключает проверку версии
+# Python у всех пакетов, и pip взял бы NumPy и pandas, у которых нет колёс для 3.11.
+# Файл держит их на последних выпусках с колёсами для 3.11.
+#   pip install --ignore-requires-python -c constraints-py311.txt -e ".[api]"
+numpy<2.4
+pandas<3.1

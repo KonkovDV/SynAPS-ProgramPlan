@@ -6,7 +6,9 @@ person, partial FTE fragments), so binding is solved exactly as an assignment
 problem with soft overload: every skill demand gets exactly one qualified
 person, per-person daily capacity holds, total overload is minimised. Zero
 overload means the binding is exact; otherwise the planner re-solves the
-schedule with the named people.
+schedule with the named people. When CP-SAT returns no assignment within its
+limit (a large programme spends it in presolve), a greedy assignment takes its
+place, so the planner always gets a person for every demand to re-solve with.
 """
 
 from __future__ import annotations
@@ -47,8 +49,12 @@ def bind_exact(
     tasks = {task.id: task for task in program.tasks}
     free = {rid: list(days) for rid, days in compiled.availability.items()}
     capacity = {r.id: r.capacity_units for r in program.resources}
+    # A task with execution modes demands what its chosen mode demands.
+    demands = {
+        task_id: tasks[task_id].demands_for(compiled.selected_mode.get(task_id)) for task_id in positions
+    }
     for task_id, (start, end) in positions.items():
-        for demand in tasks[task_id].demands:
+        for demand in demands[task_id]:
             if demand.resource_id is not None:
                 for day in range(max(0, start), min(horizon, end)):
                     free[demand.resource_id][day] -= demand.units
@@ -58,24 +64,29 @@ def bind_exact(
     for task_id, (start, end) in sorted(positions.items()):
         if end <= start:
             continue
-        for demand in tasks[task_id].demands:
-            if demand.skill_id is None:
-                continue
-            members = [
-                m for m in compiled.skill_members.get(demand.skill_id, []) if capacity[m] >= demand.units
-            ]
+        # One person per skill and task (``TaskPlan.bound``): two demands for the same
+        # skill are one item, as the checker books both on the person it names.
+        needed: dict[str, int] = defaultdict(int)
+        for demand in demands[task_id]:
+            if demand.skill_id is not None:
+                needed[demand.skill_id] += demand.units
+        for skill_id, units in needed.items():
+            members = [m for m in compiled.skill_members.get(skill_id, []) if capacity[m] >= units]
             if not members:
-                unbound.append((task_id, demand.skill_id))
+                unbound.append((task_id, skill_id))
                 continue
-            items.append((task_id, demand.skill_id, demand.units, max(0, start), min(horizon, end)))
+            items.append((task_id, skill_id, units, max(0, start), min(horizon, end)))
     if not items:
         return Binding(bound={}, overload_units=0, unbound=unbound, status="EMPTY")
 
+    candidates = [
+        [m for m in compiled.skill_members[skill_id] if capacity[m] >= units]
+        for _, skill_id, units, _, _ in items
+    ]
     model = cp_model.CpModel()
     choice: dict[tuple[int, str], cp_model.IntVar] = {}
     by_person: dict[str, list[int]] = defaultdict(list)
-    for index, (_, skill_id, _, _, _) in enumerate(items):
-        members = [m for m in compiled.skill_members[skill_id] if capacity[m] >= items[index][2]]
+    for index, members in enumerate(candidates):
         literals = []
         for member in members:
             var = model.new_bool_var(f"x{index}_{member}")
@@ -109,15 +120,16 @@ def bind_exact(
     solver.parameters.random_seed = seed
     solver.parameters.num_workers = 1
     code = solver.solve(model)
-    if code not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        return Binding(
-            bound={},
-            overload_units=-1,
-            unbound=unbound + [(i[0], i[1]) for i in items],
-            status=solver.status_name(code),
-        )
-    chosen = {index: person for (index, person), var in choice.items() if solver.value(var)}
-    overload = int(sum(solver.value(term) for term in overload_terms))
+    if code in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        chosen = {index: person for (index, person), var in choice.items() if solver.value(var)}
+        overload = int(sum(solver.value(term) for term in overload_terms))
+        status = solver.status_name(code)
+    else:
+        # No assignment within the limit: an empty binding would leave every demand
+        # unnamed, so the planner gets the greedy one to re-solve with instead.
+        chosen = _greedy_choice(items, candidates, free)
+        overload = _overload_units(items, chosen, free)
+        status = f"{solver.status_name(code)}+GREEDY"
     clashing = _clashing_items(items, chosen, free) if overload else set()
     bound: dict[str, dict[str, str]] = defaultdict(dict)
     full: dict[str, dict[str, str]] = defaultdict(dict)
@@ -131,8 +143,50 @@ def bind_exact(
         bound=dict(bound),
         overload_units=overload,
         unbound=unbound,
-        status=solver.status_name(code),
+        status=status,
         full=dict(full),
+    )
+
+
+def _greedy_choice(
+    items: list[tuple[str, str, int, int, int]],
+    candidates: list[list[str]],
+    free: dict[str, list[int]],
+) -> dict[int, str]:
+    """Earliest demand first, each to the qualified person it overloads least, then the least busy."""
+    load: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    chosen: dict[int, str] = {}
+    for index in sorted(range(len(items)), key=lambda i: (items[i][3], items[i][3] - items[i][4], i)):
+        _, _, units, start, end = items[index]
+        best: tuple[tuple[int, int], str] | None = None
+        for member in candidates[index]:
+            days = load[member]
+            excess = sum(
+                min(units, max(0, days[day] + units - max(0, free[member][day]))) for day in range(start, end)
+            )
+            key = (excess, sum(days[day] for day in range(start, end)))
+            if best is None or key < best[0]:
+                best = (key, member)
+        assert best is not None  # every item has a qualified member
+        for day in range(start, end):
+            load[best[1]][day] += units
+        chosen[index] = best[1]
+    return chosen
+
+
+def _overload_units(
+    items: list[tuple[str, str, int, int, int]], chosen: dict[int, str], free: dict[str, list[int]]
+) -> int:
+    """Units above each person's free capacity, summed over person-days."""
+    load: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    for index, person in chosen.items():
+        _, _, units, start, end = items[index]
+        for day in range(start, end):
+            load[person][day] += units
+    return sum(
+        max(0, used - max(0, free[person][day]))
+        for person, days in load.items()
+        for day, used in days.items()
     )
 
 

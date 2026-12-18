@@ -73,10 +73,10 @@ th{background:#fafbfc;font-weight:600;cursor:pointer;position:sticky;top:0}
 <div class="scroll"><table id="journal"></table></div></section>
 <section class="card" id="riskCard" hidden><h2>Риск срыва сроков (Монте-Карло по принятому плану)</h2>
 <div id="riskHead"></div>
-<div class="bar"><b>Драйверы риска</b><span class="small mute">насколько раньше станет P80 окончания программы, если риск устранить</span></div>
+<div class="bar"><b>Драйверы риска</b><span class="small mute">насколько раньше станет P80 окончания программы, если риск устранить. 95% ДИ выигрыша — парный бутстреп по тем же выборкам: если в нём нет нуля, выигрыш отличим от случайного разброса выборки</span></div>
 <div id="riskDrivers"></div>
 <div class="scroll"><table id="riskMs"></table></div>
-<h2 style="margin-top:12px">Индекс критичности</h2><div class="scroll"><table id="riskCrit"></table></div>
+<h2 style="margin-top:12px">Индекс критичности <span class="small mute" id="riskCritBase"></span></h2><div class="scroll"><table id="riskCrit"></table></div>
 <div class="small mute" id="riskNote"></div></section>
 <section class="card"><h2>Загрузка ресурсов</h2>
 <div class="bar"><label>Ресурс <select id="res"></select></label><span class="mute small">Тепловая карта: пиковая загрузка за месяц, % от доступного; клик по строке — дневной профиль</span></div>
@@ -143,18 +143,23 @@ function banner(){let h="";
  if(D.provisional_years.length)h+=`<div class="warnbox">Производственный календарь на ${D.provisional_years.join(", ")} не утверждён постановлением Правительства РФ — использовано правило ст. 112 ТК РФ (предварительно).</div>`;
  if(D.program.provenance!=="customer_anonymized")h+=`<div class="warnbox">Данные: ${esc(PROV[D.program.provenance]||D.program.provenance)}. Это не расчёт по файлам заказчика.</div>`;
  if(D.witness&&D.witness.infeasible){const ws=D.witness.witness||[];
-  const lead=!ws.length?esc(D.witness.text):ws.length===1?"Требование, из-за которого план не строится:":"Требования, которые нельзя выполнить вместе:";
-  h+=`<div class="warnbox"><b>Программа невыполнима при текущих требованиях.</b> ${lead}${ws.length?`<ul>${ws.map(w=>`<li>${esc(w.text)}${w.suggestion?" → "+esc(w.suggestion):""}</li>`).join("")}</ul>`:""}${D.witness.advice?`<div>${esc(D.witness.advice)}.</div>`:""}${D.witness.minimal?"":"<span class='mute'>(набор может быть не минимальным: часть проверок не завершилась за лимит времени)</span>"}</div>`}
+  /* The witness is one minimal set (unless a probe did not finish). Relaxing one of its requirements is known to be enough only where the solver checked it. */
+  const min=D.witness.minimal!==false;
+  const lead=!ws.length?esc(D.witness.text):ws.length===1?(min?"Одно из требований, из-за которых план не строится (минимальный набор из одного требования):":"Одно из требований, из-за которых план не строится:"):(min?"Один минимальный набор требований, которые нельзя выполнить вместе:":"Один набор требований, которые нельзя выполнить вместе:");
+  const enough=ws.some(w=>w.alone_sufficient===true),more=ws.some(w=>w.alone_sufficient===false);
+  const caveat=!ws.length||enough?"":more?(ws.length===1?"Это не единственный такой набор: у программы есть и другие.":"Это не единственный такой набор: у программы есть и другие, и ослабления только этого набора может не хватить."):"Это не обязательно единственный такой набор: если ослабить только его, план может всё равно не строиться.";
+  h+=`<div class="warnbox"><b>Программа невыполнима при текущих требованиях.</b> ${lead}${ws.length?`<ul>${ws.map(w=>`<li>${esc(w.text)}${w.suggestion?" → "+esc(w.suggestion):""}</li>`).join("")}</ul>`:""}${D.witness.advice?`<div>${esc(D.witness.advice)}.</div>`:""}${caveat?`<div>${esc(caveat)}</div>`:""}${D.witness.minimal?"":"<span class='mute'>(набор может быть не минимальным: часть проверок не завершилась за лимит времени)</span>"}</div>`}
  h+=`<div class="small mute">План публикуется, только если решатель вернул допустимое решение, проверка ядра SynAPS чиста и независимая доменная проверка не нашла жёстких нарушений. Ручные правки проверяются той же независимой проверкой.</div>`;
  $("banner").innerHTML=h}
 const LOADCOL={pool_peak_pct:"Самый высокий за план дневной спрос на одну компетенцию — доля всех людей с этим навыком",pool_limit_days:"Рабочие дни, когда хотя бы одна компетенция занята полностью: любая внеплановая работа этих людей сдвинет график",peak_load_pct:"Самая высокая дневная загрузка одного ресурса"};
 function loadCols(rows){return rows.some(r=>r.pool_peak_pct!=null)?[["pool_peak_pct","Пик пулов специалистов, %"],["pool_limit_days","Дней без запаса"]]:[["peak_load_pct","Пик загрузки, %"]]}
 function cmp(){const rows=D.comparison;const cols=[["label","Вариант"],["claim","Вердикт"],["program_finish","Окончание программы"],["late_milestones","Просрочено вех"],["tardiness_wd","Просрочка, р.д."],["moved_tasks","Сдвинуто работ"],["shift_sum_wd","Σ сдвигов, р.д."],["shift_max_wd","Макс. сдвиг"],...loadCols(rows)];
- const best={};["late_milestones","tardiness_wd","moved_tasks","shift_sum_wd","peak_load_pct","pool_peak_pct","pool_limit_days"].forEach(k=>{const v=rows.filter(r=>r.ok&&r[k]!=null).map(r=>r[k]);if(v.length)best[k]=Math.min(...v)});
+ const best={};["late_milestones","tardiness_wd","moved_tasks","shift_sum_wd","peak_load_pct","pool_peak_pct","pool_limit_days"].forEach(k=>{const v=rows.filter(r=>r.ok&&!r.what_if&&r[k]!=null).map(r=>r[k]);if(v.length)best[k]=Math.min(...v)});
  $("cmp").innerHTML="<tr>"+cols.map(c=>`<th${LOADCOL[c[0]]?` title="${esc(LOADCOL[c[0]])}"`:""}>${c[1]}</th>`).join("")+"</tr>"+rows.map(r=>"<tr>"+cols.map(([k])=>{let v=r[k];
   if(k==="claim")v=`<span class="badge ${esc(v)}">${esc(v)}</span>`+(r.duplicate_of?` <span class="mute small">= ${esc(r.duplicate_of)}</span>`:"");
+  else if(k==="label")v=esc(v)+(r.what_if?`<div class="small mute">что если: ${r.what_if.map(esc).join("; ")}</div>`:"");
   else if(k==="program_finish")v=fmt(v);else v=v==null?"—":esc(v);
-  const b=best[k]!=null&&r[k]===best[k]&&r.ok?" style='font-weight:700;color:var(--ok)'":"";return `<td${b}>${v}</td>`}).join("")+"</tr>").join("")}
+  const b=best[k]!=null&&r[k]===best[k]&&r.ok&&!r.what_if?" style='font-weight:700;color:var(--ok)'":"";return `<td${b}>${v}</td>`}).join("")+"</tr>").join("")}
 const cur=()=>D.scenarios.find(s=>s.id===$("scenario").value);
 function kpis(){const s=cur();if(!s){$("kpis").innerHTML="<div class='mute'>Нет принятого плана: все варианты отклонены или невыполнимы.</div>";$("verdict").innerHTML="";$("downloads").innerHTML="";return}
  const k=s.kpi||{};$("verdict").innerHTML=`<span class="badge ${esc(s.claim)}">${esc(s.claim)}</span> <span class="small mute">${esc(s.detail||"")}</span>`;
@@ -222,7 +227,7 @@ function gantt(){const s=cur(),box=$("gantt");if(!s){box.innerHTML="";return}
  const proj=$("proj").value,plant=$("plant").value,resf=$("resf").value,oc=$("onlyCrit").checked,om=$("onlyMoved").checked,base=$("showBase").checked,fact=$("showFact").checked,q=$("q").value.toLowerCase(),ed=$("editMode").checked;
  box.classList.toggle("editing",ed);
  const view=patched(s);
- const p80late={};(D.risk&&D.risk.milestone_risk||[]).forEach(m=>{if(m.task_id&&m.p80&&m.target)p80late[m.task_id]=m.p80>m.target});
+ const p80late={};(D.risk&&D.risk.milestone_risk||[]).forEach(m=>{const out=!!(m.quantiles&&m.quantiles.p80&&m.quantiles.p80.beyond);if(m.task_id&&(m.p80||out)&&m.target)p80late[m.task_id]=out||m.p80>m.target});
  let tasks=view.filter(t=>{if(proj&&t.project!==proj)return false;if(plant){const owner=D.projects.find(p=>p.id===t.project);if(!owner||owner.enterprise!==plant)return false}if(resf&&!t.demands.some(d=>d.resource===resf))return false;if(oc&&!t.critical)return false;if(om&&!(t.shift||t.edited))return false;if(q&&!t.name.toLowerCase().includes(q)&&!t.id.toLowerCase().includes(q))return false;return true});
  const all=view.flatMap(t=>[t.start,t.finish,t.ref_start,t.ref_finish,t.deadline,t.baseline_start,t.baseline_finish,t.actual_start,t.actual_finish,t.forecast_start,t.forecast_finish].filter(Boolean)).map(toD);
  const t0=new Date(Math.min(...all,toD(D.program.status_date))-14*DAY),t1=new Date(Math.max(...all)+30*DAY);
@@ -289,7 +294,7 @@ async function decide(action){const s=cur(),reason=$("decReason").value.trim();i
  catch(e){$("decState").textContent=e.message}}
 $("decAccept").addEventListener("click",()=>decide("accept"));$("decReject").addEventListener("click",()=>decide("reject"));
 async function journal(){try{const r=await api("/api/decisions");const ok=r.integrity.ok;
- $("journalState").innerHTML=`Журнал решений: ${r.integrity.records} записей · целостность цепочки: ${ok?"<span class='badge CLEAN'>проверена</span>":`<span class='badge HARD'>нарушена в записи ${esc(r.integrity.broken_at)}</span> ${esc(r.integrity.reason)}`}`;
+ $("journalState").innerHTML=`Журнал решений: ${r.integrity.records} записей · целостность цепочки: ${ok?"<span class='badge CLEAN'>проверена</span>"+(r.integrity.note?` <span class='small mute'>с оговоркой: ${esc(r.integrity.note)}</span>`:""):`<span class='badge HARD'>нарушена в записи ${esc(r.integrity.broken_at)}</span> ${esc(r.integrity.reason)}`}`;
  const names={accept:"принят",reject:"отклонён",repair:"пересчёт с правками"};
  const rows=r.records.slice().reverse().map(x=>({seq:x.seq,at:x.at.replace("T"," ").slice(0,19),user:x.user,role:ROLE_SAYS[x.role]||x.role,action:names[x.action]||x.action,scenario:x.scenario_id,hash:(x.plan_hash||"—").slice(0,12),reason:x.reason}));
  if(!rows.length){$("journal").innerHTML="<tr><td class='mute'>Решений пока нет.</td></tr>";return}
@@ -297,13 +302,26 @@ async function journal(){try{const r=await api("/api/decisions");const ok=r.inte
  catch(e){$("journalState").textContent=e.message}}
 
 /* ---- risk ---- */
-function risk(){const R=D.risk,box=$("riskCard");if(!R){box.hidden=true;return}box.hidden=false;const pf=R.program_finish||{};
- $("riskHead").innerHTML=`<div class="kpis">${[["Вариант",R.scenario_id||"—"],["Выборок",`${R.scheduled_runs} из ${R.runs}`],["Окончание программы P50",fmt(pf.p50)],["P80",fmt(pf.p80)],["P90",fmt(pf.p90)],["Все директивные сроки соблюдены",pct(R.deadlines_met_share)+" выборок"]].map(([a,b])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(a)}</span></div>`).join("")}</div>`;
+/* A quantile whose rank falls among dropped draws has no date: it sorts last and shows its label. */
+const BEYOND="за горизонтом планирования",qSort=(q,iso)=>q&&q.beyond?"9999-12-31":iso||"";
+const qCell=k=>(v,r)=>{const q=r[k];return q?`<span title="${esc(q.text)}">${esc(q.beyond?q.label:fmt(v))}</span>`:esc(fmt(v))};
+function risk(){const R=D.risk,box=$("riskCard");if(!R){box.hidden=true;return}box.hidden=false;const pf=R.program_finish||{},Q=R.program_finish_quantiles||{},kept=R.scheduled_runs;
+ const lines=["p50","p80","p90"].map(k=>Q[k]?Q[k].text:`${k.toUpperCase()} — ${fmt(pf[k])}`);
+ $("riskHead").innerHTML=`<div class="kpis">${[["Вариант",R.scenario_id||"—"],["Выборок",kept<R.runs?`${R.runs} (уложились ${kept})`:R.runs],["Все директивные сроки соблюдены",R.deadlines_met_share==null?"директивных сроков нет":pct(R.deadlines_met_share)+" выборок"]].map(([a,b])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(a)}</span></div>`).join("")}</div>`
+  +`<div style="margin-top:8px"><b>Окончание программы</b> <span class="small mute">95% ДИ — интервал между порядковыми статистиками выборки, без предположений о распределении: он показывает погрешность конечного числа выборок, а не ошибку модели</span></div>`
+  +`<ul style="margin:4px 0 8px;padding-left:20px;font-size:15px">${lines.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`
+  +((R.warnings||[]).length?`<div class="warnbox">${R.warnings.map(w=>`<div>${esc(w)}</div>`).join("")}</div>`:"");
  const dr=R.drivers||[];if(!dr.length)$("riskDrivers").innerHTML=`<div class="small mute">Реестр драйверов риска пуст (лист Risks / поле risk_drivers) — учтена только неопределённость длительностей.</div>`;
- else{const mx=Math.max(1,...dr.map(d=>d.p80_gain_wd)),W=420;$("riskDrivers").innerHTML=`<table class="small"><tr><th>Драйвер</th><th>Вероятность</th><th>Сработал в</th><th>Работ</th><th>P80 без риска</th><th style="width:${W+60}px">Выигрыш P80, р.д.</th></tr>`+dr.map(d=>`<tr><td>${esc(d.name)} <span class="mute">${esc(d.driver_id)}</span></td><td>${pct(d.probability)}</td><td>${pct(d.occurred_share)}</td><td>${d.tasks}</td><td>${fmt(d.p80_without)}</td><td><svg width="${W+60}" height="14"><rect x="0" y="2" width="${Math.max(1,Math.round(Math.max(0,d.p80_gain_wd)/mx*W))}" height="10" fill="var(--crit)"/><text x="${Math.round(Math.max(0,d.p80_gain_wd)/mx*W)+6}" y="11" style="font-size:11px">${d.p80_gain_wd}</text></svg></td></tr>`).join("")+"</table>"}
- const ms=(R.milestone_risk||[]).filter(m=>m.target||m.hard).map(m=>({project:projName[m.project]||m.project||"",name:m.name,target:m.target,hard:m.hard?"директивный":"плановый",p50:m.p50,p80:m.p80,p90:m.p90,share:m.on_time_share}));
- if(ms.length)tableSort($("riskMs"),ms,[["project","ОКР"],["name","Веха"],["hard","Срок"],["target","Дата срока",fmt],["p50","P50",fmt],["p80","P80",fmt],["p90","P90",fmt],["share","В срок, доля выборок",v=>`<b style="color:${v>=.8?"var(--ok)":v>=.5?"var(--warn)":"var(--crit)"}">${pct(v)}</b>`]]);
+ else{const gain=d=>d.p80_without_beyond?0:Math.max(0,d.p80_gain_wd),mx=Math.max(1,...dr.map(gain)),W=360;
+  $("riskDrivers").innerHTML=`<table class="small"><tr><th>Драйвер</th><th>Вероятность</th><th>Сработал в</th><th>Работ</th><th>P80 без риска</th><th style="width:${W+70}px">Выигрыш P80, р.д.</th><th>95% ДИ выигрыша, р.д.</th><th>Отличим от нуля</th></tr>`+dr.map(d=>{const w=Math.round(gain(d)/mx*W),ci=d.p80_gain_ci95;
+   const shown=d.p80_without_beyond?"—":(d.gain_at_least?"≥ ":"")+d.p80_gain_wd;
+   const verdict=d.distinguishable==null?"—":d.distinguishable?"<b style='color:var(--ok)'>да</b>":"<span class='mute'>нет</span>";
+   return `<tr title="${esc(d.gain_text||"")}"><td>${esc(d.name)} <span class="mute">${esc(d.driver_id)}</span></td><td>${pct(d.probability)}</td><td>${pct(d.occurred_share)}</td><td>${esc(d.tasks)}</td><td>${esc(d.p80_without_beyond?BEYOND:fmt(d.p80_without))}</td><td><svg width="${W+70}" height="14"><rect x="0" y="2" width="${Math.max(1,w)}" height="10" fill="var(--crit)"/><text x="${w+6}" y="11" style="font-size:11px">${esc(shown)}</text></svg></td><td>${ci?`от ${esc(ci[0])} до ${esc(ci[1])}`:"—"}</td><td>${verdict}</td></tr>`}).join("")+"</table>"}
+ const mq=(m,k)=>(m.quantiles||{})[k]||null;
+ const ms=(R.milestone_risk||[]).filter(m=>m.target||m.hard).map(m=>({project:projName[m.project]||m.project||"",name:m.name,target:m.target,hard:m.hard?"директивный":"плановый",p50:qSort(mq(m,"p50"),m.p50),p80:qSort(mq(m,"p80"),m.p80),p90:qSort(mq(m,"p90"),m.p90),q50:mq(m,"p50"),q80:mq(m,"p80"),q90:mq(m,"p90"),share:m.on_time_share}));
+ if(ms.length)tableSort($("riskMs"),ms,[["project","ОКР"],["name","Веха"],["hard","Срок"],["target","Дата срока",fmt],["p50","P50",qCell("q50")],["p80","P80",qCell("q80")],["p90","P90",qCell("q90")],["share","В срок, доля выборок",v=>`<b style="color:${v>=.8?"var(--ok)":v>=.5?"var(--warn)":"var(--crit)"}">${pct(v)}</b>`]]);
  else $("riskMs").innerHTML="<tr><td class='mute'>У вех нет сроков.</td></tr>";
+ $("riskCritBase").textContent=kept<R.runs?`по ${kept} уложившимся выборкам из ${R.runs}`:"";
  const ct=(R.criticality_top||[]).map(c=>({name:c.name,project:projName[c.project]||c.project,index:c.index}));
  if(ct.length)tableSort($("riskCrit"),ct,[["project","ОКР"],["name","Работа"],["index","Доля выборок на критическом пути",pct]]);else $("riskCrit").innerHTML="<tr><td class='mute'>—</td></tr>";
  $("riskNote").textContent=R.note||""}

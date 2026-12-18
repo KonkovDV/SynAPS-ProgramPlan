@@ -761,6 +761,12 @@ def infeasibility_witness(
     budget: removing it alone from the witness makes the program feasible or
     unknown. ``unknown`` probes keep the requirement and mark the witness
     ``minimal=False``.
+
+    The witness is one minimal set of requirements that cannot all hold, not
+    the cause: the program can hold other such sets, so relaxing this one alone
+    may leave it infeasible. The text says so unless the solver checked that
+    relaxing one requirement of the set is enough (``alone_sufficient``), and
+    drops the word "minimal" when a probe did not finish (``minimal=False``).
     """
     config = SolveConfig(time_limit_s=time_limit_s, objective="due")
     requirements = relaxable_requirements(program)
@@ -801,7 +807,7 @@ def infeasibility_witness(
         "witness": witness,
         "minimal": minimal,
         "probes": probes,
-        "text": _witness_text(witness),
+        "text": _witness_text(witness, minimal=minimal),
         "advice": _witness_advice(witness),
     }
 
@@ -818,19 +824,34 @@ def _witness_advice(witness: list[dict[str, Any]]) -> str:
     if all(flag is True for flag in flags):
         return "Достаточно ослабить любое из них"
     if all(flag is False for flag in flags):
-        return "Ослабления одного недостаточно: нужно ослабить весь набор"
+        return "Ослабления любого одного из них недостаточно: план всё равно не строится"
     return ""
 
 
-def _witness_text(witness: list[dict[str, Any]]) -> str:
+def _witness_scope(witness: list[dict[str, Any]], *, minimal: bool = True) -> str:
+    """The witness is one minimal set; say when relaxing only it may not be enough."""
+    flags = [item.get("alone_sufficient") for item in witness]
+    scope = f"Это один {'минимальный ' if minimal else ''}набор несовместимых требований"
+    if any(flag is True for flag in flags):
+        # One requirement of the set relaxed alone already gives a plan, so the whole set does too.
+        return scope
+    if any(flag is False for flag in flags):
+        # A requirement whose relaxation alone leaves no plan: another set without it blocks the plan.
+        others = f"{scope}, у программы есть и другие"
+        return others if len(witness) == 1 else f"{others}, и ослабления только этого набора может не хватить"
+    return f"{scope}, не обязательно единственный: если ослабить только его, план может не строиться и дальше"
+
+
+def _witness_text(witness: list[dict[str, Any]], *, minimal: bool = True) -> str:
     lead = (
         "Требование, из-за которого план не строится"
         if len(witness) == 1
         else "Требования, которые нельзя выполнить вместе"
     )
     text = f"{lead}: " + "; ".join(str(item.get("text") or item.get("ref")) for item in witness)
-    advice = _witness_advice(witness)
-    return f"{text}. {advice}" if advice else text
+    note = "" if minimal else "Набор может быть не минимальным: не все проверки уложились в лимит"
+    parts = (text, _witness_scope(witness, minimal=minimal), note, _witness_advice(witness))
+    return ". ".join(part for part in parts if part)
 
 
 def _needed_relaxation(program: OKRProgram, item: Requirement, config: SolveConfig) -> dict[str, Any]:

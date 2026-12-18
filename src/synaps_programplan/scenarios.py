@@ -55,7 +55,7 @@ def shared_resources(program: OKRProgram) -> list[str]:
     users: dict[str, set[str]] = defaultdict(set)
     members = {r.id: r for r in program.resources}
     for task in program.tasks:
-        for demand in task.demands:
+        for demand in task.all_demands():
             if demand.resource_id is not None:
                 users[demand.resource_id].add(task.project_id)
             elif demand.skill_id is not None:
@@ -106,32 +106,101 @@ def _smallest_shift(
     return None
 
 
+def what_if_of(result: PlanResult) -> WhatIf | None:
+    """The change a what-if plan was solved with, as its file states it; None for other plans.
+
+    The file is not trusted: the caller validates the change against the base
+    program (``apply_what_if`` does) and shows it next to the figures, because
+    a change written into a file can make any dates look feasible.
+    """
+    raw = result.metadata.get("what_if")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError("metadata.what_if must be an object")
+    added = raw.get("add_capacity") or {}
+    moved = raw.get("move_deadline") or {}
+    delayed = raw.get("delay_task_wd") or {}
+    dropped = raw.get("drop_projects") or []
+    if not isinstance(added, dict) or not isinstance(moved, dict) or not isinstance(delayed, dict):
+        raise ValueError("metadata.what_if: add_capacity, move_deadline and delay_task_wd must be objects")
+    if not isinstance(dropped, list):
+        raise ValueError("metadata.what_if: drop_projects must be a list")
+    try:
+        return WhatIf(
+            label=str(raw.get("label") or "Что если"),
+            add_capacity={str(key): _integer(value) for key, value in added.items()},
+            move_deadline={str(key): date.fromisoformat(str(value)) for key, value in moved.items()},
+            drop_projects=[str(item) for item in dropped],
+            delay_task_wd={str(key): _integer(value) for key, value in delayed.items()},
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"metadata.what_if: {exc}") from exc
+
+
+def _integer(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"{value!r} is not an integer")
+    return value
+
+
 def program_for_plan(program: OKRProgram, result: PlanResult) -> OKRProgram:
     """Program this plan was solved on.
 
     What-if plans store the change in ``metadata['what_if']`` and were solved
     on that changed program. The argument must be the base program: applying
     the change twice will not match the plan hash, and the caller should refuse.
+    Use it to read and compare a what-if plan, never to publish one: export and
+    acceptance attest a plan against the base program only (``workbench``).
     """
-    raw = result.metadata.get("what_if")
-    if not isinstance(raw, dict):
-        return program
-    added = raw.get("add_capacity") or {}
-    moved = raw.get("move_deadline") or {}
-    delayed = raw.get("delay_task_wd") or {}
-    return apply_what_if(
-        program,
-        WhatIf(
-            label=str(raw.get("label") or "Что если"),
-            add_capacity={str(key): int(value) for key, value in added.items()},
-            move_deadline={str(key): date.fromisoformat(str(value)) for key, value in moved.items()},
-            drop_projects=[str(item) for item in raw.get("drop_projects") or []],
-            delay_task_wd={str(key): int(value) for key, value in delayed.items()},
-        ),
-    )
+    what_if = what_if_of(result)
+    return program if what_if is None else apply_what_if(program, what_if)
+
+
+def check_what_if(program: OKRProgram, what_if: WhatIf) -> None:
+    """Refuse a change that names what the program lacks or that is not a delay.
+
+    A delay shortens nothing and adds no capacity it does not name; an unknown
+    resource, task or project would otherwise be ignored without a word.
+    """
+    resources = {resource.id for resource in program.resources}
+    tasks = {task.id for task in program.tasks}
+    projects = {project.id for project in program.projects}
+    unknown = sorted(set(what_if.add_capacity) - resources)
+    if unknown:
+        raise ValueError(f"what-if add_capacity: unknown resources {unknown[:5]}")
+    if any(units == 0 for units in what_if.add_capacity.values()):
+        raise ValueError("what-if add_capacity: a change of 0 units changes nothing")
+    unknown = sorted((set(what_if.move_deadline) | set(what_if.delay_task_wd)) - tasks)
+    if unknown:
+        raise ValueError(f"what-if: unknown tasks {unknown[:5]}")
+    unknown = sorted(set(what_if.drop_projects) - projects)
+    if unknown:
+        raise ValueError(f"what-if drop_projects: unknown projects {unknown[:5]}")
+    negative = sorted(task for task, days in what_if.delay_task_wd.items() if days < 0)
+    if negative:
+        raise ValueError(f"what-if delay_task_wd: a delay cannot be negative {negative[:5]}")
+
+
+def describe_what_if(program: OKRProgram, what_if: WhatIf) -> list[str]:
+    """The change in words, with names from the base program, for the comparison table."""
+    resources = {resource.id: resource.name for resource in program.resources}
+    tasks = {task.id: task.name for task in program.tasks}
+    projects = {project.id: project.code or project.name for project in program.projects}
+    out = []
+    for resource_id, units in sorted(what_if.add_capacity.items()):
+        out.append(f"{units:+d} ед. ресурса «{resources.get(resource_id, resource_id)}»")
+    for task_id, day in sorted(what_if.move_deadline.items()):
+        out.append(f"срок «{tasks.get(task_id, task_id)}» — {day.strftime('%d.%m.%Y')}")
+    for project_id in what_if.drop_projects:
+        out.append(f"без {projects.get(project_id, project_id)}")
+    for task_id, days in sorted(what_if.delay_task_wd.items()):
+        out.append(f"«{tasks.get(task_id, task_id)}» длиннее на {days} р.д.")
+    return out
 
 
 def apply_what_if(program: OKRProgram, what_if: WhatIf) -> OKRProgram:
+    check_what_if(program, what_if)
     data = program.model_dump()
     dropped = set(what_if.drop_projects)
     if dropped:
@@ -159,7 +228,11 @@ def apply_what_if(program: OKRProgram, what_if: WhatIf) -> OKRProgram:
             task["deadline"] = what_if.move_deadline[task["id"]]
             task["latest_finish"] = None
         if task["id"] in what_if.delay_task_wd and task["status"] == TaskStatus.PLANNED:
-            task["duration_wd"] += what_if.delay_task_wd[task["id"]]
+            extra = what_if.delay_task_wd[task["id"]]
+            task["duration_wd"] += extra
+            # Every mode takes the delay, so the task stays as long as its shortest mode.
+            for mode in task.get("modes") or []:
+                mode["duration_wd"] += extra
     return OKRProgram.model_validate(data)
 
 
@@ -348,7 +421,11 @@ def compare(program: OKRProgram, plans: list[PlanResult]) -> list[dict[str, obje
     rows: list[dict[str, object]] = []
     for result in plans:
         kpi = result.kpi
-        verified = attestation_error(program_for_plan(program, result), result) is None
+        try:
+            what_if = what_if_of(result)
+            verified = attestation_error(program_for_plan(program, result), result) is None
+        except ValueError:
+            what_if, verified = None, False
         row: dict[str, object] = {
             "scenario": result.scenario_id,
             "label": result.label,
@@ -356,6 +433,9 @@ def compare(program: OKRProgram, plans: list[PlanResult]) -> list[dict[str, obje
             "claim": result.outcome.claim.value,
             "duplicate_of": result.metadata.get("duplicate_of"),
         }
+        if what_if is not None or result.metadata.get("what_if") is not None:
+            # The change is shown with the figures: they hold only under it.
+            row["what_if"] = describe_what_if(program, what_if) if what_if else ["изменение не читается"]
         if kpi is not None and verified:
             peak = max((r.peak_pct for r in kpi.resources), default=0.0)
             row.update(

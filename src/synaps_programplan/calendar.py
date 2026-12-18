@@ -253,3 +253,40 @@ class DayCounter:
 
     def is_workday(self, day: date) -> bool:
         return self.calendar.is_workday(day)
+
+    @property
+    def origin(self) -> date:
+        """First date the counter can number."""
+        return self._origin
+
+
+def reference_anchor(counter: DayCounter, start: date, finish: date, milestone: bool) -> int:
+    """Working-day ordinal a pin, a freeze or a shift limit holds a task to.
+
+    Work is held at its first working day on or after the approved start; a
+    milestone at the boundary closing the last working day on or before its
+    approved date. The compiler and the checker both read approved dates
+    through this, so a date on a weekend or a holiday means the same day to
+    both. Dates before the counter origin count from the origin.
+    """
+    if milestone:
+        return counter.boundary_after(max(finish, counter.origin))
+    return counter.ordinal_on_or_after(max(start, counter.origin))
+
+
+def started_work_left(
+    counter: DayCounter, base: int, actual_start: date, duration_wd: int, remaining_wd: int | None
+) -> int:
+    """Working days started work still takes from the status date (ordinal ``base``).
+
+    ``remaining_wd`` when the data gives it, otherwise the duration less the
+    working days elapsed since the actual start. Work that is not finished
+    takes at least the status day: its forecast finish cannot precede the
+    status date, so a task overdue against its duration ends on that day.
+    """
+    if remaining_wd is not None:
+        left = remaining_wd
+    else:
+        elapsed = max(0, base - counter.ordinal_on_or_after(max(actual_start, counter.origin)))
+        left = duration_wd - elapsed
+    return max(1, left)

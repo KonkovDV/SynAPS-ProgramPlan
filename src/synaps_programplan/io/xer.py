@@ -56,11 +56,18 @@ _IGNORED_CONSTRAINTS = {"CS_MSOB": "start on or before", "CS_MEOA": "finish on o
 
 
 def parse_xer(text: str) -> dict[str, Table]:
-    """Tables of an XER file: ``%T`` name, ``%F`` fields, ``%R`` rows."""
+    """Tables of an XER file: ``%T`` name, ``%F`` fields, ``%R`` rows.
+
+    A record ends only at ``\\n`` (``\\r\\n`` in files written on Windows).
+    ``str.splitlines`` would also end it at U+2028, ``\\x0b``, ``\\x1c`` and
+    other separators that a task or resource name may carry, and the text
+    after one of them would be read as a record of its own.
+    """
     tables: dict[str, Table] = {}
     name: str | None = None
     fields: list[str] = []
-    for line in text.splitlines():
+    for raw in text.split("\n"):
+        line = raw.removesuffix("\r")
         if not line:
             continue
         tag, _, rest = line.partition("\t")

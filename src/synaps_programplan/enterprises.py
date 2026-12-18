@@ -26,9 +26,13 @@ def enterprise_rollups(program: OKRProgram, result: PlanResult) -> list[dict[str
         for task in program.tasks:
             if task.id not in owned:
                 continue
-            for item in task.demands:
+            # A task with execution modes books the stands of the mode the plan chose.
+            mode_code = by_project[task.id].mode_code if task.id in by_project else None
+            chosen = next((mode for mode in task.modes if mode.code == mode_code), None)
+            duration = chosen.duration_wd if chosen is not None else task.duration_wd
+            for item in task.demands_for(mode_code):
                 if item.resource_id in stands:
-                    demand += task.duration_wd * item.units
+                    demand += duration * item.units
         rows.append(
             {
                 "enterprise": enterprise,

@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
 
-from synaps_programplan.calendar import WorkdayAxis
+from synaps_programplan.calendar import DayCounter, WorkdayAxis, started_work_left
 from synaps_programplan.capacity import Load, overloads
 from synaps_programplan.compiler import daily_availability, program_calendar
 from synaps_programplan.cpm import cpm
@@ -26,8 +26,8 @@ from synaps_programplan.model import (
     DependencyType,
     OKRProgram,
     ResourceKind,
+    Task,
     TaskStatus,
-    difference_constraints,
 )
 from synaps_programplan.quality import QualityIssue, quality_issues
 from synaps_programplan.wording import LINK_WORDS, Names, fte_share, joined, plural
@@ -123,8 +123,6 @@ def analyze(program: OKRProgram) -> Analysis:
 def _overloads(
     program: OKRProgram, axis: WorkdayAxis, positions: dict[str, tuple[int, int]]
 ) -> list[Conflict]:
-    from synaps_programplan.calendar import DayCounter
-
     counter = DayCounter(program_calendar(program))
     base = counter.ordinal_on_or_after(program.program.planning_start)
     availability = daily_availability(program, axis, counter, base)
@@ -132,7 +130,7 @@ def _overloads(
     loads: dict[str, list[Load]] = defaultdict(list)
     skill_loads: dict[str, list[Load]] = defaultdict(list)
     for task_id, (start, end) in positions.items():
-        for demand in tasks[task_id].demands:
+        for demand in tasks[task_id].demands_for(_default_mode(tasks[task_id])):
             row = Load(start=start, end=end, units=demand.units, ref=task_id)
             if demand.resource_id is not None:
                 loads[demand.resource_id].append(row)
@@ -193,6 +191,13 @@ def _overloads(
     return out
 
 
+def _default_mode(task: Task) -> str | None:
+    """The mode a source plan is read with: the first shortest, the one ``duration_wd`` names."""
+    if not task.modes:
+        return None
+    return min(task.modes, key=lambda mode: mode.duration_wd).code
+
+
 def _span(axis: WorkdayAxis, start: int, end: int) -> str:
     first, last = axis.start_date(start), axis.finish_date(start, end)
     days = f"{first:%d.%m.%Y}" if first == last else f"{first:%d.%m.%Y}–{last:%d.%m.%Y}"
@@ -243,7 +248,13 @@ def _deadline_risk(
     for task_id, task in tasks.items():
         if task.earliest_start is not None:
             lower[task_id] = max(lower[task_id], axis.index_on_or_after(task.earliest_start))
-    constraints = [(s, d, w) for s, d, w in difference_constraints(program) if s in tasks and d in tasks]
+    started = _started_spans(program, tasks)
+    for task_id, (elapsed, left) in started.items():
+        # Started work as the compiler schedules it: begun ``elapsed`` working
+        # days ago, ``left`` of them still to go (not its full duration from today).
+        lower[task_id] = -elapsed
+        durations[task_id] = elapsed + left
+    constraints = _start_constraints(program, tasks, durations, set(started))
     upper: dict[str, int] = {}
     projects = {project.id: project for project in program.projects}
     for task_id, task in tasks.items():
@@ -311,6 +322,55 @@ def _deadline_risk(
     finish = axis.event_date(min(result.finish, len(axis))) if tasks else None
     critical = sorted(t for t in result.critical if durations[t] > 0)
     return out, finish, critical, risk
+
+
+def _started_spans(program: OKRProgram, tasks: dict[str, Task]) -> dict[str, tuple[int, int]]:
+    """Started task -> (working days since its actual start, working days left) at the status date."""
+    counter = DayCounter(program_calendar(program))
+    base = counter.ordinal_on_or_after(program.program.planning_start)
+    out: dict[str, tuple[int, int]] = {}
+    for task_id, task in tasks.items():
+        if task.status is not TaskStatus.IN_PROGRESS or task.actual_start is None:
+            continue
+        actual = max(task.actual_start, counter.origin)
+        elapsed = max(0, base - counter.ordinal_on_or_after(actual))
+        out[task_id] = (
+            elapsed,
+            started_work_left(counter, base, actual, task.duration_wd, task.remaining_wd),
+        )
+    return out
+
+
+def _start_constraints(
+    program: OKRProgram, tasks: dict[str, Task], durations: dict[str, int], started: set[str]
+) -> list[tuple[str, str, int]]:
+    """Hard links among open tasks as ``start(dst) - start(src) >= w``.
+
+    The start of started work is history: a link that would move it is left
+    out (the compiler does the same), a link to its finish is kept.
+    """
+    out: list[tuple[str, str, int]] = []
+    for edge in program.dependencies:
+        src, dst = edge.src_task_id, edge.dst_task_id
+        if not edge.hard or src not in tasks or dst not in tasks:
+            continue
+        if dst in started and edge.type in (DependencyType.FS, DependencyType.SS):
+            continue
+        offset = _anchor_offset(edge.type, durations[src], durations[dst])
+        out.append((src, dst, offset + edge.lag_wd))
+        if edge.max_lag_wd is not None:
+            out.append((dst, src, -(offset + edge.max_lag_wd)))
+    return out
+
+
+def _anchor_offset(kind: DependencyType, d_src: int, d_dst: int) -> int:
+    """``start(dst) - start(src)`` implied by a zero-lag link (``model.difference_constraints``)."""
+    return {
+        DependencyType.FS: d_src,
+        DependencyType.SS: 0,
+        DependencyType.FF: d_src - d_dst,
+        DependencyType.SF: -d_dst,
+    }[kind]
 
 
 def _ancestors(node: str, preds: dict[str, set[str]]) -> set[str]:

@@ -37,7 +37,7 @@ COUNT_PATTERNS: dict[str, list[str]] = {
     "docs/quality-assurance.md": [
         r"Набор `tests/` \((\d+) тест",
         r"Linux, Python 3\.\d+: (\d+) тест",
-        r"5 010 работах, (\d+) тест",
+        r"1 568 работ с людьми поимённо, (\d+) тест",
     ],
     "docs/gap-register.md": [r"(\d+) тест"],
     "docs/pilot-and-roadmap.md": [r"(\d+) автоматическ"],
@@ -196,10 +196,15 @@ def demo_record(directory: Path) -> dict[str, Any]:
             if iso not in dates:
                 dates.append(iso)
     counts = analyze(program).summary()
+    p80_interval = ((risk.get("program_finish_quantiles") or {}).get("p80") or {}).get("ci95") or {}
     return {
-        "command": ("SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 40 --out-dir out/demo"),
+        "command": (
+            "SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 1000 --out-dir out/demo"
+        ),
         "plans": plans,
+        "risk_runs": risk.get("runs"),
         "risk_p80": risk["program_finish"]["p80"],
+        "risk_p80_ci95": [p80_interval.get("low"), p80_interval.get("high")] if p80_interval else None,
         "deadlines_met_share": risk.get("deadlines_met_share"),
         "top_driver_p80_gain_wd": max(gains) if gains else None,
         "infeasible_dates": dates,
@@ -294,6 +299,10 @@ def document_gaps(evidence: dict[str, Any]) -> list[str]:
         ru_date(deadline),
     ):
         _need(site, needle, "site/index.html", gaps)
+    runs, share = demo.get("risk_runs"), demo.get("deadlines_met_share")
+    if runs and share is not None:
+        _need(site, f"{round(share * runs)} из {runs}", "site/index.html", gaps)
+        _need(script, f"{round(share * runs)} из {runs}", "demo-script.md", gaps)
     # The report on the site is the build the record describes, not an older one.
     report = (ROOT / "site" / "demo" / "report.html").read_text(encoding="utf-8")
     for plan_id, row in plans.items():
@@ -332,7 +341,7 @@ def _diff(path: str, left: Any, right: Any, out: list[str]) -> None:
 
 
 # Figures that follow from a time-limited (FEASIBLE) plan: they move with the machine.
-_TIME_LIMITED_FIELDS = ("risk_p80", "deadlines_met_share", "top_driver_p80_gain_wd")
+_TIME_LIMITED_FIELDS = ("risk_p80", "risk_p80_ci95", "deadlines_met_share", "top_driver_p80_gain_wd")
 
 
 def _time_limited(path: str, recorded: dict[str, Any]) -> bool:

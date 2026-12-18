@@ -1,4 +1,4 @@
-"""A what-if plan is checked against the program it was solved on, and is not silently re-planned."""
+"""A what-if plan stays in the comparison table: the workbench neither checks, re-plans nor exports it."""
 
 from __future__ import annotations
 
@@ -22,12 +22,13 @@ def _what_if_bench(tmp_path, what_if: WhatIf):
     return TestClient(create_app(bench), base_url="http://127.0.0.1:8765"), found
 
 
-def test_a_move_on_a_what_if_plan_is_checked_against_its_own_program(tmp_path) -> None:
-    # The what-if drops project p2, which the base program still links to x.
+def test_a_move_on_a_what_if_plan_is_refused_not_checked_on_a_changed_program(tmp_path) -> None:
+    # The what-if drops project p2; its change is read from the plan file, so the
+    # workbench does not judge edits against it.
     client, found = _what_if_bench(tmp_path, WhatIf(label="без p2", drop_projects=["p2"]))
     response = client.post("/api/check", json={"scenario": found.scenario_id, "moves": {"x": "2026-10-19"}})
-    assert response.status_code == 200
-    assert "kpi" in response.json()
+    assert response.status_code == 409
+    assert "что если" in response.json()["detail"]
 
 
 def test_repair_refuses_a_what_if_plan_instead_of_dropping_its_change(tmp_path) -> None:
@@ -35,5 +36,5 @@ def test_repair_refuses_a_what_if_plan_instead_of_dropping_its_change(tmp_path) 
     response = client.post(
         "/api/repair", json={"scenario": found.scenario_id, "moves": {"x": "2026-10-19"}, "mode": "stable"}
     )
-    assert response.status_code == 422
+    assert response.status_code == 409
     assert "что если" in response.json()["detail"]

@@ -1,20 +1,20 @@
 {
   "tests": {
-    "passed": 269,
+    "passed": 421,
     "skipped": 0,
     "failed": 0
   },
   "demo": {
-    "command": "SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 40 --out-dir out/demo",
+    "command": "SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 1000 --out-dir out/demo",
     "plans": {
       "A": {
-        "claim": "FEASIBLE",
-        "finish": "2028-10-31",
-        "tardiness_wd": 139,
-        "moved_tasks": 71,
+        "claim": "OPTIMAL",
+        "finish": "2028-11-01",
+        "tardiness_wd": 142,
+        "moved_tasks": 78,
         "pool_peak_pct": 100.0,
-        "pool_limit_days": 229,
-        "plan_hash": "cdc78820300cc0a562ace7cca3f0e4841dbcd05b831b939f8177c223901cc2a4"
+        "pool_limit_days": 238,
+        "plan_hash": "2adbabebb808110cf84899f2dd55b0cf7d44d0a97f6b1708ec8c73bd291a676c"
       },
       "B": {
         "claim": "FEASIBLE",
@@ -36,12 +36,12 @@
       },
       "D": {
         "claim": "FEASIBLE",
-        "finish": "2028-10-31",
-        "tardiness_wd": 151,
-        "moved_tasks": 72,
+        "finish": "2028-10-18",
+        "tardiness_wd": 304,
+        "moved_tasks": 78,
         "pool_peak_pct": 100.0,
-        "pool_limit_days": 243,
-        "plan_hash": "38fb8d364c3a67a4710050103a0fb8917dbd3eee563aa733c5a7f3962e01a3e9"
+        "pool_limit_days": 240,
+        "plan_hash": "0fd2d3e07100c60b49178a142f63ab8bc803fa16476d991936cd12767489b680"
       },
       "E1": {
         "claim": "FEASIBLE",
@@ -54,12 +54,12 @@
       },
       "E2": {
         "claim": "OPTIMAL",
-        "finish": "2028-09-12",
+        "finish": "2028-09-15",
         "tardiness_wd": 0,
         "moved_tasks": 51,
         "pool_peak_pct": 100.0,
-        "pool_limit_days": 197,
-        "plan_hash": "c261fb52d4a248e43c3067ec6d6612ed0ccdc8571a14a396b9ec1eea4928fd24"
+        "pool_limit_days": 192,
+        "plan_hash": "da721fb5d57afbf3c795be6ca761da873ba06fd0cdc00257298dcc4623631721"
       },
       "P": {
         "claim": "OPTIMAL",
@@ -71,9 +71,14 @@
         "plan_hash": "03039c84267dd7c46cf641637f6aa59a5583d739ada02f2e883df27d442f3cfe"
       }
     },
-    "risk_p80": "2029-05-23",
+    "risk_runs": 1000,
+    "risk_p80": "2029-06-14",
+    "risk_p80_ci95": [
+      "2029-06-06",
+      "2029-06-20"
+    ],
     "deadlines_met_share": 1.0,
-    "top_driver_p80_gain_wd": 41,
+    "top_driver_p80_gain_wd": 39,
     "infeasible_dates": [
       "2028-03-01"
     ],
@@ -85,14 +90,14 @@
     }
   },
   "host": {
-    "measured_at": "2026-12-14",
-    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "measured_at": "2026-12-18",
+    "platform": "Linux-6.18.44-fc-v2836-x86_64-with-glibc2.39",
     "python": "3.12.3",
     "product_version": "0.1.0",
     "synaps_commit": "d4837ab395170f786fae40791ceda9fc4c9b191d",
     "ortools": "9.15.6755",
     "java": "openjdk version \"21.0.13.1\" 2026-11-17",
-    "mpxj": "16.12.0"
+    "mpxj": "16.12.2"
   },
   "note": "CI compares the documents with this file and does not re-solve the demonstration. An 8 second limit can change a FEASIBLE plan on a machine of different speed."
 }

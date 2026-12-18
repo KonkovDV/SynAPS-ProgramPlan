@@ -118,7 +118,7 @@ def test_a_plan_with_recomputed_hashes_is_still_checked(
     shown = report_data(prog, [edited], analysis=None)["scenarios"][0]
     assert shown["ok"] is False and "tasks" not in shown
 
-    checked = TestClient(api.app, client=("127.0.0.1", 50000)).post(
+    checked = TestClient(api.app, client=("127.0.0.1", 50000), base_url=LOCAL).post(
         "/check", json={"program": prog.model_dump(mode="json"), "plan": edited.model_dump(mode="json")}
     )
     assert checked.status_code == 409
@@ -270,7 +270,9 @@ def test_repair_with_an_unknown_task_is_refused_before_any_work(tmp_path: Path) 
     assert read_journal(bench.journal) == []
 
 
-def test_a_what_if_plan_is_exported_with_its_own_program(tmp_path: Path) -> None:
+def test_a_what_if_plan_is_not_exported_or_accepted_by_the_workbench(tmp_path: Path) -> None:
+    # Its change comes from its own file: exported or accepted, a plan of another
+    # program would leave the workbench as a plan of this one.
     prog = program(
         [
             task("a", 5, demands=uses("st")),
@@ -286,15 +288,20 @@ def test_a_what_if_plan_is_exported_with_its_own_program(tmp_path: Path) -> None
     changed = next(p for p in scenarios.plans if p.outcome.ok and p.metadata.get("what_if"))
     bench = Workbench(program=prog, plans=[base, changed], journal=tmp_path / "decisions.jsonl")
     client = TestClient(create_app(bench), base_url=LOCAL)
-    exported = client.get(f"/api/plans/{changed.scenario_id}/mspdi")
-    assert exported.status_code == 200
-    assert re.findall(r"<Deadline>(\d{4}-\d\d-\d\d)", exported.text) == ["2026-10-30"]
-    expected = tmp_path / "expected.xml"
-    write_plan_mspdi(bench.program_of(changed), changed, expected)
-    units = re.findall(r"<MaxUnits>([^<]*)</MaxUnits>", exported.text)
-    assert units == re.findall(r"<MaxUnits>([^<]*)</MaxUnits>", expected.read_text(encoding="utf-8"))
-    base_export = client.get(f"/api/plans/{base.scenario_id}/mspdi").text
-    assert units != re.findall(r"<MaxUnits>([^<]*)</MaxUnits>", base_export)
+    for suffix in ("", "/mspdi", "/xlsx"):
+        refused = client.get(f"/api/plans/{changed.scenario_id}{suffix}")
+        assert refused.status_code == 409
+        assert "что если" in refused.json()["detail"]
+    decided = client.post(
+        "/api/decisions", json={"scenario": changed.scenario_id, "action": "accept", "reason": "берём"}
+    )
+    assert decided.status_code == 409
+    assert client.get(f"/api/plans/{base.scenario_id}/mspdi").status_code == 200
+    row = next(
+        r for r in client.get("/api/data").json()["comparison"] if r["scenario"] == changed.scenario_id
+    )
+    assert row["ok"] is True
+    assert any("ед. ресурса" in part for part in row["what_if"])
 
 
 # ---------- decision journal: signed witness, crashes, several writers ----------

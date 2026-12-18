@@ -519,6 +519,7 @@ class OKRProgram(_Strict):
             raise ValueError(f"program horizon is {span} days; the limit is {max_horizon}")
         if self.program.horizon_start < date(2000, 1, 3):
             raise ValueError("program horizon starts before 2000-01-03, which the calendar does not support")
+        _resource_days_within_limit(self)
         issues: list[str] = []
         _unique(issues, "calendar", [row.id for row in self.calendars])
         _unique(issues, "project", [row.id for row in self.projects])
@@ -595,6 +596,49 @@ class OKRProgram(_Strict):
             elif task.planned_start is not None and task.planned_finish is not None:
                 out[task.id] = (task.planned_start, task.planned_finish)
         return out
+
+
+# The compiler, the conflict analysis and every risk run keep one availability
+# row per resource and working day of the planning horizon, so memory and time
+# follow the product of the two. Each limit alone lets 20 000 resources meet an
+# 8 000-day horizon: about 10^8 cells, 20 s and 1 GiB for one compile.
+MAX_RESOURCE_DAYS = 5_000_000
+
+
+def planning_workdays(program: OKRProgram) -> int:
+    """Working days of the program calendar from the planning start to the horizon end."""
+    from synaps_programplan.calendar import WorkCalendar
+
+    start, end = program.program.planning_start, program.program.horizon_end
+    row = next((c for c in program.calendars if c.id == program.program.calendar_id), None)
+    if row is None:
+        return (end - start).days + 1
+    return WorkCalendar.from_model(row).count_workdays(start, end)
+
+
+def resource_days(program: OKRProgram) -> int:
+    """Resources times working days of the planning horizon: the size of the availability table."""
+    return len(program.resources) * planning_workdays(program)
+
+
+def _resource_days_within_limit(program: OKRProgram) -> None:
+    limit = _limit("SYNAPS_PROGRAMPLAN_MAX_RESOURCE_DAYS", MAX_RESOURCE_DAYS)
+    count = len(program.resources)
+    calendar_days = (program.program.horizon_end - program.program.planning_start).days + 1
+    if count * calendar_days <= limit:
+        return  # calendar days bound the working days from above; most programs stop here
+    days = planning_workdays(program)
+    if count * days > limit:
+        raise ValueError(
+            f"Программа слишком велика для расчёта: {_grouped(count)} ресурсов × {_grouped(days)} "
+            f"рабочих дней горизонта = {_grouped(count * days)} ресурсо-дней, "
+            f"предел {_grouped(limit)} (SYNAPS_PROGRAMPLAN_MAX_RESOURCE_DAYS). "
+            "Сократите горизонт планирования или число ресурсов."
+        )
+
+
+def _grouped(number: int) -> str:
+    return f"{number:,}".replace(",", " ")
 
 
 def _unique(issues: list[str], label: str, ids: list[str]) -> None:

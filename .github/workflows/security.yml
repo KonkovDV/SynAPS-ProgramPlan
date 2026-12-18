@@ -25,6 +25,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,api,mpp]" pip-audit
           pip-audit --skip-editable
+      - name: Audit the shipped lock (requirements.lock; the kernel is pinned by git commit, not on PyPI)
+        run: |
+          grep -v '^synaps @ ' requirements.lock > shipped-requirements.txt
+          pip-audit -r shipped-requirements.txt --no-deps --disable-pip
 
   secrets:
     runs-on: ubuntu-latest
