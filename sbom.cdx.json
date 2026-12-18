@@ -5,76 +5,656 @@
  "metadata": {
   "component": {
    "type": "application",
+   "bom-ref": "pkg:pypi/synaps-programplan@0.1.0",
    "name": "SynAPS-ProgramPlan",
-   "version": "0.1.0"
-  }
+   "version": "0.1.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
+  },
+  "properties": [
+   {
+    "name": "synaps-programplan:extras",
+    "value": "api,mpp"
+   },
+   {
+    "name": "synaps-programplan:written-on",
+    "value": "Python 3.11.18, Linux x86_64"
+   }
+  ]
  },
  "components": [
   {
    "type": "library",
-   "name": "synaps",
-   "version": "0.1.0",
-   "purl": "pkg:github/KonkovDV/SynAPS@786cf1b3bc915941558e7e50b2935de684a32643"
+   "bom-ref": "pkg:pypi/absl-py@2.5.1",
+   "name": "absl-py",
+   "version": "2.5.1",
+   "purl": "pkg:pypi/absl-py@2.5.1",
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ]
   },
   {
    "type": "library",
-   "name": "pydantic",
-   "version": "2.13.5",
-   "purl": "pkg:pypi/pydantic@2.13.5"
+   "bom-ref": "pkg:pypi/annotated-doc@0.0.7",
+   "name": "annotated-doc",
+   "version": "0.0.7",
+   "purl": "pkg:pypi/annotated-doc@0.0.7",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
   },
   {
    "type": "library",
-   "name": "ortools",
-   "version": "9.15.6755",
-   "purl": "pkg:pypi/ortools@9.15.6755"
+   "bom-ref": "pkg:pypi/annotated-types@0.8.0",
+   "name": "annotated-types",
+   "version": "0.8.0",
+   "purl": "pkg:pypi/annotated-types@0.8.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
   },
   {
    "type": "library",
+   "bom-ref": "pkg:pypi/anyio@4.16.0",
+   "name": "anyio",
+   "version": "4.16.0",
+   "purl": "pkg:pypi/anyio@4.16.0",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/certifi@2026.11.20",
+   "name": "certifi",
+   "version": "2026.11.20",
+   "purl": "pkg:pypi/certifi@2026.11.20",
+   "licenses": [
+    {
+     "license": {
+      "name": "Mozilla Public License 2.0 (MPL 2.0)"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/click@8.5.1",
+   "name": "click",
+   "version": "8.5.1",
+   "purl": "pkg:pypi/click@8.5.1",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/defusedxml@0.7.1",
    "name": "defusedxml",
    "version": "0.7.1",
-   "purl": "pkg:pypi/defusedxml@0.7.1"
+   "purl": "pkg:pypi/defusedxml@0.7.1",
+   "licenses": [
+    {
+     "license": {
+      "name": "Python Software Foundation License"
+     }
+    }
+   ]
   },
   {
    "type": "library",
+   "bom-ref": "pkg:pypi/et-xmlfile@2.0.0",
+   "name": "et_xmlfile",
+   "version": "2.0.0",
+   "purl": "pkg:pypi/et-xmlfile@2.0.0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT License"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/fastapi@0.168.3",
+   "name": "fastapi",
+   "version": "0.168.3",
+   "purl": "pkg:pypi/fastapi@0.168.3",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/h11@0.16.0",
+   "name": "h11",
+   "version": "0.16.0",
+   "purl": "pkg:pypi/h11@0.16.0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT License"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/highspy@1.14.0",
+   "name": "highspy",
+   "version": "1.14.0",
+   "purl": "pkg:pypi/highspy@1.14.0",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT License"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/httpcore@1.0.9",
+   "name": "httpcore",
+   "version": "1.0.9",
+   "purl": "pkg:pypi/httpcore@1.0.9",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/httpx@0.29.0",
+   "name": "httpx",
+   "version": "0.29.0",
+   "purl": "pkg:pypi/httpx@0.29.0",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/idna@3.22",
+   "name": "idna",
+   "version": "3.22",
+   "purl": "pkg:pypi/idna@3.22",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/immutabledict@4.3.1",
+   "name": "immutabledict",
+   "version": "4.3.1",
+   "purl": "pkg:pypi/immutabledict@4.3.1",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/jpype1@1.8.1",
+   "name": "jpype1",
+   "version": "1.8.1",
+   "purl": "pkg:pypi/jpype1@1.8.1",
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/mpxj@16.12.2",
+   "name": "mpxj",
+   "version": "16.12.2",
+   "purl": "pkg:pypi/mpxj@16.12.2",
+   "licenses": [
+    {
+     "license": {
+      "name": "LGPL-2.0-or-later"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/numpy@2.3.5",
+   "name": "numpy",
+   "version": "2.3.5",
+   "purl": "pkg:pypi/numpy@2.3.5",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD License"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/openpyxl@3.1.5",
    "name": "openpyxl",
    "version": "3.1.5",
-   "purl": "pkg:pypi/openpyxl@3.1.5"
+   "purl": "pkg:pypi/openpyxl@3.1.5",
+   "licenses": [
+    {
+     "license": {
+      "name": "MIT License"
+     }
+    }
+   ]
   },
   {
    "type": "library",
-   "name": "fastapi",
-   "version": "0.141.1",
-   "purl": "pkg:pypi/fastapi@0.141.1"
+   "bom-ref": "pkg:pypi/opentelemetry-api@1.46.2",
+   "name": "opentelemetry-api",
+   "version": "1.46.2",
+   "purl": "pkg:pypi/opentelemetry-api@1.46.2",
+   "licenses": [
+    {
+     "expression": "Apache-2.0"
+    }
+   ]
   },
   {
    "type": "library",
+   "bom-ref": "pkg:pypi/ortools@9.15.6755",
+   "name": "ortools",
+   "version": "9.15.6755",
+   "purl": "pkg:pypi/ortools@9.15.6755",
+   "licenses": [
+    {
+     "license": {
+      "name": "Apache Software License"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/packaging@26.4",
+   "name": "packaging",
+   "version": "26.4",
+   "purl": "pkg:pypi/packaging@26.4",
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR BSD-2-Clause"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/pandas@3.0.6",
+   "name": "pandas",
+   "version": "3.0.6",
+   "purl": "pkg:pypi/pandas@3.0.6",
+   "licenses": [
+    {
+     "license": {
+      "name": "BSD License"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/protobuf@6.33.6",
+   "name": "protobuf",
+   "version": "6.33.6",
+   "purl": "pkg:pypi/protobuf@6.33.6",
+   "licenses": [
+    {
+     "license": {
+      "name": "3-Clause BSD License"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/pydantic@2.14.4",
+   "name": "pydantic",
+   "version": "2.14.4",
+   "purl": "pkg:pypi/pydantic@2.14.4",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/pydantic-core@2.50.5",
+   "name": "pydantic_core",
+   "version": "2.50.5",
+   "purl": "pkg:pypi/pydantic-core@2.50.5",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/python-dateutil@4.0.0",
+   "name": "python-dateutil",
+   "version": "4.0.0",
+   "purl": "pkg:pypi/python-dateutil@4.0.0",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/starlette@1.11.0",
    "name": "starlette",
-   "version": "1.6.0",
-   "purl": "pkg:pypi/starlette@1.6.0"
+   "version": "1.11.0",
+   "purl": "pkg:pypi/starlette@1.11.0",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ]
   },
   {
    "type": "library",
-   "name": "httpx",
-   "version": "0.28.1",
-   "purl": "pkg:pypi/httpx@0.28.1"
+   "bom-ref": "pkg:github/KonkovDV/SynAPS@d4837ab395170f786fae40791ceda9fc4c9b191d",
+   "name": "synaps",
+   "version": "0.1.0",
+   "purl": "pkg:github/KonkovDV/SynAPS@d4837ab395170f786fae40791ceda9fc4c9b191d",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
   },
   {
    "type": "library",
+   "bom-ref": "pkg:pypi/typing-extensions@4.16.0",
+   "name": "typing_extensions",
+   "version": "4.16.0",
+   "purl": "pkg:pypi/typing-extensions@4.16.0",
+   "licenses": [
+    {
+     "expression": "PSF-2.0"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/typing-inspection@0.4.5",
+   "name": "typing-inspection",
+   "version": "0.4.5",
+   "purl": "pkg:pypi/typing-inspection@0.4.5",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/tzdata@2026.6",
+   "name": "tzdata",
+   "version": "2026.6",
+   "purl": "pkg:pypi/tzdata@2026.6",
+   "licenses": [
+    {
+     "license": {
+      "name": "Apache-2.0"
+     }
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:pypi/uvicorn@0.58.0",
    "name": "uvicorn",
-   "version": "0.53.0",
-   "purl": "pkg:pypi/uvicorn@0.53.0"
+   "version": "0.58.0",
+   "purl": "pkg:pypi/uvicorn@0.58.0",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ]
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "pkg:pypi/absl-py@2.5.1",
+   "dependsOn": []
   },
   {
-   "type": "library",
-   "name": "mpxj",
-   "version": "16.10.0",
-   "purl": "pkg:pypi/mpxj@16.10.0"
+   "ref": "pkg:pypi/annotated-doc@0.0.7",
+   "dependsOn": []
   },
   {
-   "type": "library",
-   "name": "JPype1",
-   "version": "1.7.1",
-   "purl": "pkg:pypi/jpype1@1.7.1"
+   "ref": "pkg:pypi/annotated-types@0.8.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/anyio@4.16.0",
+   "dependsOn": [
+    "pkg:pypi/idna@3.22",
+    "pkg:pypi/typing-extensions@4.16.0"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/certifi@2026.11.20",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/click@8.5.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/defusedxml@0.7.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/et-xmlfile@2.0.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/fastapi@0.168.3",
+   "dependsOn": [
+    "pkg:pypi/annotated-doc@0.0.7",
+    "pkg:pypi/anyio@4.16.0",
+    "pkg:pypi/opentelemetry-api@1.46.2",
+    "pkg:pypi/pydantic@2.14.4",
+    "pkg:pypi/starlette@1.11.0",
+    "pkg:pypi/typing-extensions@4.16.0",
+    "pkg:pypi/typing-inspection@0.4.5"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/h11@0.16.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/highspy@1.14.0",
+   "dependsOn": [
+    "pkg:pypi/numpy@2.3.5"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/httpcore@1.0.9",
+   "dependsOn": [
+    "pkg:pypi/certifi@2026.11.20",
+    "pkg:pypi/h11@0.16.0"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/httpx@0.29.0",
+   "dependsOn": [
+    "pkg:pypi/anyio@4.16.0",
+    "pkg:pypi/certifi@2026.11.20",
+    "pkg:pypi/httpcore@1.0.9",
+    "pkg:pypi/idna@3.22"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/idna@3.22",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/immutabledict@4.3.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/jpype1@1.8.1",
+   "dependsOn": [
+    "pkg:pypi/packaging@26.4"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/mpxj@16.12.2",
+   "dependsOn": [
+    "pkg:pypi/jpype1@1.8.1"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/numpy@2.3.5",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/openpyxl@3.1.5",
+   "dependsOn": [
+    "pkg:pypi/et-xmlfile@2.0.0"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/opentelemetry-api@1.46.2",
+   "dependsOn": [
+    "pkg:pypi/typing-extensions@4.16.0"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/ortools@9.15.6755",
+   "dependsOn": [
+    "pkg:pypi/absl-py@2.5.1",
+    "pkg:pypi/immutabledict@4.3.1",
+    "pkg:pypi/numpy@2.3.5",
+    "pkg:pypi/pandas@3.0.6",
+    "pkg:pypi/protobuf@6.33.6",
+    "pkg:pypi/typing-extensions@4.16.0"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/packaging@26.4",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/pandas@3.0.6",
+   "dependsOn": [
+    "pkg:pypi/numpy@2.3.5",
+    "pkg:pypi/python-dateutil@4.0.0"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/protobuf@6.33.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/pydantic@2.14.4",
+   "dependsOn": [
+    "pkg:pypi/annotated-types@0.8.0",
+    "pkg:pypi/pydantic-core@2.50.5",
+    "pkg:pypi/typing-extensions@4.16.0",
+    "pkg:pypi/typing-inspection@0.4.5"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/pydantic-core@2.50.5",
+   "dependsOn": [
+    "pkg:pypi/typing-extensions@4.16.0"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/python-dateutil@4.0.0",
+   "dependsOn": [
+    "pkg:pypi/tzdata@2026.6"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/starlette@1.11.0",
+   "dependsOn": [
+    "pkg:pypi/anyio@4.16.0",
+    "pkg:pypi/typing-extensions@4.16.0"
+   ]
+  },
+  {
+   "ref": "pkg:github/KonkovDV/SynAPS@d4837ab395170f786fae40791ceda9fc4c9b191d",
+   "dependsOn": [
+    "pkg:pypi/highspy@1.14.0",
+    "pkg:pypi/numpy@2.3.5",
+    "pkg:pypi/ortools@9.15.6755",
+    "pkg:pypi/pydantic@2.14.4"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/synaps-programplan@0.1.0",
+   "dependsOn": [
+    "pkg:github/KonkovDV/SynAPS@d4837ab395170f786fae40791ceda9fc4c9b191d",
+    "pkg:pypi/defusedxml@0.7.1",
+    "pkg:pypi/fastapi@0.168.3",
+    "pkg:pypi/httpx@0.29.0",
+    "pkg:pypi/jpype1@1.8.1",
+    "pkg:pypi/mpxj@16.12.2",
+    "pkg:pypi/openpyxl@3.1.5",
+    "pkg:pypi/ortools@9.15.6755",
+    "pkg:pypi/pydantic@2.14.4",
+    "pkg:pypi/uvicorn@0.58.0"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/typing-extensions@4.16.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/typing-inspection@0.4.5",
+   "dependsOn": [
+    "pkg:pypi/typing-extensions@4.16.0"
+   ]
+  },
+  {
+   "ref": "pkg:pypi/tzdata@2026.6",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:pypi/uvicorn@0.58.0",
+   "dependsOn": [
+    "pkg:pypi/click@8.5.1",
+    "pkg:pypi/h11@0.16.0"
+   ]
   }
  ]
 }

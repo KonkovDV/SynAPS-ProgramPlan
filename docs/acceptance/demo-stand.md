@@ -7,7 +7,7 @@
 | Что | Требование | Как проверить |
 |---|---|---|
 | ОС | Windows 10/11 или Linux x86-64. Проверено на Windows и на Ubuntu в CI | `python -c "import platform; print(platform.platform())"` |
-| Python | 3.12 или новее | `python --version` |
+| Python | 3.11 или новее. На 3.11 установка идёт с ключом `--ignore-requires-python` (см. ниже) | `python --version` |
 | Память и процессор | Память показа отдельно не мерили. Программа небольшая: четыре ОКР | — |
 | Браузер | Любой современный: Chromium, Firefox, Edge, Яндекс Браузер. Отчёт работает без сети | Открыть `report.html` |
 | Сеть | Не нужна для расчёта и отчёта. Нужна только для установки с GitHub | — |
@@ -22,26 +22,25 @@ Astra Linux и РЕД ОС на показе не заявляются: уста
 
 ```text
 python -m pip install -e ".[api]"
+python -m pip install --ignore-requires-python -c constraints-py311.txt -e ".[api]"
 ```
 
-Ядро SynAPS скачивается с GitHub по закреплённому коммиту, поэтому нужен `git`.
+Первая команда — для Python 3.12 и новее, вторая — для 3.11: в метаданных ядра записано 3.12, хотя оно работает и на 3.11 ([почему](../admin-guide.md#python-на-astra-linux-и-ред-ос)). Ядро SynAPS скачивается с GitHub по закреплённому коммиту, поэтому нужен `git`.
 
-**Без интернета.** На машине с сетью, той же ОС и тем же процессором:
+**Без интернета.** На любой машине с сетью и Python 3.11 или 3.12:
 
 ```text
 python scripts/fetch_wheelhouse.py
 ```
 
-Колесо ядра попадает в набор, только если `SYNAPS_SOURCE` указывает на каталог SynAPS с тем же коммитом, что в `requirements.lock`. Иначе в хешах ядра не будет. Каталог `wheelhouse` и файл `requirements-hashed.txt` переносятся на стенд. На стенде:
+Скрипт собирает колёса ядра и продукта, скачивает колёса всех пакетов для Linux и Windows x86-64 с Python 3.11 и 3.12 и пишет `requirements-hashed.txt` и `wheelhouse/SHA256SUMS`. Ядро он собирает из git по коммиту из `requirements.lock`; без доступа к GitHub — из каталога `SYNAPS_SOURCE` с тем же коммитом. Каталог `wheelhouse` и файл `requirements-hashed.txt` переносятся на стенд. На стенде:
 
 ```text
 python -m pip install --no-index --find-links wheelhouse -r requirements-hashed.txt
 python -m pip install --no-index --no-deps wheelhouse/synaps_programplan-0.1.0-py3-none-any.whl
 ```
 
-Колесо продукта скрипт собирает сам. Установка из исходников без сети не получится: ей нужен `hatchling`.
-
-Набор собирают на той же ОС и том же процессоре, что у стенда: колесо OR-Tools с Windows на Linux не ставится.
+На Python 3.11 к первой команде добавляют `--ignore-requires-python`. pip сверяет каждое колесо с хешем и останавливается при расхождении. Установка из исходников без сети не получится: ей нужен `hatchling`. На Linux колёсам нужна glibc 2.27 или новее (`ldd --version`).
 
 **Без установки.** Если ставить нельзя совсем, показ идёт по уже собранным файлам: `report.html` и `report_infeasible.html` открываются в браузере как файлы. Данные лежат внутри HTML, сервер и Python не нужны. Выгрузку в MS Project и рабочее место в этом случае не показывают.
 
@@ -55,7 +54,7 @@ SynAPS-ProgramPlan doctor --demo out/demo
 
 | Проверка | Что значит отказ | Что сделать |
 |---|---|---|
-| `python` | Python ниже 3.12 | Поставить 3.12 |
+| `python` | Python ниже 3.11 | Поставить 3.11 или новее: на РЕД ОС 7.3 — пакет `python3.11` |
 | `import:synaps.precedence` | Стоит ядро SynAPS без связей общего вида | Переустановить ядро коммитом из `pyproject.toml`, не с произвольного каталога |
 | `demo_program` | В каталоге нет `program.json` | Привезти собранный `out/demo` или собрать показ заново |
 | `demo_plans` | В каталоге нет файлов `plan_*.json` | Собрать каталог показа заново |
@@ -76,7 +75,7 @@ SynAPS-ProgramPlan doctor --demo out/demo
 2. Если собирать на стенде, то один раз, заранее, командой из README:
 
    ```text
-   SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 40 --out-dir out/demo
+   SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 1000 --out-dir out/demo
    ```
 
    На машине, где собран каталог, команда шла около полуминуты и вернула код 0. На другой машине и время, и план могут отличаться. Цифры после сборки читают из таблицы отчёта.
@@ -89,7 +88,7 @@ SynAPS-ProgramPlan doctor --demo out/demo
 3. Открыть `out/demo/report.html` и `out/demo/report_infeasible.html` в браузере. В шапке: «данные: учебные» и «лабораторный прототип, подтверждённый уровень 4».
 4. Проверить на проекторе: Гант читается в масштабе «вся программа», заголовок ОКР сворачивается, список «Предприятие» отбирает одну площадку.
 5. Сделать копию каталога: `out/demo-backup`. Если показ пойдёт с чужого компьютера — ещё одну на съёмном носителе.
-6. Если будет рабочее место: `SynAPS-ProgramPlan serve out/demo/program.json out/demo/plan_A.json out/demo/plan_D.json --journal out/demo/decisions.jsonl --risk-runs 40 --seed 7` и открыть `http://127.0.0.1:8765/`. Сервер слушает только этот компьютер.
+6. Если будет рабочее место: `SynAPS-ProgramPlan serve out/demo/program.json out/demo/plan_A.json out/demo/plan_D.json --journal out/demo/decisions.jsonl --risk-runs 1000 --seed 7` и открыть `http://127.0.0.1:8765/`. Сервер слушает только этот компьютер.
 
 ## Если что-то пошло не так
 

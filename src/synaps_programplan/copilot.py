@@ -3,7 +3,8 @@
 The model is off until the operator sets a Yandex Cloud API key and folder.
 It receives facts already computed by the planner and the checker. It does not
 create constraints, move tasks, or publish a plan. A sentence that does not
-cite a known fact is dropped.
+cite a known fact is dropped, and so is one that states a figure its facts lack
+(in digits or in words) or shares no word with them.
 """
 
 from __future__ import annotations
@@ -23,6 +24,43 @@ YANDEX_CHAT_URL = "https://ai.api.cloud.yandex.net/v1/chat/completions"
 _MAX_FACTS = 200
 _DATE = re.compile(r"\b(\d{2})\.(\d{2})\.(\d{4})\b|\b(\d{4})-(\d{2})-(\d{2})\b")
 _NUMBER = re.compile(r"\d+")
+# Cardinal numbers written as words: "на сорок рабочих дней" must not pass where digits would not.
+_NUMBER_WORD = re.compile(
+    r"\b(?:нол[ьяюеё]|нул[ьяюеё]м?|один|одна|одну|одного|одной|одному|одним|одних|"
+    r"два|две|двух|двум|двумя|три|трёх|трех|трём|трем|тремя|четыре|четырёх|четырех|четырём|четырем|"
+    r"четырьмя|пят[ьи]|пятью|шест[ьи]|шестью|сем[ьи]|семью|восем[ьи]|восьми|восемью|"
+    r"девят[ьи]|девятью|десят[ьи]|десятью|\w+надцат[ьи]\w*|двадцат\w*|тридцат\w*|сорок\w*|"
+    r"\w+десят\w*|девяност\w*|сто|ста|сотн\w*|двест\w*|трист\w*|четырест\w*|\w+сот\w*|"
+    r"тысяч\w*|миллион\w*|миллиард\w*|полтор\w*|полсотни|половин\w*|дюжин\w*|десят(?:ок|ка|ков)\w*)\b",
+    re.IGNORECASE,
+)
+_WORD = re.compile(r"[^\W\d_]{5,}")
+# Words every note and fact share; a sentence that matches its facts only on these says nothing of them.
+_COMMON = frozenset(
+    (
+        "работ",
+        "плана",
+        "плане",
+        "планы",
+        "прогр",
+        "срока",
+        "сроки",
+        "сроко",
+        "котор",
+        "потом",
+        "также",
+        "после",
+        "перед",
+        "будет",
+        "этого",
+        "более",
+        "менее",
+        "можно",
+        "нужно",
+        "всего",
+        "своих",
+    )
+)
 
 _SYSTEM = (
     "Ты готовишь записку планировщику только по переданным фактам принятого плана. "
@@ -146,11 +184,25 @@ def numbers_in(text: str) -> set[str]:
     return found
 
 
+def _stems(text: str) -> set[str]:
+    return {word[:5].lower() for word in _WORD.findall(text)} - _COMMON
+
+
+def _names_cited(text: str, fact_id: str) -> bool:
+    """The sentence names the object of the fact: ``task:okr1-t2`` is about ``okr1-t2``."""
+    subject = fact_id.partition(":")[2]
+    pattern = rf"(?<![\w-]){re.escape(subject)}(?![\w-])"
+    return bool(subject) and re.search(pattern, text, re.IGNORECASE) is not None
+
+
 def ask(question: str, facts: list[Fact], complete: Callable[[list[dict[str, str]]], str]) -> Answer:
     """Keep only sentences that cite known facts and assert no figure those facts lack.
 
     No facts, no request. A sentence with an unknown fact id is dropped, and so is
-    one whose dates or numbers do not appear in the facts it cites.
+    one whose dates or numbers do not appear in the facts it cites, one that writes
+    a number in words, and one that neither names what its facts are about nor shares
+    a word (by its first five letters) with them: "рисков нет" citing a fact about a
+    stand is a claim, not a reading.
     """
     if not facts:
         raise ValueError("the language model is refused without plan facts")
@@ -169,7 +221,11 @@ def ask(question: str, facts: list[Fact], complete: Callable[[list[dict[str, str
             dropped += 1
             continue
         allowed = set().union(*(numbers_in(known[item]) for item in ids))
-        if not numbers_in(text) <= allowed:
+        if not numbers_in(text) <= allowed or _NUMBER_WORD.search(text):
+            dropped += 1
+            continue
+        about = any(_names_cited(text, item) for item in ids)
+        if not about and not _stems(text) & set().union(*(_stems(known[item]) for item in ids)):
             dropped += 1
             continue
         kept.append(Statement(text.strip(), ids))

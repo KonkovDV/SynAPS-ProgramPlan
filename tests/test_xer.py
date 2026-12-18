@@ -90,6 +90,33 @@ def _write(tmp_path: Path, encoding: str = "cp1251") -> Path:
 def test_parse_tables() -> None:
     tables = parse_xer(sample_xer())
     assert len(tables["TASK"]) == 6 and tables["PROJECT"][1]["proj_short_name"] == "OKR-B"
+    assert parse_xer(sample_xer().replace("\r\n", "\n")) == tables
+
+
+# Characters that str.splitlines() treats as a line end, although an XER record ends only at \n.
+_SEPARATORS = ["\u2028", "\u2029", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\r"]
+
+
+@pytest.mark.parametrize("separator", _SEPARATORS, ids=[f"U+{ord(s):04X}" for s in _SEPARATORS])
+def test_a_line_separator_in_a_task_name_does_not_add_a_record(separator: str) -> None:
+    forged = ["666", "1", "101", "10", "Z99", "Подложная работа", "TT_Task", "TK_NotStart", "8", "8"]
+    text = sample_xer().replace("\tЭскиз\t", f"\tЭскиз{separator}%R\t" + "\t".join(forged) + "\t")
+    tasks = parse_xer(text)["TASK"]
+    assert len(tasks) == 6
+    assert "666" not in {row["task_id"] for row in tasks}
+    assert tasks[0]["task_id"] == "1001"
+    assert tasks[0]["task_name"].startswith("Эскиз")
+
+
+@pytest.mark.parametrize("separator", _SEPARATORS, ids=[f"U+{ord(s):04X}" for s in _SEPARATORS])
+def test_a_line_separator_stays_inside_the_imported_name(separator: str, tmp_path: Path) -> None:
+    name = f"Эскиз{separator}%R 666 Подложная работа"
+    path = tmp_path / "program.xer"
+    path.write_bytes(sample_xer().replace("\tЭскиз\t", f"\t{name}\t").encode("utf-8"))
+    projects, _cross = read_xer(path)
+    tasks = {t.id: t for p in projects for t in p.tasks}
+    assert len(tasks) == 5
+    assert tasks["OKR-A.A10"].name == name
 
 
 def test_two_projects_with_a_native_cross_link(tmp_path: Path) -> None:

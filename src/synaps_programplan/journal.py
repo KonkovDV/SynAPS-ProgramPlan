@@ -69,6 +69,28 @@ def _journal_key(key: str | None) -> str | None:
     return value or None
 
 
+def journal_key() -> str | None:
+    """The signing key from ``SYNAPS_PROGRAMPLAN_JOURNAL_KEY``, or None."""
+    return _journal_key(None)
+
+
+def _signed(records: list[dict[str, Any]], witness: dict[str, Any] | None) -> bool:
+    return any("sig" in record for record in records) or (witness is not None and "sig" in witness)
+
+
+def journal_is_signed(path: Path) -> bool:
+    """True when a record or the head witness carries a signature: the journal was kept with a key."""
+    if not path.exists() and not witness_path(path).exists():
+        return False
+    with _shared(path):
+        records = _load(path)
+        try:
+            witness = _read_witness(path)
+        except ValueError:
+            witness = None
+    return _signed(records, witness)
+
+
 def _sign(record_hash: str, key: str) -> str:
     return hmac.new(key.encode("utf-8"), record_hash.encode("ascii"), hashlib.sha256).hexdigest()
 
@@ -282,6 +304,9 @@ def append_decision(
             witness = _read_witness(path)
         except ValueError as exc:
             raise JournalError(str(exc)) from exc
+        if signing_key is None and _signed(records, witness):
+            # An unsigned record would break a signed chain for every later keyed check.
+            raise JournalError("the journal is signed: append with SYNAPS_PROGRAMPLAN_JOURNAL_KEY set")
         check = _verify_chain(records, signing_key)
         if check.ok:
             check = _check_witness(records, witness, signing_key)
@@ -341,6 +366,9 @@ def verify_journal(path: Path, *, anchor: str | None = None, key: str | None = N
         return check
     if anchor is not None and anchor != _head(records, len(records)):
         return JournalCheck(False, len(records), None, "external anchor does not match the last record")
+    if signing_key is None and _signed(records, witness):
+        unchecked = "signatures not checked: the journal is signed and no key was given"
+        return JournalCheck(True, check.records, note="; ".join(filter(None, [check.note, unchecked])))
     return check
 
 

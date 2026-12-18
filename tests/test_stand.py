@@ -66,3 +66,30 @@ def test_doctor_exit_code_follows_the_checks(tmp_path: Path, monkeypatch: pytest
     assert main(["doctor", "--demo", str(root)]) == 0
     (root / "plan.xlsx").unlink()
     assert main(["doctor", "--demo", str(root)]) == 1
+
+
+def test_a_kernel_from_another_commit_blocks_the_stand(monkeypatch: pytest.MonkeyPatch) -> None:
+    from synaps_programplan import stand as stand_module
+
+    monkeypatch.setattr(stand_module, "installed_kernel_commit", lambda: "0" * 40)
+    found = {item.name: item for item in environment_checks()}
+    assert not found["synaps_commit"].ok
+    assert found["synaps_commit"].blocking
+    assert "0" * 40 in found["synaps_commit"].detail
+
+
+def test_a_kernel_wheel_without_a_recorded_commit_is_a_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    from synaps_programplan import stand as stand_module
+
+    monkeypatch.setattr(stand_module, "installed_kernel_commit", lambda: None)
+    found = {item.name: item for item in environment_checks()}
+    assert found["synaps_commit"].ok
+    assert not found["synaps_commit"].blocking
+    assert "requirements-hashed.txt" in found["synaps_commit"].detail
+
+
+def test_python_3_11_is_enough_for_the_stand() -> None:
+    from synaps_programplan.stand import MIN_PYTHON
+
+    # Astra Linux SE 1.8 ships Python 3.11; CI runs the suite on it.
+    assert MIN_PYTHON == (3, 11)

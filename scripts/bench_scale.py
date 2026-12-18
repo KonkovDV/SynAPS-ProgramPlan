@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from synaps_programplan.planner import SolveConfig, plan
+from synaps_programplan.stand import installed_kernel_commit
 from synaps_programplan.synthetic import SyntheticSpec, generate
 
 
@@ -71,10 +72,18 @@ def main(argv: list[str] | None = None) -> int:
                 "tardiness_wd": kpi.tardiness_wd if kpi else None,
                 "seconds": round(elapsed, 1),
                 "time_limit_s": None if name == "greedy" else args.time_limit,
+                "skill_binding": result.metadata.get("skill_binding"),
+                "detail": result.outcome.detail[:200] or None,
             }
             rows.append(row)
             sys.stderr.write(json.dumps(row, ensure_ascii=False) + "\n")
-    payload = {"seed": args.seed, "tasks_per_stage": args.tasks_per_stage, "rows": rows}
+    payload = {
+        "measured_on": date.today().isoformat(),
+        "kernel_commit": installed_kernel_commit(),
+        "seed": args.seed,
+        "tasks_per_stage": args.tasks_per_stage,
+        "rows": rows,
+    }
     if args.out:
         args.out.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
     sys.stdout.write(json.dumps(rows, ensure_ascii=False, indent=1) + "\n")

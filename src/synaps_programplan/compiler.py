@@ -43,10 +43,18 @@ from synaps.model import (
 )
 from synaps.precedence import PrecedenceEdge, PrecedenceType
 
-from synaps_programplan.calendar import DayCounter, WorkCalendar, WorkdayAxis
+from synaps_programplan.calendar import (
+    DayCounter,
+    WorkCalendar,
+    WorkdayAxis,
+    reference_anchor,
+    started_work_left,
+)
 from synaps_programplan.model import (
+    Demand,
     Dependency,
     DependencyType,
+    ExecutionMode,
     OKRProgram,
     Project,
     Task,
@@ -180,6 +188,7 @@ def compile_program(
 
     refs = program.reference_dates()
     projects = {project.id: project for project in program.projects}
+    largest = largest_member_capacity(program)
     windows = {
         task_id: _base_window(
             program,
@@ -189,6 +198,7 @@ def compile_program(
             counter,
             refs.get(task_id),
             projects[tasks[task_id].project_id].deadline,
+            largest,
         )
         for task_id in active
     }
@@ -225,10 +235,12 @@ def compile_program(
         approximated = [e for e in cross if e.max_lag_wd is not None]
 
     infeasible = [
-        f"{task_id}: window [{w.lo}, {w.hi}) cannot hold {w.duration} working days"
+        f"{task_id}: window [{w.lo}, {w.hi}) cannot hold {w.duration} working days "
+        f"(start bound: {w.reasons_lo[-1]}, end bound: {w.reasons_hi[-1]})"
         for task_id, w in windows.items()
         if w.lo + w.duration > w.hi
     ]
+    infeasible.extend(_unstaffed_tasks(tasks, active, largest))
     problem_parts = _build_kernel(
         program,
         axis=axis,
@@ -313,13 +325,14 @@ def _base_window(
     counter: DayCounter,
     reference: tuple[date, date] | None,
     project_deadline: date | None,
+    largest: dict[str, int],
 ) -> TaskWindow:
-    duration = min(mode.duration_wd for mode in task.modes) if task.modes else task.duration_wd
+    modes = staffable_modes(task, largest) or task.modes
+    duration = min(mode.duration_wd for mode in modes) if modes else task.duration_wd
     if task.status is TaskStatus.IN_PROGRESS:
-        elapsed = max(0, -(counter.ordinal_on_or_after(task.actual_start or axis.days[0]) - base))
-        remaining = task.remaining_wd if task.remaining_wd is not None else duration - elapsed
-        duration = max(0, remaining)
-        return TaskWindow(
+        actual_start = task.actual_start or axis.days[0]
+        duration = started_work_left(counter, base, actual_start, duration, task.remaining_wd)
+        window = TaskWindow(
             lo=0,
             hi=duration,
             duration=duration,
@@ -327,6 +340,14 @@ def _base_window(
             reasons_hi=["in_progress"],
             fixed=True,
         )
+        if len(axis) < window.hi:
+            window.hi = len(axis)
+            window.reasons_hi.append("horizon")
+        # Started work keeps its hard bounds: remaining work past a deadline
+        # leaves the window empty, and the precheck reports it, instead of a
+        # plan that the checker then rejects for the missed deadline.
+        _apply_hard_finish(window, axis, task, project_deadline)
+        return window
     milestone = duration == 0
     lo = 1 if milestone else 0
     window = TaskWindow(
@@ -337,21 +358,21 @@ def _base_window(
         if bound > window.lo:
             window.lo = bound
             window.reasons_lo.append("earliest_start")
-    for label, bound_date in (("deadline", task.hard_finish), ("project_deadline", project_deadline)):
-        if bound_date is not None:
-            bound = axis.boundary_after(bound_date)
-            if bound < window.hi:
-                window.hi = bound
-                window.reasons_hi.append(label)
+    _apply_hard_finish(window, axis, task, project_deadline)
     if reference is not None:
-        ref_start = _ref_start_index(axis, reference[0], reference[1], milestone)
+        # Approved dates are read the way the checker reads them, and beyond
+        # the axis as well: a pin before the status date cannot be kept.
+        ref_start = reference_anchor(counter, reference[0], reference[1], milestone) - base
         frozen = program.freeze.freeze_until is not None and reference[0] < program.freeze.freeze_until
         if (task.pinned and program.freeze.freeze_pinned) or frozen:
-            window.lo = ref_start
-            window.hi = ref_start + duration
+            # The fixed window is the approved position inside every other
+            # bound; a pin past a deadline leaves it empty (precheck).
+            label = "pinned" if task.pinned else "frozen"
+            window.lo = max(window.lo, ref_start)
+            window.hi = min(window.hi, ref_start + duration)
             window.fixed = True
-            window.reasons_lo.append("pinned" if task.pinned else "frozen")
-            window.reasons_hi.append("pinned" if task.pinned else "frozen")
+            window.reasons_lo.append(label)
+            window.reasons_hi.append(label)
         elif task.shift_limit_wd is not None:
             delta = task.shift_limit_wd
             if ref_start - delta > window.lo:
@@ -363,7 +384,24 @@ def _base_window(
     return window
 
 
+def _apply_hard_finish(
+    window: TaskWindow, axis: WorkdayAxis, task: Task, project_deadline: date | None
+) -> None:
+    for label, bound_date in (("deadline", task.hard_finish), ("project_deadline", project_deadline)):
+        if bound_date is not None:
+            bound = axis.boundary_after(bound_date)
+            if bound < window.hi:
+                window.hi = bound
+                window.reasons_hi.append(label)
+
+
 def _ref_start_index(axis: WorkdayAxis, start: date, finish: date, milestone: bool) -> int:
+    """``reference_anchor`` on the axis, cut to it: the figure for shifts and stability targets.
+
+    Inside the axis it is the anchor the windows and the checker use. Outside
+    it is clamped, so started work that began on its approved date has not
+    moved, and a past approved date counts as the status date.
+    """
     if milestone:
         return max(1, axis.boundary_after(finish))
     return axis.index_on_or_after(start)
@@ -371,12 +409,62 @@ def _ref_start_index(axis: WorkdayAxis, start: date, finish: date, milestone: bo
 
 def reference_index(compiled: Compiled, program: OKRProgram) -> dict[str, int]:
     """Reference start index per active task (baseline / source plan)."""
+    milestones = {task.id for task in program.tasks if task.duration_wd == 0}
     out: dict[str, int] = {}
     for task_id, (start, finish) in program.reference_dates().items():
-        window = compiled.windows.get(task_id)
-        if window is None:
+        if task_id not in compiled.windows:
             continue
-        out[task_id] = _ref_start_index(compiled.axis, start, finish, window.duration == 0)
+        out[task_id] = _ref_start_index(compiled.axis, start, finish, task_id in milestones)
+    return out
+
+
+def largest_member_capacity(program: OKRProgram) -> dict[str, int]:
+    """Skill -> the largest nominal capacity among the resources that have it."""
+    out: dict[str, int] = {}
+    for resource in program.resources:
+        for skill in resource.skills:
+            out[skill] = max(out.get(skill, 0), resource.capacity_units)
+    return out
+
+
+def unstaffed_demand(demands: list[Demand], largest: dict[str, int]) -> str | None:
+    """Why the skill demands of one task (or mode) can never get their named person, or None.
+
+    A task names one person per skill (``TaskPlan.bound``; the checker books
+    every demand for that skill on that person), so the units it asks of a
+    skill must fit the capacity of a single member: the pool total does not help.
+    """
+    units: dict[str, int] = defaultdict(int)
+    for demand in demands:
+        if demand.skill_id is not None:
+            units[demand.skill_id] += demand.units
+    for skill_id, needed in units.items():
+        best = largest.get(skill_id, 0)
+        if needed > best:
+            held = f"no one with it has more than {best}" if best else "no resource has it"
+            return f"skill {skill_id} needs {needed} units from one person, {held}"
+    return None
+
+
+def staffable_modes(task: Task, largest: dict[str, int]) -> list[ExecutionMode]:
+    """Modes whose skill demands one person each can cover. The kernel chooses among these only."""
+    return [mode for mode in task.modes if unstaffed_demand(mode.demands, largest) is None]
+
+
+def _unstaffed_tasks(tasks: dict[str, Task], active: list[str], largest: dict[str, int]) -> list[str]:
+    out: list[str] = []
+    for task_id in active:
+        task = tasks[task_id]
+        if task.duration_wd == 0:
+            continue  # no working day, so no one is bound (binding, checker)
+        if task.modes:
+            if not staffable_modes(task, largest):
+                reasons = [unstaffed_demand(mode.demands, largest) for mode in task.modes]
+                out.append(f"{task_id}: no mode can be staffed ({reasons[0]})")
+            continue
+        reason = unstaffed_demand(task.demands, largest)
+        if reason is not None:
+            out.append(f"{task_id}: {reason}")
     return out
 
 
@@ -452,6 +540,7 @@ def _build_kernel(
 ) -> dict[str, Any]:
     tasks = {task.id: task for task in program.tasks}
     projects = {project.id: project for project in program.projects}
+    largest = largest_member_capacity(program)
     horizon = len(axis)
     # Milestones need one extra minute past the last boundary (kernel grain is >= 1).
     has_milestone = any(windows[task_id].duration == 0 for task_id in active)
@@ -508,7 +597,7 @@ def _build_kernel(
                     predecessor_op_id=previous,
                     earliest_start=origin + timedelta(minutes=max(0, window.lo)),
                     latest_finish=origin + timedelta(minutes=min(window.hi, horizon) + tail),
-                    modes=_kernel_modes(tasks[task_id]),
+                    modes=_kernel_modes(tasks[task_id], largest),
                     domain_attributes={"task_id": task_id},
                 )
             )
@@ -584,7 +673,7 @@ def _build_kernel(
         "skill_members": skill_members,
         "availability": availability,
         "block_ops": block_ops,
-        "mode_demand": _mode_demand(program, active),
+        "mode_demand": _mode_demand(program, active, largest),
         "stand_task": placement,
         "changeover_wd": matrix,
     }
@@ -772,11 +861,11 @@ def _stand_kernel(
     return states, entries
 
 
-def _kernel_modes(task: Task) -> list[KernelMode]:
+def _kernel_modes(task: Task, largest: dict[str, int]) -> list[KernelMode]:
     if not task.modes:
         return []
     out: list[KernelMode] = []
-    for mode in task.modes:
+    for mode in staffable_modes(task, largest) or task.modes:
         requirements: list[KernelDemand] = []
         for demand in mode.demands:
             aux_id = (
@@ -787,7 +876,9 @@ def _kernel_modes(task: Task) -> list[KernelMode]:
     return out
 
 
-def _mode_demand(program: OKRProgram, active: list[str]) -> dict[str, dict[str, dict[UUID, int]]]:
+def _mode_demand(
+    program: OKRProgram, active: list[str], largest: dict[str, int]
+) -> dict[str, dict[str, dict[UUID, int]]]:
     tasks = {task.id: task for task in program.tasks}
     out: dict[str, dict[str, dict[UUID, int]]] = {}
     for task_id in active:
@@ -795,7 +886,7 @@ def _mode_demand(program: OKRProgram, active: list[str]) -> dict[str, dict[str, 
         if not task.modes:
             continue
         out[task_id] = {}
-        for mode in task.modes:
+        for mode in staffable_modes(task, largest) or task.modes:
             bucket: dict[UUID, int] = {}
             for demand in mode.demands:
                 aux_id = (

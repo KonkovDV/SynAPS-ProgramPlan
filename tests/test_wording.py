@@ -6,6 +6,7 @@ import re
 from datetime import date
 from pathlib import Path
 
+from synaps_programplan.calendar import DayCounter, WorkCalendar
 from synaps_programplan.edits import check_moves
 from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.report import report_data
@@ -52,6 +53,9 @@ def test_an_edit_that_breaks_a_link_and_a_stand_reads_in_russian() -> None:
         == "Связь «окончание — начало» «design» (P1) → «test» (P1): не хватает 5 р.д."
     )
     assert texts["CAPACITY_EXCEEDED"].startswith("«st»: занято 2 при ёмкости 1, перегрузка")
+    # The overload names its working days, so two overloads of one stand do not read alike.
+    period = r"перегрузка \d+ р\.д\. \(\d\d\.\d\d\.2026(–\d\d\.\d\d\.2026)?\)$"
+    assert re.search(period, texts["CAPACITY_EXCEEDED"])
     for row in result["violations"]:
         assert row["text"] != row["message"] and not ENGLISH.search(row["text"]), row
 
@@ -62,6 +66,22 @@ def test_the_report_carries_the_wording_of_a_plan_finding() -> None:
     rows = report_data(prog, [result], analysis=None)["scenarios"][0]["violations"]
     due = next(row for row in rows if row["code"] == "DUE_MISSED")
     assert due["text"] == "«design» (P1) позже планового срока 08.10.2026 на 1 р.д."
+
+
+def test_an_overload_reads_with_its_working_days() -> None:
+    prog = _program()
+    counter = DayCounter(WorkCalendar.from_model(prog.calendars[0]))
+    days = {"start_ordinal": counter.ordinal_on_or_after(date(2026, 10, 8))}
+    days["end_ordinal"] = days["start_ordinal"] + 4
+    pool = Violation(
+        code="SKILL_POOL_EXCEEDED",
+        severity=Severity.HARD,
+        message="skill tester: 15 units used, 10 available, 4 wd",
+        details=days,
+    )
+    assert describe(pool, prog).endswith("перегрузка 4 р.д. (08.10.2026–13.10.2026)")
+    one_day = pool.model_copy(update={"details": {**days, "end_ordinal": days["start_ordinal"] + 1}})
+    assert describe(one_day, prog).endswith("(08.10.2026)")
 
 
 def test_each_wording_reads_its_own_message() -> None:

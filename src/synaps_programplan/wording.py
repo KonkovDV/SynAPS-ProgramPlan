@@ -16,6 +16,7 @@ import re
 from collections.abc import Callable
 from datetime import date
 
+from synaps_programplan.calendar import DayCounter, WorkCalendar
 from synaps_programplan.model import FTE_UNITS, OKRProgram, ResourceKind
 from synaps_programplan.result import Violation
 
@@ -39,6 +40,8 @@ class Names:
         self.tasks = {t.id: t for t in program.tasks}
         self.resources = {r.id: r for r in program.resources}
         self.skills = {s.id: s.name for s in program.skills}
+        self._program = program
+        self._counter: DayCounter | None = None
 
     def project(self, project_id: str) -> str:
         return self.projects.get(project_id) or project_id
@@ -62,6 +65,27 @@ class Names:
 
     def skill(self, skill_id: str) -> str:
         return f"«{self.skills[skill_id]}»" if skill_id in self.skills else skill_id
+
+    def period(self, violation: Violation) -> str:
+        """' (ДД.ММ.ГГГГ–ДД.ММ.ГГГГ)' of an overload the checker numbered in working days, or ''.
+
+        Two overloads of one resource read alike without their dates.
+        """
+        start = violation.details.get("start_ordinal")
+        end = violation.details.get("end_ordinal")
+        if not isinstance(start, int) or not isinstance(end, int) or not 0 <= start < end:
+            return ""
+        if self._counter is None:
+            program = self._program
+            cal = next((c for c in program.calendars if c.id == program.program.calendar_id), None)
+            if cal is None:
+                return ""
+            # The checker's counter: the same calendar and the same origin give the same ordinals.
+            self._counter = DayCounter(WorkCalendar.from_model(cal))
+        first, last = self._counter.date_of(start), self._counter.date_of(end - 1)
+        if first == last:
+            return f" ({first:%d.%m.%Y})"
+        return f" ({first:%d.%m.%Y}–{last:%d.%m.%Y})"
 
 
 def _day(text: str) -> str:
@@ -119,13 +143,13 @@ def _capacity(m: dict[str, str], n: Names, v: Violation) -> str:
         if person
         else f"занято {used} при ёмкости {free}"
     )
-    return f"{name}: {load}, перегрузка {m['days']} р.д."
+    return f"{name}: {load}, перегрузка {m['days']} р.д.{n.period(v)}"
 
 
-def _pool(m: dict[str, str], n: Names, _v: Violation) -> str:
+def _pool(m: dict[str, str], n: Names, v: Violation) -> str:
     return (
         f"Компетенция {n.skill(m['skill'])}: спрос {fte_share(int(m['used']))} ставки "
-        f"при доступных {fte_share(int(m['free']))}, перегрузка {m['days']} р.д."
+        f"при доступных {fte_share(int(m['free']))}, перегрузка {m['days']} р.д.{n.period(v)}"
     )
 
 

@@ -17,6 +17,7 @@ from synaps.portfolio import PortfolioValidationError, solve_schedule
 from synaps.validation import verify_schedule_result
 
 from synaps_programplan.binding import Binding, bind_exact
+from synaps_programplan.calendar import DayCounter
 from synaps_programplan.checker import check_plan
 from synaps_programplan.compiler import (
     Compiled,
@@ -24,11 +25,12 @@ from synaps_programplan.compiler import (
     anchor_is_end_dst,
     anchor_is_end_src,
     compile_program,
+    program_calendar,
     reference_index,
 )
 from synaps_programplan.cpm import cpm
 from synaps_programplan.evidence import evidence_stamp, fingerprint
-from synaps_programplan.model import Dependency, OKRProgram, TaskStatus, skill_pool_conflicts
+from synaps_programplan.model import Demand, Dependency, OKRProgram, TaskStatus
 from synaps_programplan.result import (
     KPI,
     Claim,
@@ -129,8 +131,8 @@ def plan(
             program, config, run, scenario_id=scenario_id, label=label, adjustments=adjustments
         )
     positions = left_shift(program, run.compiled, run.positions) if config.compact else run.positions
-    binding = bind_exact(program, run.compiled, positions, seed=config.seed)
-    if binding.exact or not skill_pool_conflicts(program):
+    binding = bind_exact(program, run.compiled, positions, seed=config.seed, time_limit_s=_bind_limit(config))
+    if binding.exact:
         result = finish_plan(
             program,
             config,
@@ -141,10 +143,13 @@ def plan(
             bound_override=binding.bound,
             positions_override=positions,
         )
-        result.metadata["skill_binding"] = "exact" if binding.exact else "pool"
-        result.metadata["skill_demands_unnamed"] = len(binding.unbound)
+        result.metadata["skill_binding"] = "exact"
+        result.metadata["skill_demands_unnamed"] = 0
         return result
-    named_run = _named_rerun(program, config, adjustments, binding, positions)
+    # A pool that holds the demand does not prove that people can be named
+    # (three 0.6-FTE jobs on two people, a job split across two vacations), so
+    # every inexact binding is re-solved with the people it named.
+    named_run = _named_rerun(program, config, adjustments, binding, positions, run.compiled.selected_mode)
     result = finish_plan(
         program,
         config,
@@ -153,10 +158,20 @@ def plan(
         label=label,
         adjustments=adjustments,
         bound_override=binding.full,
+        float_windows=run.compiled,
     )
     result.metadata["skill_binding"] = "two_phase"
     result.metadata["binding_overload_units"] = binding.overload_units
     return result
+
+
+def _bind_limit(config: SolveConfig) -> float:
+    """Naming people gets the time of one solver call, and never less than 10 s.
+
+    On a large programme the presolve of the binding model alone outlasts 10 s
+    (32 study OKR: no answer in 10 s, an answer in 60 s).
+    """
+    return max(10.0, float(config.time_limit_s))
 
 
 def _solved(run: SolveRun) -> bool:
@@ -169,28 +184,37 @@ def _named_rerun(
     adjustments: Adjustments,
     binding: Binding,
     positions: dict[str, tuple[int, int]],
+    modes: dict[str, str],
 ) -> SolveRun:
     """Phase 2: no exact binding for the pooled dates - re-solve with the named people.
 
     The binding minimises overload, so the kernel only has to move the few
-    tasks that collide. The run is marked ``restricted``: the chosen people
-    are a heuristic decision, so an INFEASIBLE answer here proves nothing.
+    tasks that collide. A task with execution modes keeps the mode its people
+    were named for. The run is marked ``restricted``: the chosen people and
+    modes are a heuristic decision, so an INFEASIBLE answer here proves nothing.
     """
     tasks = []
     for task in program.tasks:
-        demands = [
-            demand.model_copy(
-                update={"resource_id": binding.full[task.id][demand.skill_id], "skill_id": None}
-            )
-            if demand.skill_id is not None and demand.skill_id in binding.full.get(task.id, {})
-            else demand
-            for demand in task.demands
-        ]
-        tasks.append(task.model_copy(update={"demands": demands}))
+        named = binding.full.get(task.id, {})
+        chosen = next((mode for mode in task.modes if mode.code == modes.get(task.id)), None)
+        if chosen is not None:
+            only = chosen.model_copy(update={"demands": _named_demands(chosen.demands, named)})
+            tasks.append(task.model_copy(update={"modes": [only], "duration_wd": chosen.duration_wd}))
+        else:
+            tasks.append(task.model_copy(update={"demands": _named_demands(task.demands, named)}))
     named_program = OKRProgram.model_validate(program.model_copy(update={"tasks": tasks}).model_dump())
     named_run = solve_positions(named_program, config, adjustments, hint=positions)
     named_run.restricted = True
     return named_run
+
+
+def _named_demands(demands: list[Demand], named: dict[str, str]) -> list[Demand]:
+    return [
+        demand.model_copy(update={"resource_id": named[demand.skill_id], "skill_id": None})
+        if demand.skill_id is not None and demand.skill_id in named
+        else demand
+        for demand in demands
+    ]
 
 
 def solve_positions(
@@ -487,7 +511,12 @@ def finish_plan(
     adjustments: Adjustments,
     bound_override: dict[str, dict[str, str]] | None = None,
     positions_override: dict[str, tuple[int, int]] | None = None,
+    float_windows: Compiled | None = None,
 ) -> PlanResult:
+    """``float_windows``: the compile of the program itself when ``run`` solved a
+    restricted copy (named people, one mode). Float is measured against its
+    windows, so the rows follow from the program and the levers alone
+    (``rebuild_rows``)."""
     compiled, result = run.compiled, run.result
     status = result.status
     solved = status in (SolverStatus.FEASIBLE, SolverStatus.OPTIMAL) and bool(run.positions)
@@ -502,22 +531,21 @@ def finish_plan(
     if bound_override is not None:
         bound = bound_override if solved else {}
     else:
-        bound = bind_exact(program, compiled, positions, seed=config.seed).bound if solved else {}
-    rows = build_rows(program, compiled, positions, bound) if solved else []
-    violations = check_plan(program, rows) if solved else []
-    if compiled.approximated:
-        violations.append(
-            Violation(
-                code="APPROXIMATED_RELATION",
-                severity=Severity.WARNING,
-                message=f"{len(compiled.approximated)} max-lag relations only checked, not solved",
-                task_ids=sorted({e.dst_task_id for e in compiled.approximated})[:20],
-            )
+        bound = (
+            bind_exact(program, compiled, positions, seed=config.seed, time_limit_s=_bind_limit(config)).bound
+            if solved
+            else {}
         )
+    rows = build_rows(program, compiled, positions, bound) if solved else []
+    violations = plan_violations(program, compiled, rows, check_plan(program, rows) if solved else [])
     hard = [v for v in violations if v.severity is Severity.HARD]
     ok = solved and kernel_ok and not hard
     claim = _claim(status, ok, config, solved, proof=not run.restricted)
     detail = run.solver_error or ("; ".join(kernel_kinds) if solved and not kernel_ok else "")
+    if status is SolverStatus.TIMEOUT and not solved and not detail:
+        detail = "no plan found within the solver time limit"
+        if run.restricted:
+            detail += "; the model was restricted heuristically (fixpoint lifts or skill binding)"
     if result.metadata.get("unsupported_model") == "modes":
         claim = Claim.UNSUPPORTED_MODEL
         detail = detail or str(result.metadata.get("detail") or "")
@@ -542,7 +570,7 @@ def finish_plan(
         detail=detail,
     )
     if rows:
-        _mark_critical(program, compiled, rows)
+        _mark_critical(program, float_windows or compiled, rows)
     kpi = compute_kpi(program, compiled, rows) if rows else None
     config_payload = {"solve": asdict(config), "adjustments": asdict(adjustments)}
     plan_result = PlanResult(
@@ -571,6 +599,71 @@ def finish_plan(
         extra={"plan_hash": plan_hash(plan_result)},
     )
     return plan_result
+
+
+def plan_violations(
+    program: OKRProgram, compiled: Compiled, rows: list[TaskPlan], checked: list[Violation]
+) -> list[Violation]:
+    """The findings stored with a plan: the checker's on its rows, then the solver's own caveats."""
+    violations = list(checked)
+    if compiled.approximated:
+        violations.append(
+            Violation(
+                code="APPROXIMATED_RELATION",
+                severity=Severity.WARNING,
+                message=f"{len(compiled.approximated)} max-lag relations only checked, not solved",
+                task_ids=sorted({e.dst_task_id for e in compiled.approximated})[:20],
+            )
+        )
+    return violations
+
+
+def rebuild_rows(program: OKRProgram, result: PlanResult) -> tuple[list[TaskPlan], Compiled]:
+    """Rows the planner writes for the dates, modes and people that ``result`` names.
+
+    Only ``task_id``, ``start``, ``finish``, ``mode_code`` and ``bound`` are read
+    from the stored rows; every other field comes from the program and the
+    stored levers, the way ``finish_plan`` derives it. The publish gate
+    requires the stored rows to equal these. Raises ``ValueError``,
+    ``KeyError`` or ``TypeError`` when the stored rows or levers cannot be
+    read against the program.
+    """
+    config = result.evidence.get("config")
+    solve = config.get("solve") if isinstance(config, dict) else None
+    stored_mode = solve.get("edge_mode", "native") if isinstance(solve, dict) else "native"
+    edge_mode: EdgeMode
+    if stored_mode == "native":
+        edge_mode = "native"
+    elif stored_mode == "windows":
+        edge_mode = "windows"
+    else:
+        raise ValueError(f"unknown edge mode {stored_mode!r}")
+    adjustments = adjustments_of(result)
+    compiled = compile_program(program, edge_mode=edge_mode, extra_hi=adjustments.extra_hi)
+    axis = compiled.axis
+    stored = {row.task_id: row for row in result.tasks}
+    positions: dict[str, tuple[int, int]] = {}
+    bound: dict[str, dict[str, str]] = {}
+    for task in program.tasks:
+        if task.status is TaskStatus.DONE:
+            continue
+        row = stored[task.id]
+        if task.status is TaskStatus.IN_PROGRESS:
+            start, end = compiled.windows[task.id].lo, axis.boundary_after(row.finish)
+        elif task.duration_wd == 0:
+            start = end = axis.boundary_after(row.finish)
+        else:
+            start, end = axis.index_on_or_after(row.start), axis.boundary_after(row.finish)
+        positions[task.id] = (start, end)
+        if task.modes and row.mode_code in {mode.code for mode in task.modes}:
+            compiled.selected_mode[task.id] = str(row.mode_code)
+        if end > start:
+            skills = {d.skill_id for d in task.demands_for(compiled.selected_mode.get(task.id))}
+            bound[task.id] = {skill: person for skill, person in row.bound.items() if skill in skills}
+    rows = build_rows(program, compiled, positions, bound)
+    if rows:
+        _mark_critical(program, compiled, rows)
+    return rows, compiled
 
 
 def plan_hash(result: PlanResult) -> str:
@@ -735,7 +828,9 @@ def compute_kpi(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]) -
     milestones: list[MilestoneKPI] = []
     tardiness = 0
     late = 0
-    axis = compiled.axis
+    # Working days counted the way the checker counts them, also before the
+    # status date: a target missed in the past is not clipped at the axis.
+    counter = DayCounter(program_calendar(program))
     for task in program.tasks:
         target = task.hard_finish or task.due_date
         if task.duration_wd != 0 and target is None:
@@ -743,7 +838,8 @@ def compute_kpi(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]) -
         row = by_id[task.id]
         lateness = 0
         if target is not None and row.finish > target:
-            lateness = max(1, axis.boundary_after(row.finish) - axis.boundary_after(target))
+            late_by = counter.boundary_after(row.finish) - counter.boundary_after(max(target, counter.origin))
+            lateness = max(1, late_by)
             late += 1
             tardiness += lateness
         milestones.append(

@@ -10,8 +10,10 @@ TESTERS = [person("t1", ["tester"]), person("t2", ["tester"])]
 
 
 def test_a_full_pool_counts_as_a_day_without_reserve() -> None:
+    # A skill demand is one person's work, so two testers at once are two demands.
+    work = [task("a1", 3, demands=needs("tester", 10)), task("a2", 3, demands=needs("tester", 10))]
     prog = program(
-        [task("a", 3, demands=needs("tester", 20)), task("b", 2, demands=needs("tester", 10))],
+        [*work, task("b", 2, demands=needs("tester", 10))],
         resources=TESTERS,
         skills=["tester"],
     )
@@ -20,7 +22,7 @@ def test_a_full_pool_counts_as_a_day_without_reserve() -> None:
     (pool,) = result.kpi.pools
     assert pool.skill_id == "tester"
     assert result.kpi.pool_peak_pct == 100.0
-    # Three days both testers work on a; b runs at half the pool and leaves a reserve.
+    # 80 units on 5 days of a 20-unit pool: three days both testers work, two days one does.
     assert pool.limit_days == result.kpi.pool_limit_days == 3
     assert pool.mean_pct == round(100 * (3 * 20 + 2 * 10) / (5 * 20), 1)
 

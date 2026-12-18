@@ -35,3 +35,25 @@ jobs:
       - run: ruff check src tests scripts
       - run: ruff format --check src tests scripts
       - run: mypy src
+
+  test-py311:
+    # Системный Python в Astra Linux SE 1.8 - 3.11. Ядро SynAPS в метаданных требует 3.12,
+    # поэтому проверка версии отключена, а constraints-py311.txt держит NumPy и pandas
+    # на выпусках с колёсами для 3.11.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install on Python 3.11
+        run: |
+          pip install --ignore-requires-python -c constraints-py311.txt -e ".[dev,mpp]"
+      - run: python -m pytest tests -q
+      - run: mypy src

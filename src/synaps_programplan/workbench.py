@@ -10,6 +10,10 @@ memory and serves the same HTML report with an edit mode on top:
   shown only if ``attestation_error`` accepts it;
 * accept / reject a variant with a reason - written to a hash-chained journal.
 
+A what-if variant was solved on a changed program that its own file describes,
+so it is shown in the comparison table only: checks, downloads and acceptance
+attest a plan against the base program the server was started with.
+
 Roles come from ``SYNAPS_PROGRAMPLAN_TOKENS`` (see ``auth``). Without tokens
 the server only answers on loopback host names. With
 ``SYNAPS_PROGRAMPLAN_PROXY_SECRET`` set, every request must come through the
@@ -24,6 +28,7 @@ import re
 import secrets
 import tempfile
 import threading
+import urllib.parse
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -47,6 +52,8 @@ from synaps_programplan.io.plan_excel import write_plan_excel
 from synaps_programplan.journal import (
     JournalError,
     append_decision,
+    journal_is_signed,
+    journal_key,
     read_journal,
     verify_journal,
     witness_path,
@@ -57,7 +64,6 @@ from synaps_programplan.planner import SolveConfig, plan_hash
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.report import render_html, report_data
 from synaps_programplan.result import PlanResult, Severity
-from synaps_programplan.scenarios import program_for_plan
 from synaps_programplan.versions import NAME, VERSION
 
 LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"]
@@ -114,6 +120,11 @@ class Workbench:
     restored: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        if journal_is_signed(self.journal) and journal_key() is None:
+            raise ValueError(
+                "decision journal is signed: start with SYNAPS_PROGRAMPLAN_JOURNAL_KEY, "
+                "otherwise unsigned records would break it"
+            )
         if self.journal.exists() or witness_path(self.journal).exists():
             check = verify_journal(self.journal)
             if not check.ok:
@@ -163,15 +174,25 @@ class Workbench:
         raise HTTPException(status_code=404, detail=f"unknown scenario {scenario_id!r}")
 
     def accepted(self, scenario_id: str) -> PlanResult:
+        """A plan of the base program that passes the publish gate; 409 otherwise.
+
+        The change of a what-if plan is read from its own file, which anyone can
+        write, so the base program is the only one a plan is attested against here.
+        """
         result = self.find(scenario_id)
-        error = attestation_error(self.program_of(result), result)
+        if result.metadata.get("what_if") is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "вариант «что если» посчитан на изменённой программе и есть только в таблице "
+                    "сравнения: чтобы проверять, выгружать или принять его, внесите изменение "
+                    "в программу и пересчитайте"
+                ),
+            )
+        error = attestation_error(self.program, result)
         if error:
             raise HTTPException(status_code=409, detail=error)
         return result
-
-    def program_of(self, result: PlanResult) -> OKRProgram:
-        """The program a plan was solved on: the changed one for a what-if plan."""
-        return program_for_plan(self.program, result)
 
     def data(self, principal: Principal) -> dict[str, Any]:
         payload = report_data(self.program, self.plans, self.analysis, self.witness, self.risk)
@@ -198,6 +219,10 @@ def _authenticate(bench: Workbench, headers: Headers) -> Principal:
     secret, and a secret that does not match is a rejection, not a
     fall-through to local mode.
     """
+    for name in _IDENTITY_HEADERS:
+        if len(headers.getlist(name)) > 1:
+            # A proxy that appends rather than replaces would pass the client's copy first.
+            raise HTTPException(status_code=400, detail=f"header {name} is repeated")
     secret = headers.get("x-synaps-proxy-secret")
     if secret is not None or os.environ.get(PROXY_SECRET_ENV):
         proxied = proxy_principal(secret, headers.get("x-remote-user"), headers.get("x-remote-role"))
@@ -210,6 +235,16 @@ def _authenticate(bench: Workbench, headers: Headers) -> Principal:
     if found is None:
         raise HTTPException(status_code=401, detail="token required", headers={"WWW-Authenticate": "Bearer"})
     return found
+
+
+_IDENTITY_HEADERS = ("x-synaps-proxy-secret", "x-remote-user", "x-remote-role", "authorization")
+
+
+def _attachment(stem: str, suffix: str) -> dict[str, str]:
+    """Content-Disposition with an ASCII name and the exact one in RFC 5987 form."""
+    plain = re.sub(r"[^A-Za-z0-9._-]+", "_", stem) or "plan"
+    exact = urllib.parse.quote(f"{stem}{suffix}", safe="")
+    return {"Content-Disposition": f"attachment; filename=\"{plain}{suffix}\"; filename*=UTF-8''{exact}"}
 
 
 def _principal(request: Request) -> Principal:
@@ -334,11 +369,8 @@ def create_app(bench: Workbench) -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request) -> str:
         shell = {"workbench": {"auth": bench.tokens.enabled, "remote": True}}
-        return render_html(
-            shell,
-            title=f"Сводный план программы ОКР — {bench.program.program.name}",
-            nonce=request.state.csp_nonce,
-        )
+        # The page is open to anyone who reaches the port, so it names no program.
+        return render_html(shell, title="Сводный план программы ОКР", nonce=request.state.csp_nonce)
 
     @app.get("/api/data")
     def data(who: User) -> dict[str, Any]:
@@ -355,7 +387,7 @@ def create_app(bench: Workbench) -> FastAPI:
         _allowed(who, "check")
         base = bench.accepted(body.scenario)
         try:
-            return check_moves(bench.program_of(base), base, body.moves)
+            return check_moves(bench.program, base, body.moves)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -366,11 +398,6 @@ def create_app(bench: Workbench) -> FastAPI:
             raise HTTPException(status_code=422, detail="no edits to re-plan with")
         with bench._lock:
             base = bench.accepted(body.scenario)
-            if base.metadata.get("what_if"):
-                raise HTTPException(
-                    status_code=422,
-                    detail="правка варианта «что если» не поддерживается: он посчитан на другой программе",
-                )
             unknown = sorted(set(body.moves) - {row.task_id for row in base.tasks})
             if unknown:
                 raise HTTPException(status_code=422, detail=f"unknown tasks in moves: {unknown[:5]}")
@@ -390,7 +417,7 @@ def create_app(bench: Workbench) -> FastAPI:
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             replan = result.metadata.get("replan", {})
-            error = attestation_error(program_for_plan(bench.program, result), result)
+            error = attestation_error(bench.program, result)
             # The journal comes first: a variant it refuses to record is not published.
             _journal(
                 bench,
@@ -466,7 +493,7 @@ def create_app(bench: Workbench) -> FastAPI:
         return Response(
             result.model_dump_json(indent=1),
             media_type="application/json",
-            headers={"Content-Disposition": f'attachment; filename="plan_{scenario_id}.json"'},
+            headers=_attachment(f"plan_{scenario_id}", ".json"),
         )
 
     @app.get("/api/plans/{scenario_id}/mspdi")
@@ -475,12 +502,12 @@ def create_app(bench: Workbench) -> FastAPI:
         result = bench.accepted(scenario_id)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "plan.xml"
-            write_plan_mspdi(bench.program_of(result), result, path)
+            write_plan_mspdi(bench.program, result, path)
             body = path.read_bytes()
         return Response(
             body,
             media_type="application/xml",
-            headers={"Content-Disposition": f'attachment; filename="plan_{scenario_id}.xml"'},
+            headers=_attachment(f"plan_{scenario_id}", ".xml"),
         )
 
     @app.get("/api/plans/{scenario_id}/xlsx")
@@ -489,12 +516,12 @@ def create_app(bench: Workbench) -> FastAPI:
         result = bench.accepted(scenario_id)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "plan.xlsx"
-            write_plan_excel(bench.program_of(result), result, path)
+            write_plan_excel(bench.program, result, path)
             body = path.read_bytes()
         return Response(
             body,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f'attachment; filename="plan_{scenario_id}.xlsx"'},
+            headers=_attachment(f"plan_{scenario_id}", ".xlsx"),
         )
 
     return app

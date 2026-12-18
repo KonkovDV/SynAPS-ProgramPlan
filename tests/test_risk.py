@@ -52,7 +52,16 @@ def test_a_draw_that_breaks_a_max_lag_is_not_a_sample() -> None:
     without = prog.model_copy(update={"risk_drivers": []})
     quiet = simulate(without, accepted, runs=4, seed=1, low_factor=1, high_factor=1)
     assert quiet.scheduled_runs == 4
+    assert quiet.dropped_runs == {"horizon": 0, "max_lag": 0}
+    assert not any("максимальный лаг" in line for line in quiet.warnings)
     assert nominal.scheduled_runs == 0
+    # Dropped draws still count: each quantile says where it falls instead of going blank silently.
+    assert nominal.dropped_runs == {"horizon": 0, "max_lag": 4}
+    assert nominal.program_finish["p50"] is None
+    p50 = nominal.quantiles["p50"]
+    assert p50.beyond and p50.label == "среди выборок с нарушенным максимальным лагом"
+    assert p50.text.startswith("P50 — среди выборок с нарушенным максимальным лагом")
+    assert any(line.startswith("4 из 4 выборок нарушают максимальный лаг") for line in nominal.warnings)
 
 
 def test_max_lag_from_finished_work_drops_a_late_successor() -> None:
@@ -152,7 +161,8 @@ def test_risk_drivers_are_ranked_by_p80_gain() -> None:
     top = risk.drivers[0]
     assert top.occurred_share == 1.0
     assert top.p80_gain_wd >= 5
-    assert risk.drivers[1].p80_gain_wd == 0
+    assert top.distinguishable is True and top.gain_low_wd is not None and top.gain_low_wd > 0
+    assert risk.drivers[1].p80_gain_wd == 0 and risk.drivers[1].distinguishable is False
     milestone = next(m for m in risk.milestone_risk if m.task_id == "m")
     assert milestone.hard and milestone.on_time_share == 0.0
     assert risk.deadlines_met_share == 0.0

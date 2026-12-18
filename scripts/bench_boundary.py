@@ -24,6 +24,7 @@ from pydantic import ValidationError
 
 from synaps_programplan.isolate import process_rss_mb
 from synaps_programplan.planner import SolveConfig, plan
+from synaps_programplan.stand import installed_kernel_commit
 from synaps_programplan.synthetic import SyntheticSpec, generate
 
 
@@ -111,13 +112,13 @@ def _one(projects: int, tasks_per_stage: int, seed: int, limit_s: float) -> dict
 def _write(path: Path, seed: int, rows: list[dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
+        "measured_on": date.today().isoformat(),
+        "kernel_commit": installed_kernel_commit(),
         "seed": seed,
         "solver": "greedy",
         "note": (
             "Люди и стенды растут вместе с числом проектов, как в scripts/bench_scale.py. "
-            "Размер, на котором лимит времени превышен или план не найден, дальше не продолжается. "
-            "Отдельно: 5010 работ, 2 человека на компетенцию и 4 стенда — "
-            "жадный план не найден, 50,8 с, 180 МБ."
+            "Размер, на котором лимит времени превышен или план не найден, дальше не продолжается."
         ),
         "rows": rows,
     }

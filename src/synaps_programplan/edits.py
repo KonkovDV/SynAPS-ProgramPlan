@@ -181,7 +181,7 @@ def classify_churn(
     """
     base_start = {row.task_id: row.start_index for row in base.tasks}
     moved = {row.task_id for row in result.tasks if base_start.get(row.task_id) != row.start_index}
-    downstream, resource = _affected(program, pinned)
+    downstream, resource = _affected(program, pinned, (base, result))
     downstream -= pinned
     resource -= pinned | downstream
     other = sorted(moved - pinned - downstream - resource)
@@ -215,12 +215,14 @@ def classify_churn(
     }
 
 
-def _affected(program: OKRProgram, seeds: set[str]) -> tuple[set[str], set[str]]:
+def _affected(
+    program: OKRProgram, seeds: set[str], plans: tuple[PlanResult, ...] = ()
+) -> tuple[set[str], set[str]]:
     succ: dict[str, list[str]] = defaultdict(list)
     for edge in program.dependencies:
         if edge.hard:
             succ[edge.src_task_id].append(edge.dst_task_id)
-    uses = _resource_keys(program)
+    uses = _resource_keys(program, plans)
     affected = set(seeds)
     downstream: set[str] = set()
     resource: set[str] = set()
@@ -250,18 +252,26 @@ def _affected(program: OKRProgram, seeds: set[str]) -> tuple[set[str], set[str]]
 
 
 def _stand_order_changes(program: OKRProgram, base: PlanResult, result: PlanResult) -> int:
-    """How many stands have a different task order after the replan."""
+    """How many stands have a different task order after the replan.
+
+    A task with execution modes is on a stand when its chosen mode in that plan uses it.
+    """
     stands = [resource.id for resource in program.resources if resource.kind is ResourceKind.STAND]
+    before, after = _stand_users(program, base, stands), _stand_users(program, result, stands)
+    return sum(1 for stand in stands if _order(base, before[stand]) != _order(result, after[stand]))
+
+
+def _stand_users(program: OKRProgram, plan: PlanResult, stands: list[str]) -> dict[str, set[str]]:
+    tasks = {task.id: task for task in program.tasks}
     users: dict[str, set[str]] = {stand: set() for stand in stands}
-    for task in program.tasks:
-        for demand in task.demands:
+    for row in plan.tasks:
+        task = tasks.get(row.task_id)
+        if task is None:
+            continue
+        for demand in task.demands_for(row.mode_code):
             if demand.resource_id in users:
                 users[demand.resource_id].add(task.id)
-    changes = 0
-    for task_ids in users.values():
-        if _order(base, task_ids) != _order(result, task_ids):
-            changes += 1
-    return changes
+    return users
 
 
 def _order(plan: PlanResult, task_ids: set[str]) -> tuple[str, ...]:
@@ -270,12 +280,25 @@ def _order(plan: PlanResult, task_ids: set[str]) -> tuple[str, ...]:
     return tuple(row.task_id for row in rows)
 
 
-def _resource_keys(program: OKRProgram) -> dict[str, tuple[str, ...]]:
+def _resource_keys(program: OKRProgram, plans: tuple[PlanResult, ...] = ()) -> dict[str, tuple[str, ...]]:
+    """Resources and skills per task. A task with execution modes counts the modes ``plans``
+    chose for it, or every mode when no plan names one."""
+    chosen: dict[str, set[str]] = defaultdict(set)
+    for plan_result in plans:
+        for row in plan_result.tasks:
+            if row.mode_code is not None:
+                chosen[row.task_id].add(row.mode_code)
     out: dict[str, tuple[str, ...]] = {}
     for task in program.tasks:
+        codes = chosen.get(task.id)
+        demands = (
+            [demand for code in sorted(codes) for demand in task.demands_for(code)]
+            if task.modes and codes
+            else task.all_demands()
+        )
         keys = [
             f"resource:{demand.resource_id}" if demand.resource_id else f"skill:{demand.skill_id}"
-            for demand in task.demands
+            for demand in demands
             if demand.resource_id or demand.skill_id
         ]
         out[task.id] = tuple(keys)

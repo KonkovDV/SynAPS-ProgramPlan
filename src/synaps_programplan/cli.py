@@ -15,7 +15,7 @@ import zipfile
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
-from typing import Any, Concatenate
+from typing import Any, Concatenate, ParamSpec, TypeVar
 from xml.etree.ElementTree import ParseError
 
 from pydantic import ValidationError
@@ -37,7 +37,7 @@ from synaps_programplan.io.xer import read_xer
 from synaps_programplan.journal import read_journal, verify_journal
 from synaps_programplan.merge import merge_projects, read_aliases_csv, read_links_csv
 from synaps_programplan.model import OKRProgram, Provenance, ProvenanceKind
-from synaps_programplan.montecarlo import RiskResult, simulate
+from synaps_programplan.montecarlo import DEFAULT_RUNS, RiskResult, simulate
 from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.publish import attestation_error, require_attestation
 from synaps_programplan.report import build_report
@@ -57,9 +57,13 @@ def _print(payload: Any) -> None:
 _UNREADABLE = (KeyError, IndexError, TypeError, AttributeError, csv.Error, ParseError, zipfile.BadZipFile)
 
 
-def _read[**P, T](
-    reader: Callable[Concatenate[Path, P], T], path: Path, *args: P.args, **kwargs: P.kwargs
-) -> T:
+# ParamSpec and TypeVar rather than ``def _read[**P, T]``: the system Python of
+# Astra Linux SE 1.8 is 3.11, and the PEP 695 form does not compile there.
+_P = ParamSpec("_P")
+_T = TypeVar("_T")
+
+
+def _read(reader: Callable[Concatenate[Path, _P], _T], path: Path, *args: _P.args, **kwargs: _P.kwargs) -> _T:
     """``reader(path, ...)``; a file the reader cannot make sense of is an input error naming the file."""
     try:
         return reader(path, *args, **kwargs)
@@ -398,20 +402,34 @@ def cmd_report(args: argparse.Namespace) -> int:
     risk = _risk_for(program, plans, args.risk_runs, args.risk_scenario, args.seed)
     html_text = build_report(program, plans, analyze(program), witness, risk=risk)
     args.out.write_text(html_text, encoding="utf-8")
-    # Accepted means what the comparison table shows: the plan passes the publish
-    # gate on the program it was solved on. A plan that claims acceptance and does
-    # not pass is shown without dates and fails the command.
-    errors = [attestation_error(program_for_plan(program, p), p) for p in plans]
+    # Accepted means the plan passes the publish gate on this program. A what-if plan
+    # is checked on the change its file states and counted apart: its figures hold
+    # only under that change, which the comparison table prints next to them. A plan
+    # that claims acceptance and does not pass is shown without dates and fails the command.
+    errors = [_report_error(program, p) for p in plans]
+    what_if = [p.metadata.get("what_if") is not None for p in plans]
     rejected = [
         {"scenario": p.scenario_id, "error": error}
         for p, error in zip(plans, errors, strict=True)
         if p.outcome.ok and error
     ]
-    summary: dict[str, Any] = {"out": str(args.out), "plans": len(plans), "accepted": errors.count(None)}
+    summary: dict[str, Any] = {
+        "out": str(args.out),
+        "plans": len(plans),
+        "accepted": sum(e is None and not w for e, w in zip(errors, what_if, strict=True)),
+        "what_if": sum(e is None and w for e, w in zip(errors, what_if, strict=True)),
+    }
     if rejected:
         summary["rejected"] = rejected
     _print(summary)
     return 1 if rejected else 0
+
+
+def _report_error(program: OKRProgram, plan: PlanResult) -> str | None:
+    try:
+        return attestation_error(program_for_plan(program, plan), plan)
+    except ValueError as exc:
+        return str(exc)
 
 
 def _risk_for(
@@ -618,10 +636,13 @@ def cmd_demo(args: argparse.Namespace) -> int:
 def cmd_journal(args: argparse.Namespace) -> int:
     from synaps_programplan.journal import seal_journal
 
+    key = args.key
+    if args.key_file is not None:
+        key = args.key_file.read_text(encoding="utf-8").strip() or None
     check = (
-        seal_journal(args.journal, key=args.key, anchor=args.anchor)
+        seal_journal(args.journal, key=key, anchor=args.anchor)
         if args.seal
-        else verify_journal(args.journal, anchor=args.anchor, key=args.key)
+        else verify_journal(args.journal, anchor=args.anchor, key=key)
     )
     records = read_journal(args.journal)
     head = records[-1]["hash"] if records and check.ok else None
@@ -657,6 +678,11 @@ def cmd_version(_: argparse.Namespace) -> int:
         }
     )
     return 0
+
+
+# The risk section of ``report`` and ``serve`` stays opt-in: on a large program a thousand
+# draws with every driver take minutes, and the command was fast before.
+_RISK_RUNS_HELP = f"раздел риска: число выборок, обычно {DEFAULT_RUNS}; по умолчанию 0 — без раздела"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -752,7 +778,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tls-cert", type=Path, help="сертификат TLS; обязателен, если --host не локальный")
     p.add_argument("--tls-key", type=Path, help="закрытый ключ TLS")
     p.add_argument("--witness", type=Path)
-    p.add_argument("--risk-runs", type=int, default=0)
+    p.add_argument("--risk-runs", type=int, default=0, help=_RISK_RUNS_HELP)
     _solve_args(p)
     p.set_defaults(func=cmd_serve)
 
@@ -790,7 +816,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("program", type=Path)
     p.add_argument("plans", type=Path, nargs="+")
     p.add_argument("--witness", type=Path)
-    p.add_argument("--risk-runs", type=int, default=0, help="раздел риска: число выборок (0 — без раздела)")
+    p.add_argument("--risk-runs", type=int, default=0, help=_RISK_RUNS_HELP)
     p.add_argument("--risk-scenario", help="вариант для раздела риска (по умолчанию первый принятый)")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--out", type=Path, required=True)
@@ -817,7 +843,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("risk", help="P50/P80/P90 по принятому плану")
     p.add_argument("program", type=Path)
     p.add_argument("plan", type=Path)
-    p.add_argument("--runs", type=int, default=200)
+    p.add_argument(
+        "--runs", type=int, default=DEFAULT_RUNS, help=f"число выборок (по умолчанию {DEFAULT_RUNS})"
+    )
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--out", type=Path, help="сохранить результат в JSON")
     p.add_argument("--brief", action="store_true", help="без индекса критичности по каждой работе")
@@ -829,14 +857,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--time-limit", type=int, default=10)
     p.add_argument("--counterfactuals", type=int, default=3)
-    p.add_argument("--risk-runs", type=int, default=200)
+    p.add_argument(
+        "--risk-runs",
+        type=int,
+        default=DEFAULT_RUNS,
+        help=f"число выборок риска варианта A (по умолчанию {DEFAULT_RUNS})",
+    )
     p.set_defaults(func=cmd_demo)
 
     p = sub.add_parser("journal", help="журнал решений: записи и проверка целостности цепочки")
     p.add_argument("journal", type=Path)
     p.add_argument("--tail", type=int, default=0)
     p.add_argument("--anchor", help="хеш последней записи, сохранённый вне журнала")
-    p.add_argument("--key", help="ключ подписи; иначе переменная SYNAPS_PROGRAMPLAN_JOURNAL_KEY")
+    keys = p.add_mutually_exclusive_group()
+    keys.add_argument(
+        "--key-file", type=Path, help="файл с ключом подписи; иначе переменная SYNAPS_PROGRAMPLAN_JOURNAL_KEY"
+    )
+    keys.add_argument("--key", help="ключ подписи в командной строке: его видно в списке процессов")
     p.add_argument("--seal", action="store_true", help="записать печать головной записи, если её ещё нет")
     p.set_defaults(func=cmd_journal)
 
