@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="416" viewBox="0 0 960 416" role="img" aria-labelledby="t d" font-family="'Segoe UI', 'Helvetica Neue', Arial, 'Liberation Sans', sans-serif">
+<title id="t">Стенд ТС-1: исходные планы ОКР и принятый план «Сроки»</title>
+<desc id="d">Исходные планы ставят на стенд ТС-1 до 4 испытаний сразу: 68 рабочих дней перегрузки с 11.10.2027 по 24.01.2028. В принятом плане «Сроки» испытания идут в очередь, без перегрузки. Сдвиг в рабочих днях: ОКР-1 +3, ОКР-2 +107–115, ОКР-3 +159–186, ОКР-4 +75.</desc>
+<g transform="translate(0,0)">
+<rect x="0.5" y="0.5" width="959" height="201" fill="#161b22" rx="12" stroke="#30363d"/>
+<text x="16" y="27" font-size="16" font-weight="700" fill="#e6edf3">Исходные планы ОКР</text>
+<circle cx="256" cy="22" r="7" fill="#f85149"/>
+<text x="256" y="26" font-size="11" font-weight="700" text-anchor="middle" fill="#161b22">!</text>
+<text x="270" y="26.5" font-size="13" fill="#e6edf3">до 4 испытаний сразу на одном стенде · 68 р.д. перегрузки</text>
+<g transform="translate(16,40)">
+<rect x="90" y="16" width="212" height="130" fill="#f85149" fill-opacity="0.12"/>
+<rect x="70" y="16" width="1" height="130" fill="#21262d"/>
+<text x="74" y="12" font-size="12" fill="#9198a1">окт 2027</text>
+<rect x="132" y="16" width="1" height="130" fill="#21262d"/>
+<text x="136" y="12" font-size="12" fill="#9198a1">ноя</text>
+<rect x="192" y="16" width="1" height="130" fill="#21262d"/>
+<text x="196" y="12" font-size="12" fill="#9198a1">дек</text>
+<rect x="254" y="16" width="1" height="130" fill="#21262d"/>
+<text x="258" y="12" font-size="12" fill="#9198a1">янв 2028</text>
+<rect x="316" y="16" width="1" height="130" fill="#21262d"/>
+<text x="320" y="12" font-size="12" fill="#9198a1">фев</text>
+<rect x="374" y="16" width="1" height="130" fill="#21262d"/>
+<text x="378" y="12" font-size="12" fill="#9198a1">мар</text>
+<rect x="436" y="16" width="1" height="130" fill="#21262d"/>
+<text x="440" y="12" font-size="12" fill="#9198a1">апр</text>
+<rect x="496" y="16" width="1" height="130" fill="#21262d"/>
+<text x="500" y="12" font-size="12" fill="#9198a1">май</text>
+<rect x="558" y="16" width="1" height="130" fill="#21262d"/>
+<text x="562" y="12" font-size="12" fill="#9198a1">июн</text>
+<rect x="618" y="16" width="1" height="130" fill="#21262d"/>
+<text x="622" y="12" font-size="12" fill="#9198a1">июл</text>
+<rect x="680" y="16" width="1" height="130" fill="#21262d"/>
+<text x="684" y="12" font-size="12" fill="#9198a1">авг</text>
+<rect x="742" y="16" width="1" height="130" fill="#21262d"/>
+<text x="746" y="12" font-size="12" fill="#9198a1">сен</text>
+<rect x="802" y="16" width="1" height="130" fill="#21262d"/>
+<circle cx="4" cy="30" r="4" fill="#5b8def"/>
+<text x="13" y="35" font-size="14" font-weight="700" fill="#e6edf3">ОКР-1</text>
+<circle cx="4" cy="54" r="4" fill="#ec4899"/>
+<text x="13" y="59" font-size="14" font-weight="700" fill="#e6edf3">ОКР-2</text>
+<circle cx="4" cy="78" r="4" fill="#8b7cf6"/>
+<text x="13" y="83" font-size="14" font-weight="700" fill="#e6edf3">ОКР-3</text>
+<circle cx="4" cy="102" r="4" fill="#14a394"/>
+<text x="13" y="107" font-size="14" font-weight="700" fill="#e6edf3">ОКР-4</text>
+<rect x="155" y="21" width="28" height="18" fill="#5b8def" rx="4"/>
+<rect x="191" y="21" width="84" height="18" fill="#5b8def" rx="4"/>
+<rect x="277" y="21" width="24" height="18" fill="#5b8def" rx="4"/>
+<rect x="111" y="45" width="54" height="18" fill="#ec4899" rx="4"/>
+<rect x="167" y="45" width="70" height="18" fill="#ec4899" rx="4"/>
+<rect x="239" y="45" width="92" height="18" fill="#ec4899" rx="4"/>
+<rect x="91" y="69" width="18" height="18" fill="#8b7cf6" rx="4"/>
+<rect x="111" y="69" width="64" height="18" fill="#8b7cf6" rx="4"/>
+<rect x="197" y="69" width="22" height="18" fill="#8b7cf6" rx="4"/>
+<rect x="83" y="93" width="66" height="18" fill="#14a394" rx="4"/>
+<rect x="151" y="93" width="54" height="18" fill="#14a394" rx="4"/>
+<text x="0" y="138" font-size="12" fill="#9198a1">Загрузка</text>
+<rect x="82" y="140" width="8" height="6" fill="#6e7681"/>
+<rect x="90" y="140" width="20" height="6" fill="#6e7681"/>
+<rect x="90" y="134" width="20" height="6" fill="#f85149"/>
+<rect x="110" y="140" width="44" height="6" fill="#6e7681"/>
+<rect x="110" y="128" width="44" height="12" fill="#f85149"/>
+<rect x="154" y="140" width="22" height="6" fill="#6e7681"/>
+<rect x="154" y="122" width="22" height="18" fill="#f85149"/>
+<rect x="176" y="140" width="8" height="6" fill="#6e7681"/>
+<rect x="176" y="128" width="8" height="12" fill="#f85149"/>
+<rect x="184" y="140" width="6" height="6" fill="#6e7681"/>
+<rect x="184" y="134" width="6" height="6" fill="#f85149"/>
+<rect x="190" y="140" width="6" height="6" fill="#6e7681"/>
+<rect x="190" y="128" width="6" height="12" fill="#f85149"/>
+<rect x="196" y="140" width="10" height="6" fill="#6e7681"/>
+<rect x="196" y="122" width="10" height="18" fill="#f85149"/>
+<rect x="206" y="140" width="14" height="6" fill="#6e7681"/>
+<rect x="206" y="128" width="14" height="12" fill="#f85149"/>
+<rect x="220" y="140" width="82" height="6" fill="#6e7681"/>
+<rect x="220" y="134" width="82" height="6" fill="#f85149"/>
+<rect x="302" y="140" width="30" height="6" fill="#6e7681"/>
+<rect x="70" y="146" width="732" height="1" fill="#3d444d"/>
+<line x1="70" y1="140" x2="802" y2="140" stroke="#9198a1" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="814" y="144" font-size="12" fill="#9198a1">ёмкость 1</text>
+<text x="814" y="126" font-size="12" fill="#9198a1">пик 4</text>
+</g></g>
+<g transform="translate(0,214)">
+<rect x="0.5" y="0.5" width="959" height="201" fill="#161b22" rx="12" stroke="#30363d"/>
+<text x="16" y="27" font-size="16" font-weight="700" fill="#e6edf3">Принятый план «Сроки»</text>
+<circle cx="256" cy="22" r="7" fill="#3fb950"/>
+<path d="M252.6 22l2.4 2.4 4.2-4.6" fill="none" stroke="#161b22" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="270" y="26.5" font-size="13" fill="#e6edf3">испытания идут по одному · перегрузки нет</text>
+<g transform="translate(16,40)">
+<rect x="70" y="16" width="1" height="130" fill="#21262d"/>
+<text x="74" y="12" font-size="12" fill="#9198a1">окт 2027</text>
+<rect x="132" y="16" width="1" height="130" fill="#21262d"/>
+<text x="136" y="12" font-size="12" fill="#9198a1">ноя</text>
+<rect x="192" y="16" width="1" height="130" fill="#21262d"/>
+<text x="196" y="12" font-size="12" fill="#9198a1">дек</text>
+<rect x="254" y="16" width="1" height="130" fill="#21262d"/>
+<text x="258" y="12" font-size="12" fill="#9198a1">янв 2028</text>
+<rect x="316" y="16" width="1" height="130" fill="#21262d"/>
+<text x="320" y="12" font-size="12" fill="#9198a1">фев</text>
+<rect x="374" y="16" width="1" height="130" fill="#21262d"/>
+<text x="378" y="12" font-size="12" fill="#9198a1">мар</text>
+<rect x="436" y="16" width="1" height="130" fill="#21262d"/>
+<text x="440" y="12" font-size="12" fill="#9198a1">апр</text>
+<rect x="496" y="16" width="1" height="130" fill="#21262d"/>
+<text x="500" y="12" font-size="12" fill="#9198a1">май</text>
+<rect x="558" y="16" width="1" height="130" fill="#21262d"/>
+<text x="562" y="12" font-size="12" fill="#9198a1">июн</text>
+<rect x="618" y="16" width="1" height="130" fill="#21262d"/>
+<text x="622" y="12" font-size="12" fill="#9198a1">июл</text>
+<rect x="680" y="16" width="1" height="130" fill="#21262d"/>
+<text x="684" y="12" font-size="12" fill="#9198a1">авг</text>
+<rect x="742" y="16" width="1" height="130" fill="#21262d"/>
+<text x="746" y="12" font-size="12" fill="#9198a1">сен</text>
+<rect x="802" y="16" width="1" height="130" fill="#21262d"/>
+<circle cx="4" cy="30" r="4" fill="#5b8def"/>
+<text x="13" y="35" font-size="14" font-weight="700" fill="#e6edf3">ОКР-1</text>
+<circle cx="4" cy="54" r="4" fill="#ec4899"/>
+<text x="13" y="59" font-size="14" font-weight="700" fill="#e6edf3">ОКР-2</text>
+<circle cx="4" cy="78" r="4" fill="#8b7cf6"/>
+<text x="13" y="83" font-size="14" font-weight="700" fill="#e6edf3">ОКР-3</text>
+<circle cx="4" cy="102" r="4" fill="#14a394"/>
+<text x="13" y="107" font-size="14" font-weight="700" fill="#e6edf3">ОКР-4</text>
+<rect x="165" y="21" width="28" height="18" fill="#5b8def" rx="4"/>
+<rect x="197" y="21" width="84" height="18" fill="#5b8def" rx="4"/>
+<rect x="287" y="21" width="20" height="18" fill="#5b8def" rx="4"/>
+<rect x="441" y="45" width="46" height="18" fill="#ec4899" rx="4"/>
+<rect x="489" y="45" width="78" height="18" fill="#ec4899" rx="4"/>
+<rect x="595" y="45" width="72" height="18" fill="#ec4899" rx="4"/>
+<rect x="569" y="69" width="20" height="18" fill="#8b7cf6" rx="4"/>
+<rect x="669" y="69" width="56" height="18" fill="#8b7cf6" rx="4"/>
+<rect x="727" y="69" width="22" height="18" fill="#8b7cf6" rx="4"/>
+<rect x="317" y="93" width="60" height="18" fill="#14a394" rx="4"/>
+<rect x="379" y="93" width="56" height="18" fill="#14a394" rx="4"/>
+<text x="0" y="138" font-size="12" fill="#9198a1">Загрузка</text>
+<rect x="164" y="140" width="30" height="6" fill="#6e7681"/>
+<rect x="196" y="140" width="86" height="6" fill="#6e7681"/>
+<rect x="286" y="140" width="22" height="6" fill="#6e7681"/>
+<rect x="316" y="140" width="120" height="6" fill="#6e7681"/>
+<rect x="440" y="140" width="150" height="6" fill="#6e7681"/>
+<rect x="594" y="140" width="156" height="6" fill="#6e7681"/>
+<rect x="70" y="146" width="732" height="1" fill="#3d444d"/>
+<line x1="70" y1="140" x2="802" y2="140" stroke="#9198a1" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="814" y="144" font-size="12" fill="#9198a1">ёмкость 1</text>
+<text x="814" y="12" font-size="12" fill="#9198a1">Сдвиг, р.д.</text>
+<rect x="814" y="20" width="84" height="20" fill="#21262d" rx="10"/>
+<text x="856" y="34.5" font-size="13" font-weight="700" text-anchor="middle" fill="#e6edf3">+3</text>
+<rect x="814" y="44" width="84" height="20" fill="#21262d" rx="10"/>
+<text x="856" y="58.5" font-size="13" font-weight="700" text-anchor="middle" fill="#e6edf3">+107–115</text>
+<rect x="814" y="68" width="84" height="20" fill="#21262d" rx="10"/>
+<text x="856" y="82.5" font-size="13" font-weight="700" text-anchor="middle" fill="#e6edf3">+159–186</text>
+<rect x="814" y="92" width="84" height="20" fill="#21262d" rx="10"/>
+<text x="856" y="106.5" font-size="13" font-weight="700" text-anchor="middle" fill="#e6edf3">+75</text>
+</g></g>
+</svg>

@@ -3,7 +3,7 @@
   <br><br>
   <a href="https://konkovdv.github.io/SynAPS-ProgramPlan/"><img src="https://img.shields.io/badge/Project_site-konkovdv.github.io-0F1E3D?style=for-the-badge" alt="Project site"></a>
   <br><br>
-  <b>Presentation for UEC · 20 slides</b>
+  <b>Presentation for UEC · 21 slides</b>
   <br><br>
   <a href="SynAPS-ProgramPlan_ODK.pptx"><img src="https://img.shields.io/badge/PowerPoint-.pptx-D24726?style=for-the-badge&logo=microsoftpowerpoint&logoColor=white" alt="PowerPoint"></a>
   &nbsp;
@@ -21,6 +21,13 @@ A consolidated schedule for a programme of development projects. Several project
 ## What it is for
 
 When a programme is kept as a set of separate project plans, the consolidated schedule is assembled by hand. That takes days, and a clash over a shared stand usually appears only after the plans have been merged. Showing that a mandated deadline cannot be met, and naming the requirements that conflict, is hardly possible in that process. After any edit it is unclear why everything else moved.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/stand-ts1-dark.svg">
+  <img src="docs/img/stand-ts1-light.svg" alt="The original project plans put up to 4 tests on test stand TS-1 at once: 68 working days of overload from 11.10.2027 to 24.01.2028. In the accepted plan "Deadlines" the tests queue without overload. Shift in working days: project 1 +3, project 2 +107–115, project 3 +159–186, project 4 +75." width="100%">
+</picture>
+
+<sub>The demo programme, labels in Russian: the original project plans above, the accepted plan below on the same time axis. <code>scripts/render_figures.py</code> draws the figure from the report data, and a test checks it against them.</sub>
 
 SynAPS-ProgramPlan does this work:
 
@@ -51,7 +58,7 @@ The scheduler has been measured on the public sets used by research groups and s
 | RCPSP/max j10, j20, j30 | 810 | Start-to-start links, minimum and maximum lags. Every instance known to be infeasible is proved infeasible. Known optima match on every instance except one |
 | Study programmes | 3 sizes | Load test of 18.12.2026 with people named. CP-SAT accepts a plan for 16 and 32 projects (784 and 1,568 activities, 3.5 and 4.9 min); for 64 projects (3,136 activities) it finds none within the limit. The greedy dispatcher builds no plan on these programmes |
 
-Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 495.
+Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 503.
 
 ## What the programme manager gets
 

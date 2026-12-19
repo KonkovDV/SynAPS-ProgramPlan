@@ -182,9 +182,12 @@ tr.base { background: #f2f8fe; }
 figure { margin: 0; }
 .video { margin: 28px 0 32px; }
 .video video { display: block; width: 100%; height: auto; background: #0f1e3d; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(15, 30, 61, .08); }
-figure a { display: block; }
+figure > a { display: block; }
 figure img { display: block; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(15, 30, 61, .08); }
 figcaption { margin-top: 10px; font-size: 15px; color: var(--muted); }
+.chart { margin: 4px 0 32px; }
+.chart img { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+@media (max-width: 720px) { .chart img { max-width: 440px; } }
 .shots { margin-top: 36px; }
 
 /* Facts */
@@ -334,7 +337,7 @@ footer a { color: #fff; }
         <li><b>78 из 78</b><span>переносов с&nbsp;названной причиной</span></li>
         <li><b>29&nbsp;р.д.</b><span>просрочки вех снимает второй стенд</span></li>
       </ul>
-      <p class="meta">Цифры учебной программы из&nbsp;4 ОКР · 20 слайдов · код открыт, лицензия MIT</p>
+      <p class="meta">Цифры учебной программы из&nbsp;4 ОКР · 21 слайд · код открыт, лицензия MIT</p>
     </div>
     <div class="hero-logo"><img src="img/logo.png" alt="Логотип SynAPS ProgramPlan" width="635" height="565"></div>
   </div>
@@ -345,6 +348,10 @@ footer a { color: #fff; }
     <p class="kicker">Задача</p>
     <h2 id="why-h">Планы ОКР верны, а&nbsp;вместе не&nbsp;сходятся</h2>
     <p class="intro">Когда программу ведут из нескольких планов ОКР, сводный план собирают вручную. Спор двух ОКР за&nbsp;общий стенд обычно всплывает, когда срок уже сорван. Доказать руководству, что директивный срок невыполним, нечем, а&nbsp;после любой правки непонятно, почему сдвинулось всё остальное.</p>
+    <figure class="chart">
+      <picture><source media="(max-width: 720px)" srcset="img/stand-ts1-narrow.svg" width="360" height="418"><img src="img/stand-ts1.svg" width="960" height="416" alt="Исходные планы ставят на стенд ТС-1 до 4 испытаний сразу: 68 рабочих дней перегрузки с 11.10.2027 по 24.01.2028. В принятом плане «Сроки» испытания идут в очередь, без перегрузки. Сдвиг в рабочих днях: ОКР-1 +3, ОКР-2 +107–115, ОКР-3 +159–186, ОКР-4 +75." loading="lazy"></picture>
+      <figcaption>Учебная программа из&nbsp;демонстрации. Сверху исходные планы ОКР: на&nbsp;стенд ТС-1 одновременно приходится до&nbsp;четырёх испытаний, перегрузка длится 68&nbsp;рабочих дней. Снизу принятый план «Сроки»: испытания идут по&nbsp;одному, справа сдвиг каждой ОКР в&nbsp;рабочих днях. Схема нарисована из&nbsp;тех&nbsp;же данных, что и&nbsp;<a href="demo/report.html">отчёт</a>.</figcaption>
+    </figure>
     <div class="grid g3">
       <div class="card">
         <h3>Сводка без ручного переноса</h3>
@@ -554,7 +561,7 @@ footer a { color: #fff; }
       <div class="fact"><b>1&nbsp;560</b><span>задач PSPLIB j30, j60 и&nbsp;j120: все планы прошли проверку</span></div>
       <div class="fact"><b>810</b><span>задач RCPSP/max: все заведомо невыполнимые распознаны с&nbsp;доказательством</span></div>
       <div class="fact"><b class="green">0</b><span>пропущенных нарушений на&nbsp;150 случайных правках готового плана</span></div>
-      <div class="fact"><b>495</b><span>автоматических тестов в&nbsp;репозитории</span></div>
+      <div class="fact"><b>503</b><span>автоматических теста в&nbsp;репозитории</span></div>
     </div>
     <div class="table stack">
       <table>

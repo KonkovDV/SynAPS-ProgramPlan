@@ -28,6 +28,8 @@ SHARED = {
     "img/report-load.png": "docs/img/report-load.png",
     "img/workbench-edit.png": "docs/img/workbench-edit.png",
     "img/workbench-risk-journal.png": "docs/img/workbench-risk-journal.png",
+    "img/stand-ts1.svg": "docs/img/stand-ts1-light.svg",
+    "img/stand-ts1-narrow.svg": "docs/img/stand-ts1-narrow-light.svg",
 }
 
 _LINK_ATTRIBUTES = {"href", "src", "poster"}
