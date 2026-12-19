@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ru_RU">
 <meta property="og:title" content="SynAPS-ProgramPlan — сводный план программы ОКР">
-<meta property="og:description" content="Один проверенный план вместо нескольких: у каждого переноса есть причина, у каждой вехи — оценка риска срыва. Работает в закрытом контуре.">
+<meta property="og:description" content="Собирает планы отдельных ОКР в один, находит споры за стенды и людей и показывает, какие сроки программа выдержит. Работает без интернета.">
 <meta property="og:url" content="https://konkovdv.github.io/SynAPS-ProgramPlan/">
 <meta property="og:image" content="https://konkovdv.github.io/SynAPS-ProgramPlan/img/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -88,6 +88,11 @@ a:hover { color: var(--navy); }
 .btn.primary:hover { background: #38bdf8; color: var(--navy); }
 .btn small { font-weight: 400; opacity: .8; }
 .hero .meta { margin: 22px 0 0; color: #9fb2cf; font-size: 15px; }
+.proofline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 34px 0 0; padding: 0; list-style: none; }
+.proofline b { display: block; color: #fff; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.proofline span { display: block; margin-top: 6px; color: #b8c6dc; font-size: 15px; line-height: 1.4; }
+@media (max-width: 520px) { .proofline { grid-template-columns: minmax(0, 1fr); gap: 16px; } }
+.cmd { margin: 14px 0; padding: 14px 16px; overflow-x: auto; border-radius: 8px; background: var(--navy); color: #e2e8f0; font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; }
 .hero-logo { background: #fff; border-radius: 24px; padding: 34px 30px; }
 .hero-logo img { display: block; width: 100%; }
 @media (max-width: 880px) {
@@ -110,7 +115,7 @@ p { margin: 0 0 14px; }
 .g3 { grid-template-columns: repeat(3, 1fr); }
 .g5 { grid-template-columns: repeat(5, 1fr); }
 @media (max-width: 1000px) { .g5 { grid-template-columns: repeat(3, 1fr); } }
-@media (max-width: 880px) { .g2, .g3, .g5 { grid-template-columns: 1fr; } }
+@media (max-width: 880px) { .g2, .g3, .g5 { grid-template-columns: minmax(0, 1fr); } }
 
 .card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
 section.alt .card { border-color: transparent; }
@@ -160,6 +165,16 @@ tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 tbody th { font-weight: 600; color: var(--navy); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tr.base { background: #f2f8fe; }
+@media (max-width: 520px) {
+  .table.stack { overflow: visible; }
+  .table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .table.stack table, .table.stack tbody, .table.stack tr, .table.stack th, .table.stack td { display: block; }
+  .table.stack tr { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .table.stack tbody tr:last-child { border-bottom: 0; }
+  .table.stack th, .table.stack td { padding: 0; border: 0; text-align: left; white-space: normal; }
+  .table.stack td { margin-top: 4px; }
+  .table.stack td::before { content: attr(data-label) ": "; color: var(--muted); font-size: 14px; }
+}
 .ok { color: var(--green); font-weight: 600; }
 .odk { color: var(--blue); font-style: italic; }
 
@@ -175,6 +190,12 @@ figcaption { margin-top: 10px; font-size: 15px; color: var(--muted); }
 /* Facts */
 .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 28px; }
 @media (max-width: 880px) { .facts { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) {
+  .facts { grid-template-columns: minmax(0, 1fr); }
+  .big { font-size: 36px; }
+  .person { grid-template-columns: 88px minmax(0, 1fr); gap: 16px; }
+  .person img { width: 88px; height: 88px; }
+}
 .fact { background: #fff; border-radius: var(--radius); padding: 22px; }
 section:not(.alt) .fact { background: var(--tint); }
 .fact b { display: block; font-size: 34px; line-height: 1.1; color: var(--navy); font-variant-numeric: tabular-nums; }
@@ -228,6 +249,51 @@ ul.plain li { margin-bottom: 8px; }
 footer { background: var(--navy); color: #a9bad3; padding: 36px 0; font-size: 15px; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: space-between; }
 footer a { color: #fff; }
+/* Section labels */
+.kicker { margin: 0 0 10px; color: var(--blue); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+
+/* Calculators: yellow fields are the reader's own numbers */
+.calc { display: grid; grid-template-columns: 1.15fr .85fr; gap: 24px; align-items: start; }
+@media (max-width: 880px) { .calc { grid-template-columns: 1fr; } }
+.calc fieldset { margin: 0 0 22px; padding: 0; border: 0; min-width: 0; }
+.calc fieldset:last-of-type { margin-bottom: 0; }
+.calc legend { padding: 0; margin-bottom: 6px; font-weight: 700; color: var(--navy); }
+.field { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.field label { font-size: 15px; color: var(--ink); line-height: 1.4; }
+.field small { display: block; font-size: 13px; color: var(--muted); }
+.mine {
+  width: 100%; padding: 8px 10px; border: 1px solid #d9b638; border-radius: 8px;
+  background: #fff6c7; color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; text-align: right;
+}
+.mine:hover { border-color: #b8951c; }
+@media (max-width: 480px) { .field { grid-template-columns: 1fr; gap: 6px; } }
+.result { position: sticky; top: 84px; }
+@media (max-width: 880px) { .result { position: static; } }
+.result .total { margin: 2px 0 4px; font-size: clamp(32px, 4vw, 44px); font-weight: 700; line-height: 1.1; color: #fff; font-variant-numeric: tabular-nums; }
+.result dl { margin: 18px 0 0; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; font-size: 15px; }
+.result dt { color: #c3d0e4; }
+.result dd { margin: 0; color: #fff; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.actions button {
+  padding: 9px 14px; border-radius: 9px; border: 1px solid var(--line); background: #fff;
+  color: var(--navy); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.actions button:hover { border-color: var(--blue); }
+.card.dark .actions button { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .35); }
+.card.dark .actions button:hover { background: rgba(255, 255, 255, .1); }
+.status { min-height: 1.5em; margin: 10px 0 0; font-size: 14px; color: var(--green); }
+.card.dark .status { color: #86efac; }
+.when { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 22px; }
+.when label { font-weight: 600; color: var(--navy); }
+.when input { width: auto; text-align: left; }
+.when button {
+  padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: #fff;
+  color: var(--navy); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.when button:hover { border-color: var(--blue); }
+.verdict { margin: 4px 0 0; padding: 12px 16px; border-radius: 10px; background: var(--tint-sky); color: var(--navy); font-weight: 600; }
+.verdict.late { background: var(--tint-amber); color: #7c2d12; }
+.timeline li.late time { color: var(--amber); }
 </style>
 </head>
 <body>
@@ -240,6 +306,7 @@ footer a { color: #fff; }
       <a href="#functions">Возможности</a>
       <a href="#demo">Показ</a>
       <a href="#proof">Проверка</a>
+      <a href="#effect">Эффект</a>
       <a href="#pilot">Пилот</a>
       <a href="#security">Безопасность</a>
       <a href="#docs">Документы</a>
@@ -255,14 +322,19 @@ footer a { color: #fff; }
     <div>
       <p class="eyebrow">Ответ на запрос №1 ОДК · команда AeroBIM</p>
       <h1>Сводный план программы ОКР с&nbsp;общими стендами и&nbsp;специалистами</h1>
-      <p class="lead">Один проверенный план вместо нескольких: у&nbsp;каждого переноса есть причина, у&nbsp;каждой вехи&nbsp;— оценка риска срыва. Работает в&nbsp;закрытом контуре, без интернета.</p>
+      <p class="lead">Собирает планы отдельных ОКР в&nbsp;один, находит, где они спорят за&nbsp;стенд или испытателя, и&nbsp;показывает, какие сроки программа выдержит. Работает в&nbsp;закрытом контуре, без интернета.</p>
       <div class="buttons">
         <a class="btn primary" href="SynAPS-ProgramPlan_ODK.pdf">Презентация <small>PDF</small></a>
         <a class="btn" href="SynAPS-ProgramPlan_ODK.pptx">PowerPoint <small>PPTX</small></a>
         <a class="btn" href="demo/report.html">Отчёт по учебной программе</a>
         <a class="btn" href="#video">Видео показа <small>2 мин</small></a>
       </div>
-      <p class="meta">20 слайдов · декабрь 2026 · код и документы открыты, лицензия MIT</p>
+      <ul class="proofline" aria-label="Что показала учебная программа">
+        <li><b>22</b><span>конфликта в&nbsp;исходных планах видны до&nbsp;расчёта</span></li>
+        <li><b>78 из 78</b><span>переносов с&nbsp;названной причиной</span></li>
+        <li><b>29&nbsp;р.д.</b><span>просрочки вех снимает второй стенд</span></li>
+      </ul>
+      <p class="meta">Цифры учебной программы из&nbsp;4 ОКР · 20 слайдов · код открыт, лицензия MIT</p>
     </div>
     <div class="hero-logo"><img src="img/logo.png" alt="Логотип SynAPS ProgramPlan" width="635" height="565"></div>
   </div>
@@ -270,73 +342,93 @@ footer a { color: #fff; }
 
 <section id="why" aria-labelledby="why-h">
   <div class="wrap">
-    <h2 id="why-h">Планы ОКР верны, а вместе не сходятся</h2>
-    <p class="intro">Когда программу ведут из нескольких планов ОКР, сводный план собирают вручную. На это уходят дни, а спор двух ОКР за общий стенд обычно всплывает, когда срок уже сорван. Доказать, что директивный срок невыполним, и назвать требования, из-за которых он не сходится, в таком процессе почти невозможно. После любой правки непонятно, почему сдвинулось всё остальное.</p>
+    <p class="kicker">Задача</p>
+    <h2 id="why-h">Планы ОКР верны, а&nbsp;вместе не&nbsp;сходятся</h2>
+    <p class="intro">Когда программу ведут из нескольких планов ОКР, сводный план собирают вручную. Спор двух ОКР за&nbsp;общий стенд обычно всплывает, когда срок уже сорван. Доказать руководству, что директивный срок невыполним, нечем, а&nbsp;после любой правки непонятно, почему сдвинулось всё остальное.</p>
     <div class="grid g3">
       <div class="card">
-        <h3>Сводка без ручной работы</h3>
-        <p>Планы из MS&nbsp;Project, Primavera и Excel сводятся в одну программу. Одинаковые стенды и люди из разных файлов становятся общими ресурсами.</p>
+        <h3>Сводка без ручного переноса</h3>
+        <p>Планы из MS&nbsp;Project, Primavera и Excel сводятся в&nbsp;одну программу. Одинаковые стенды и&nbsp;люди из разных файлов становятся общими ресурсами.</p>
       </div>
       <div class="card">
         <h3>Конфликт виден до расчёта</h3>
-        <p>Перегрузки, споры ОКР за один ресурс, разорванные связи и рискованные сроки находятся ещё в исходных планах.</p>
+        <p>Перегрузки, споры ОКР за&nbsp;ресурс, разорванные связи и&nbsp;сроки под угрозой видны ещё в&nbsp;исходных планах.</p>
       </div>
       <div class="card">
-        <h3>Каждый ответ объяснён</h3>
-        <p>Перенос назван с ресурсом, работой и датой. Невыполнимый срок доказан, а не объявлен. Решение записано в журнал с обоснованием.</p>
+        <h3>У переноса есть причина</h3>
+        <p>Перенос назван с&nbsp;ресурсом, работой и&nbsp;датой. Для невыполнимого срока система приводит доказательство. Решения записываются в&nbsp;журнал с&nbsp;обоснованием.</p>
       </div>
     </div>
   </div>
 </section>
 
-<section id="functions" class="alt" aria-labelledby="functions-h">
+<section id="customer" class="alt" aria-labelledby="customer-h">
   <div class="wrap">
-    <h2 id="functions-h">Пять функций запроса уже работают</h2>
-    <p class="intro">Требования карточки запроса №1 и чем закрыто каждое. Какой код и какой тест отвечает за требование, показано в <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/traceability-matrix.md">матрице трассировки</a>.</p>
+    <p class="kicker">Об ОДК</p>
+    <h2 id="customer-h">Что мы узнали об ОДК до встречи</h2>
+    <p class="intro">Вакансии предприятий ОДК на&nbsp;hh.ru, публикации о&nbsp;цифровизации, программах и&nbsp;стендах, статья ОКБ им.&nbsp;А.&nbsp;Люльки. Слева то, что видно в&nbsp;открытых источниках, справа&nbsp;— что мы по&nbsp;этому сделали в&nbsp;системе.</p>
+    <div class="pairs">
+      <div class="pair"><div>MS&nbsp;Project, Primavera и Spider&nbsp;Project названы в&nbsp;вакансии ОДК-Авиадвигатель по&nbsp;капитальному строительству; в&nbsp;чём ведут планы ОКР, спросим на&nbsp;этапе 0</div><span class="arrow" aria-hidden="true">→</span><div>Читаем MS&nbsp;Project (XML, MPP, MPX) и Primavera XER. Готовый план отдаём в&nbsp;MS&nbsp;Project XML, его открывают все три программы</div></div>
+      <div class="pair"><div>Система управления производством и&nbsp;кооперацией на&nbsp;1С работает в&nbsp;корпоративном центре и&nbsp;на&nbsp;трёх предприятиях, в&nbsp;планово-диспетчерских бюро&nbsp;— 1С:УПП</div><span class="arrow" aria-hidden="true">→</span><div>Готовый план выгружается книгой Excel, через неё идёт обмен с&nbsp;1С. Порядок загрузки в&nbsp;1С согласуем на&nbsp;этапе 0</div></div>
+      <div class="pair"><div>Отчётность собирают в&nbsp;Excel, Power Query и&nbsp;BI (ОДК-УМПО, ОДК–Газовые турбины)</div><span class="arrow" aria-hidden="true">→</span><div>Листы книги&nbsp;— «умные таблицы» с&nbsp;настоящими датами и&nbsp;числами, их можно сразу брать в&nbsp;Power Query и&nbsp;сводные таблицы</div></div>
+      <div class="pair"><div>ОКБ им.&nbsp;А.&nbsp;Люльки планирует разработку по&nbsp;критическим элементам и&nbsp;уровням готовности технологий («Экономика науки», 2024)</div><span class="arrow" aria-hidden="true">→</span><div>У работы есть поля критического элемента и&nbsp;уровня готовности. По&nbsp;готовому плану строится карта готовности, порядок уровней проверяется</div></div>
+      <div class="pair"><div>Один стенд обслуживает несколько программ, кампании на&nbsp;нём длятся месяцами (ПД-35, ПД-8); новый стенд строится до&nbsp;2027 года</div><span class="arrow" aria-hidden="true">→</span><div>Стенды, опытные экземпляры и&nbsp;переналадка есть в&nbsp;модели. Конфликт за&nbsp;стенд виден до&nbsp;расчёта, ввод нового стенда задаётся датой</div></div>
+      <div class="pair"><div>Закрытый контур, Astra Linux и&nbsp;РЕД&nbsp;ОС, Указ №&nbsp;166 о&nbsp;значимых объектах КИИ, санкции</div><span class="arrow" aria-hidden="true">→</span><div>Установка без сети из пакетов с&nbsp;контрольными суммами, Python 3.11 из репозитория ОС, открытый стек, языковая модель выключена</div></div>
+    </div>
+    <p class="small" style="margin-top:16px">Вакансии и&nbsp;публикации собраны 14.12.2026 и&nbsp;сверены с&nbsp;первоисточниками 18.12.2026. Это рабочие гипотезы: внутренних данных ОДК у&nbsp;нас нет, на&nbsp;этапе 0 мы проверим их в&nbsp;разговоре с&nbsp;планировщиками. Ссылки на&nbsp;источники&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/customer-landscape.md">обзоре среды заказчика</a>.</p>
+  </div>
+</section>
+
+<section id="functions" aria-labelledby="functions-h">
+  <div class="wrap">
+    <p class="kicker">Функции</p>
+    <h2 id="functions-h">Все пять функций запроса уже работают</h2>
+    <p class="intro">Функции F1–F5 из карточки запроса №1. Какой код и&nbsp;какой тест отвечают за&nbsp;каждое требование, видно в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/traceability-matrix.md">матрице трассировки</a>.</p>
     <div class="grid g5">
       <div class="card fn">
         <span class="badge">F1</span>
         <h3>Сводный план</h3>
-        <p>MS&nbsp;Project (XML, MPP, MPX), Primavera XER и Excel. Всё, что импорт перенёс не один в один, попадает в отчёт с кодом.</p>
+        <p>MS&nbsp;Project (XML, MPP, MPX), Primavera XER и Excel. Всё, что импорт перенёс не&nbsp;один в&nbsp;один, попадает в&nbsp;отчёт с&nbsp;кодом.</p>
       </div>
       <div class="card fn">
         <span class="badge">F2</span>
-        <h3>Связи, вехи и сроки</h3>
-        <p>Четыре типа связей с задержками, директивные и плановые сроки, заморозка ближних недель, календарь РФ, режимы работ и переналадка стендов.</p>
+        <h3>Связи, вехи и&nbsp;сроки</h3>
+        <p>Четыре типа связей с&nbsp;задержками, директивные и&nbsp;плановые сроки, заморозка ближних недель, календарь РФ, режимы работ и&nbsp;переналадка стендов.</p>
       </div>
       <div class="card fn">
         <span class="badge">F3</span>
-        <h3>Конфликты и риск</h3>
-        <p>Перегрузки и споры ОКР за ресурс до расчёта. Даты P50, P80 и P90 по программе и вехам, вклад каждого риска.</p>
+        <h3>Конфликты и&nbsp;риск</h3>
+        <p>Перегрузки и&nbsp;споры ОКР за&nbsp;ресурс видны до&nbsp;расчёта. Даты P50, P80 и&nbsp;P90 по&nbsp;программе и&nbsp;вехам, вклад каждого риска.</p>
       </div>
       <div class="card fn">
         <span class="badge">F4</span>
         <h3>Варианты плана</h3>
-        <p>Сроки, резерв, стабильность, баланс, приоритет ОКР, «что&nbsp;если» и правки планировщика&nbsp;— в одной таблице сравнения.</p>
+        <p>Сроки, резерв, стабильность, баланс, приоритет ОКР, «что&nbsp;если» и&nbsp;правки планировщика сравниваются в&nbsp;одной таблице.</p>
       </div>
       <div class="card fn">
         <span class="badge">F5</span>
-        <h3>Гант и причины</h3>
+        <h3>Гант и&nbsp;причины</h3>
         <p>Диаграмма Ганта, загрузка, критические работы, причина каждого переноса, карта готовности критических элементов, журнал решений.</p>
       </div>
     </div>
     <div class="card note missing">
-      <span class="label">Чего ещё нет</span>
-      <p>Совместной работы нескольких планировщиков в одной базе, прямой схемы обмена с 1С, входа через LDAP или OIDC, проверенного расчёта программ больше 1&nbsp;568 работ с людьми поимённо. Порядок и оценка этих работ&nbsp;— в <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/gap-register.md">очереди следующих шагов</a>.</p>
+      <span class="label">Чего пока нет</span>
+      <p>Совместной работы нескольких планировщиков в&nbsp;одной базе, прямой схемы обмена с&nbsp;1С, входа через LDAP или OIDC, проверенного расчёта программ больше 1&nbsp;568 работ с&nbsp;людьми поимённо. Порядок и&nbsp;оценка этих работ&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/gap-register.md">очереди следующих шагов</a>.</p>
     </div>
   </div>
 </section>
 
-<section id="how" aria-labelledby="how-h">
+<section id="how" class="alt" aria-labelledby="how-h">
   <div class="wrap">
+    <p class="kicker">Как устроено</p>
     <h2 id="how-h">План выходит только после трёх проверок</h2>
-    <p class="intro">От разнородных выгрузок до решения руководителя&nbsp;— шесть шагов в закрытом контуре.</p>
+    <p class="intro">Шесть шагов от&nbsp;выгрузок из MS&nbsp;Project, Primavera и Excel до&nbsp;решения руководителя. Все шаги идут в&nbsp;закрытом контуре.</p>
     <ol class="steps">
-      <li><strong>Импорт</strong><span>MS&nbsp;Project, P6 и Excel, отчёт о потерях импорта</span></li>
+      <li><strong>Импорт</strong><span>MS&nbsp;Project, P6 и Excel, отчёт о&nbsp;потерях импорта</span></li>
       <li><strong>Модель</strong><span>ОКР, этапы, работы, связи, календарь РФ</span></li>
-      <li><strong>Конфликты</strong><span>перегрузки и споры ОКР до расчёта</span></li>
-      <li><strong>Варианты</strong><span>решатель CP-SAT и быстрый план</span></li>
-      <li><strong>Проверка</strong><span>проверка ядра и независимый модуль</span></li>
+      <li><strong>Конфликты</strong><span>перегрузки и&nbsp;споры ОКР до&nbsp;расчёта</span></li>
+      <li><strong>Варианты</strong><span>решатель CP-SAT по&nbsp;цели варианта</span></li>
+      <li><strong>Проверка</strong><span>проверка ядра и&nbsp;независимый модуль</span></li>
       <li><strong>Решение</strong><span>причины, риск, журнал, выгрузка</span></li>
     </ol>
     <div class="grid g2">
@@ -344,24 +436,25 @@ footer a { color: #fff; }
         <span class="label">Три условия публикации плана</span>
         <ol class="checks">
           <li>Решатель нашёл допустимое расписание.</li>
-          <li>Проверка ядра SynAPS не нашла нарушений.</li>
-          <li>Отдельный модуль, написанный без кода решателя, заново проверил сроки, связи, загрузку, календарь и закрепления, а у каждой потребности в компетенции назван человек.</li>
+          <li>Проверка ядра SynAPS не&nbsp;нашла нарушений.</li>
+          <li>Отдельный модуль, написанный без кода решателя, заново проверил сроки, связи, загрузку, календарь и&nbsp;закрепления, а&nbsp;у&nbsp;каждой потребности в&nbsp;компетенции назван человек.</li>
         </ol>
-        <p class="small" style="color:#a9bad3;margin-top:14px">Правка мышью проходит ту же проверку. План с подменённой датой, цифрой, причиной или вердиктом не покажут и не выгрузят: хеши, показатели, строки плана и объяснения пересчитываются при каждой проверке.</p>
+        <p class="small" style="color:#a9bad3;margin-top:14px">Правка мышью проходит ту&nbsp;же проверку. План с&nbsp;подменённой датой, цифрой, причиной или вердиктом не&nbsp;покажут и&nbsp;не&nbsp;выгрузят: хеши, показатели, строки плана и&nbsp;объяснения пересчитываются при каждой проверке.</p>
       </div>
       <div class="card">
         <span class="label">Где здесь искусственный интеллект</span>
-        <p>Расписание строит решатель CP-SAT из Google OR-Tools: это программирование в&nbsp;ограничениях, классический раздел искусственного интеллекта. «Оптимум» и&nbsp;«невыполнимо» система пишет только с доказательством.</p>
-        <p>Языковая модель по умолчанию выключена, в сеть не ходит и план не меняет.</p>
+        <p>Расписание строит решатель CP-SAT из Google OR-Tools. Это программирование в&nbsp;ограничениях, классический раздел искусственного интеллекта. Слова «оптимум» и&nbsp;«невыполнимо» появляются только вместе с&nbsp;доказательством.</p>
+        <p>Языковая модель по&nbsp;умолчанию выключена, в&nbsp;сеть не&nbsp;ходит и&nbsp;план не&nbsp;меняет.</p>
       </div>
     </div>
   </div>
 </section>
 
-<section id="demo" class="alt" aria-labelledby="demo-h">
+<section id="demo" aria-labelledby="demo-h">
   <div class="wrap">
-    <h2 id="demo-h">Показ на учебной программе</h2>
-    <p class="intro">Четыре ОКР на четырёх площадках: конструкторское бюро, опытный завод, испытательная станция, серийный завод. Дата статуса&nbsp;— 14.12.2026. Данные учебные, имена выдуманы. Ниже лежат файлы той же сборки, что в презентации.</p>
+    <p class="kicker">Показ</p>
+    <h2 id="demo-h">Семь вариантов учебной программы и&nbsp;цена каждого</h2>
+    <p class="intro">Четыре ОКР на&nbsp;четырёх площадках: конструкторское бюро, опытный завод, испытательная станция, серийный завод. Дата статуса&nbsp;— 14.12.2026, данные и&nbsp;имена выдуманы. Файлы ниже&nbsp;— та&nbsp;же сборка, что в&nbsp;презентации.</p>
 
     <div class="table">
       <table>
@@ -381,217 +474,268 @@ footer a { color: #fff; }
           <tr class="base"><th scope="row">«Сроки»</th><td class="num">01.11.2028</td><td class="num">142</td><td class="num">78</td><td class="num">100&nbsp;%</td><td class="num">238</td><td class="ok">оптимум</td></tr>
           <tr><th scope="row">«Ресурсы»: резерв 20&nbsp;%</th><td class="num">05.03.2029</td><td class="num">254</td><td class="num">96</td><td class="num">75&nbsp;%</td><td class="num">0</td><td>допустим</td></tr>
           <tr><th scope="row">«Стабильность»</th><td class="num">21.12.2028</td><td class="num">167</td><td class="num">77</td><td class="num">100&nbsp;%</td><td class="num">251</td><td>допустим</td></tr>
-          <tr><th scope="row">«Баланс»: срок не позже «Сроков» + 5&nbsp;%</th><td class="num">18.10.2028</td><td class="num">304</td><td class="num">78</td><td class="num">100&nbsp;%</td><td class="num">240</td><td>допустим</td></tr>
+          <tr><th scope="row">«Баланс»: срок не&nbsp;позже «Сроков» + 5&nbsp;%</th><td class="num">18.10.2028</td><td class="num">304</td><td class="num">78</td><td class="num">100&nbsp;%</td><td class="num">240</td><td>допустим</td></tr>
           <tr><th scope="row">«Приоритет ОКР»</th><td class="num">25.12.2028</td><td class="num">315</td><td class="num">78</td><td class="num">100&nbsp;%</td><td class="num">250</td><td class="ok">оптимум</td></tr>
           <tr><th scope="row">Что если: второй стенд TS-1</th><td class="num">21.12.2028</td><td class="num">113</td><td class="num">74</td><td class="num">100&nbsp;%</td><td class="num">225</td><td>допустим</td></tr>
           <tr><th scope="row">Что если: без ОКР-4</th><td class="num">15.09.2028</td><td class="num">0</td><td class="num">51</td><td class="num">100&nbsp;%</td><td class="num">192</td><td class="ok">оптимум</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="small" style="margin-top:14px"><b>Допустим</b>&nbsp;— план принят и проверен, но за 8&nbsp;с решатель не успел доказать, что лучше нельзя. <b>Оптимум</b>&nbsp;— доказано, что по цели варианта лучше нет. Варианты «что если» посчитаны на изменённой программе и стоят только в таблице.</p>
+    <p class="small" style="margin-top:14px"><b>Допустим</b>&nbsp;— план проверен и&nbsp;принят, но&nbsp;за&nbsp;8&nbsp;с решатель не&nbsp;успел доказать, что лучше нельзя. <b>Оптимум</b>&nbsp;— доказано, что по&nbsp;цели варианта лучше нет. Варианты «что&nbsp;если» считаются на&nbsp;изменённой программе и&nbsp;стоят только в&nbsp;таблице.</p>
 
     <div class="grid g3" style="margin-top:28px">
       <div class="card">
         <span class="label">Принятый план «Сроки»</span>
-        <p>Окончание программы 01.11.2028, просрочка вех 142 рабочих дня от плановых сроков, сдвинуто 78 работ. У каждого из 78 переносов названа причина: 45 по связям, 26 из-за спора ОКР за ресурс, 7 из-за занятости ресурса своей ОКР. У каждой потребности в компетенции назван исполнитель.</p>
+        <p>Окончание программы 01.11.2028, просрочка вех 142 рабочих дня от&nbsp;плановых сроков, сдвинуто 78 работ. У&nbsp;всех 78 переносов названа причина: 45 по&nbsp;связям, 26 из-за спора ОКР за&nbsp;ресурс, 7 из-за занятости ресурса своей ОКР. У&nbsp;любой потребности в&nbsp;компетенции назван исполнитель.</p>
       </div>
       <div class="card">
         <span class="label">Самый большой перенос</span>
         <p class="big">+186&nbsp;р.д.</p>
-        <p>«Государственные и сертификационные испытания: работа 3» ОКР-3. Инженер-испытатель 1 занят 25.07.2028 предварительными испытаниями ОКР-2. Оставить работу на утверждённых датах нельзя: решатель доказал, что тогда план невыполним.</p>
+        <p>«Государственные и&nbsp;сертификационные испытания: работа 3» ОКР-3. Инженер-испытатель 1 занят 25.07.2028 предварительными испытаниями ОКР-2. Оставить работу на&nbsp;утверждённых датах нельзя: решатель доказал, что тогда план невыполним.</p>
       </div>
       <div class="card dark">
         <span class="label">Невыполнимый срок</span>
         <p class="big">01.03.2028</p>
-        <p>Директивный срок вехи «Государственные и сертификационные испытания&nbsp;— завершение» ОКР-4. Решатель доказал, что при этих связях и ресурсах он недостижим. Перенести только его мало: в учебной программе сжаты сроки всех четырёх ОКР.</p>
+        <p>Директивный срок вехи «Государственные и&nbsp;сертификационные испытания&nbsp;— завершение» ОКР-4. Решатель доказал, что при этих связях и&nbsp;ресурсах он недостижим. Перенести только его мало: в&nbsp;учебной программе сжаты сроки всех четырёх ОКР.</p>
       </div>
     </div>
 
     <div class="facts" style="margin-top:20px">
       <div class="fact"><b>09.04.2029</b><span>P50 окончания программы</span></div>
-      <div class="fact"><b>14.06.2029</b><span>P80: в восьми случаях из десяти программа закончится не позже</span></div>
+      <div class="fact"><b>14.06.2029</b><span>P80: в&nbsp;восьми случаях из десяти программа закончится не&nbsp;позже</span></div>
       <div class="fact"><b>17.07.2029</b><span>P90 окончания программы</span></div>
-      <div class="fact"><b class="green">1000 из 1000</b><span>выборок риска соблюдают все директивные сроки</span></div>
+      <div class="fact"><b class="green">1000 из 1000</b><span>выборок риска соблюдают все директивные сроки. Просрочка 142&nbsp;р.д.&nbsp;— по&nbsp;плановым срокам</span></div>
     </div>
-    <p class="small">У каждой даты риска есть 95% доверительный интервал от конечного числа выборок, у P80 это 06.06–20.06.2029. Сильнее всего срок двигают повторные испытания после отказа на стенде: без этого риска P80 наступает на 39 рабочих дней раньше, интервал 34–44. До расчёта в исходных планах найдено 22 конфликта: 5 споров ОКР за общий ресурс, 13 перегрузок пулов специалистов, 2 разорванные связи и 2 срока под угрозой.</p>
+    <p class="small">У&nbsp;каждой даты риска есть 95&nbsp;% доверительный интервал от&nbsp;конечного числа выборок, у&nbsp;P80 это 06.06–20.06.2029. Больше всего срок двигают повторные испытания после отказа на&nbsp;стенде: без этого риска P80 наступает на&nbsp;39 рабочих дней раньше, интервал 34–44. Ещё до&nbsp;расчёта в&nbsp;исходных планах найдено 22 конфликта: 5 споров ОКР за&nbsp;общий ресурс, 13 перегрузок пулов специалистов, 2 разорванные связи и&nbsp;2 срока под угрозой.</p>
 
     <div class="downloads">
       <a class="main" href="demo/report.html">Отчёт <small>варианты, Гант, загрузка, риск, причины</small></a>
-      <a href="demo/report_infeasible.html">Невыполнимый срок <small>доказательство и требование</small></a>
-      <a href="demo/plan.xml" download>План для MS Project <small>XML с базовым планом 0</small></a>
+      <a href="demo/report_infeasible.html">Невыполнимый срок <small>доказательство и&nbsp;требование</small></a>
+      <a href="demo/plan.xml" download>План для MS&nbsp;Project <small>XML с&nbsp;базовым планом 0</small></a>
       <a href="demo/plan.xlsx" download>Книга Excel <small>семь «умных таблиц»</small></a>
     </div>
-    <p class="small" style="margin-top:12px">Отчёт&nbsp;— один HTML-файл, который открывается в браузере без сети и без сервера. Собрать такой же у себя можно по разделу <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan#как-попробовать">«Как попробовать»</a> в README.</p>
+    <p class="small" style="margin-top:12px">Отчёт&nbsp;— один HTML-файл, он открывается в&nbsp;браузере без сети и&nbsp;без сервера. Собрать такой&nbsp;же у&nbsp;себя можно по&nbsp;разделу <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan#как-попробовать">«Как попробовать»</a> в&nbsp;README.</p>
 
     <figure class="video" id="video">
       <video controls preload="none" poster="img/video-poster.jpg" width="1920" height="1080">
         <source src="Video.mp4" type="video/mp4">
         <a href="Video.mp4">Видео показа, MP4</a>
       </video>
-      <figcaption>Видео показа, две минуты без звука: сравнение вариантов, причины переносов, загрузка, конфликты исходных планов, невыполнимый срок, риск, ручная правка, пересчёт и журнал решений. <a href="Video.mp4" download>Скачать MP4</a>. Ролик снят до аудита 18.12.2026: даты и риск в нём — по прежнему расчёту на 40 выборках, актуальные цифры — в отчёте и на снимках ниже.</figcaption>
+      <figcaption>Видео показа, две минуты без звука: сравнение вариантов, причины переносов, загрузка, конфликты исходных планов, невыполнимый срок, риск, ручная правка, пересчёт и&nbsp;журнал решений. <a href="Video.mp4" download>Скачать MP4</a>. Ролик снят до&nbsp;аудита 18.12.2026, даты и&nbsp;риск в&nbsp;нём посчитаны на&nbsp;40 выборках. Актуальные цифры&nbsp;— в&nbsp;отчёте и&nbsp;на&nbsp;снимках ниже.</figcaption>
     </figure>
 
     <div class="grid g2 shots">
       <figure>
         <a href="img/report-overview.png"><img src="img/report-overview.png" alt="Отчёт: таблица сравнения вариантов, показатели и диаграмма Ганта" loading="lazy"></a>
-        <figcaption>Отчёт: сравнение вариантов, показатели и диаграмма Ганта.</figcaption>
+        <figcaption>Отчёт: сравнение вариантов, показатели и&nbsp;диаграмма Ганта.</figcaption>
       </figure>
       <figure>
         <a href="img/workbench-edit.png"><img src="img/workbench-edit.png" alt="Рабочее место: режим правки, сравнение показателей и четыре жёстких нарушения" loading="lazy"></a>
-        <figcaption>Рабочее место: работу сдвинули на 19 рабочих дней раньше, и проверка сразу назвала четыре жёстких нарушения — разорванную связь, перегрузку инженера и два периода нехватки компетенции.</figcaption>
+        <figcaption>Рабочее место: работу сдвинули на&nbsp;19 рабочих дней раньше, и&nbsp;проверка сразу назвала четыре жёстких нарушения&nbsp;— разорванную связь, перегрузку инженера и&nbsp;два периода нехватки компетенции.</figcaption>
       </figure>
       <figure>
         <a href="img/report-load.png"><img src="img/report-load.png" alt="Отчёт: тепловая карта загрузки стендов и специалистов" loading="lazy"></a>
-        <figcaption>Загрузка стендов и специалистов: пик по месяцам и дневной профиль выбранного ресурса.</figcaption>
+        <figcaption>Загрузка стендов и&nbsp;специалистов: пик по&nbsp;месяцам и&nbsp;дневной профиль выбранного ресурса.</figcaption>
       </figure>
       <figure>
         <a href="img/workbench-risk-journal.png"><img src="img/workbench-risk-journal.png" alt="Рабочее место: риск срыва вех и журнал решений" loading="lazy"></a>
-        <figcaption>Риск срыва вех и журнал решений с хеш-цепочкой.</figcaption>
+        <figcaption>Риск срыва вех и&nbsp;журнал решений с&nbsp;хеш-цепочкой.</figcaption>
       </figure>
     </div>
   </div>
 </section>
 
-<section id="proof" aria-labelledby="proof-h">
+<section id="proof" class="alt" aria-labelledby="proof-h">
   <div class="wrap">
-    <h2 id="proof-h">Решатель проверен на мировых эталонах</h2>
-    <p class="intro">Те же наборы задач календарного планирования, на которых сравнивают методы исследовательские группы и разработчики решателей. Лимит решателя 10&nbsp;с на задачу (60&nbsp;с для учебных программ), один поток, фиксированное начальное число генератора.</p>
+    <p class="kicker">Проверка</p>
+    <h2 id="proof-h">На эталонах ни&nbsp;одного плана с&nbsp;нарушением</h2>
+    <p class="intro">PSPLIB и&nbsp;RCPSP/max&nbsp;— открытые наборы задач календарного планирования, на&nbsp;которых сравнивают решатели расписаний. Лимит решателя 10&nbsp;с на&nbsp;задачу (60&nbsp;с для учебных программ), один поток, фиксированное начальное число генератора.</p>
     <div class="facts">
-      <div class="fact"><b>1&nbsp;560</b><span>задач PSPLIB j30, j60 и j120: все планы приняты проверкой</span></div>
-      <div class="fact"><b>810</b><span>задач RCPSP/max: все заведомо невыполнимые распознаны с доказательством</span></div>
-      <div class="fact"><b class="green">0</b><span>ложных принятий на 150 подменах уже принятого плана</span></div>
-      <div class="fact"><b>457</b><span>автоматических тестов в репозитории</span></div>
+      <div class="fact"><b>1&nbsp;560</b><span>задач PSPLIB j30, j60 и&nbsp;j120: все планы прошли проверку</span></div>
+      <div class="fact"><b>810</b><span>задач RCPSP/max: все заведомо невыполнимые распознаны с&nbsp;доказательством</span></div>
+      <div class="fact"><b class="green">0</b><span>пропущенных нарушений на&nbsp;150 случайных правках готового плана</span></div>
+      <div class="fact"><b>474</b><span>автоматических теста в&nbsp;репозитории</span></div>
     </div>
-    <div class="table">
+    <div class="table stack">
       <table>
         <thead>
           <tr><th scope="col">Набор</th><th scope="col" class="num">Задач</th><th scope="col">Результат</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">PSPLIB j30</th><td class="num">480</td><td>Оптимальность доказана для 472 (98,3&nbsp;%), у 476 длительность равна известному оптимуму, среднее отклонение 0,013&nbsp;%, среднее время 0,21&nbsp;с</td></tr>
-          <tr><th scope="row">PSPLIB j60</th><td class="num">480</td><td>Все планы приняты, оптимальность доказана для 405 (84,4&nbsp;%), 414 равны лучшему известному решению, среднее отставание 0,78&nbsp;%</td></tr>
-          <tr><th scope="row">PSPLIB j120</th><td class="num">600</td><td>Все планы приняты, оптимальность доказана для 257 (42,8&nbsp;%), 260 равны лучшему известному решению, среднее отставание 4,80&nbsp;%</td></tr>
-          <tr><th scope="row">RCPSP/max j10, j20, j30</th><td class="num">810</td><td>Связи «начало&nbsp;— начало» с минимальной и максимальной задержкой. Известные оптимумы совпали на всех задачах, кроме одной</td></tr>
-          <tr><th scope="row">Учебные программы</th><td class="num">3 размера</td><td>Люди названы поимённо: план CP-SAT принят на 16 и 32 ОКР (784 и 1&nbsp;568 работ), на 64 ОКР (3&nbsp;136 работ) плана за лимит нет. Замер 18.12.2026</td></tr>
+          <tr><th scope="row">PSPLIB j30</th><td data-label="Задач" class="num">480</td><td data-label="Результат">Оптимальность доказана для 472 (98,3&nbsp;%), у&nbsp;476 длительность равна известному оптимуму, среднее отклонение 0,013&nbsp;%, среднее время 0,21&nbsp;с</td></tr>
+          <tr><th scope="row">PSPLIB j60</th><td data-label="Задач" class="num">480</td><td data-label="Результат">Все планы приняты, оптимальность доказана для 405 (84,4&nbsp;%), 414 равны лучшему известному решению, среднее отставание 0,78&nbsp;%</td></tr>
+          <tr><th scope="row">PSPLIB j120</th><td data-label="Задач" class="num">600</td><td data-label="Результат">Все планы приняты, оптимальность доказана для 257 (42,8&nbsp;%), 260 равны лучшему известному решению, среднее отставание 4,80&nbsp;%</td></tr>
+          <tr><th scope="row">RCPSP/max j10, j20, j30</th><td data-label="Задач" class="num">810</td><td data-label="Результат">Связи «начало&nbsp;— начало» с&nbsp;минимальной и&nbsp;максимальной задержкой. Известные оптимумы совпали на&nbsp;всех задачах, кроме одной</td></tr>
+          <tr><th scope="row">Учебные программы</th><td data-label="Задач" class="num">3 размера</td><td data-label="Результат">Люди названы поимённо: план CP-SAT принят на&nbsp;16 и&nbsp;32 ОКР (784 и&nbsp;1&nbsp;568 работ), на&nbsp;64 ОКР (3&nbsp;136 работ) плана за&nbsp;лимит нет. Замер 18.12.2026</td></tr>
         </tbody>
       </table>
     </div>
+    <h3 style="margin-top:40px">Проверьте сами</h3>
+    <p>Три команды соберут тот&nbsp;же показ на&nbsp;вашей машине. Нужен Python 3.12 или новее, установка на&nbsp;3.11&nbsp;— в&nbsp;README.</p>
+    <pre class="cmd">pip install "SynAPS-ProgramPlan[api] @ git+https://github.com/KonkovDV/SynAPS-ProgramPlan.git"
+SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 1000 --out-dir out/demo
+SynAPS-ProgramPlan doctor --demo out/demo</pre>
+    <p class="small">Код 0 у&nbsp;команды <code>doctor</code>: установка в&nbsp;порядке, каждый план сверен с&nbsp;программой по&nbsp;хешам. Отчёт ляжет в&nbsp;<code>out/demo/report.html</code>. На&nbsp;машине другой скорости план может отличаться: решатель получает 8&nbsp;с на&nbsp;вариант.</p>
     <div class="grid g2" style="margin-top:28px">
       <div class="card">
-        <h3>Цифры сверяются с расчётом</h3>
-        <p>Числа из README и документов сверяет с прогоном отдельный скрипт, и CI не пропустит расхождение. Одинаковые данные и настройки дают тот же план. Каждое ограничение реализовано дважды: в решателе и в проверке.</p>
-        <p class="small">Команды для повторения&nbsp;— в разделе <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/quality-assurance.md">«Качество и доказательность»</a>, запись последнего прогона&nbsp;— в <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/evidence.json">evidence.json</a>.</p>
+        <h3>Цифры сверяются с&nbsp;расчётом</h3>
+        <p>Числа из README и&nbsp;документов сверяет с&nbsp;прогоном отдельный скрипт, и&nbsp;CI не&nbsp;пропустит расхождение. Одинаковые данные и&nbsp;настройки дают тот&nbsp;же план. Каждое ограничение реализовано дважды: в&nbsp;решателе и&nbsp;в&nbsp;проверке.</p>
+        <p class="small">Команды для повторения&nbsp;— в&nbsp;разделе <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/quality-assurance.md">«Качество и&nbsp;доказательность»</a>, запись последнего прогона&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/evidence.json">evidence.json</a>.</p>
       </div>
       <div class="card">
-        <h3>Уровень готовности назван честно</h3>
-        <p>Подтверждённый уровень готовности&nbsp;— 4 по ISO&nbsp;16290: система проверена на учебных и эталонных данных. Следующие уровни подтверждаются только на данных заказчика, и это задача пилота.</p>
-        <p class="small">Что система утверждает и чем это подкреплено&nbsp;— в <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/CLAIMS_REGISTRY.md">реестре утверждений</a>, где она неприменима&nbsp;— в <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/LIMITS.md">условиях применения</a>.</p>
+        <h3>Уровень готовности&nbsp;— 4 по&nbsp;ISO&nbsp;16290</h3>
+        <p>Система проверена на&nbsp;учебных и&nbsp;эталонных данных. Следующие уровни подтверждаются только на&nbsp;данных заказчика, это задача пилота.</p>
+        <p class="small">Что система утверждает и&nbsp;чем это подкреплено&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/CLAIMS_REGISTRY.md">реестре утверждений</a>, где она неприменима&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/LIMITS.md">условиях применения</a>.</p>
       </div>
     </div>
   </div>
 </section>
 
-<section id="customer" class="alt" aria-labelledby="customer-h">
+<section id="effect" aria-labelledby="effect-h">
   <div class="wrap">
-    <h2 id="customer-h">Мы изучили, как планирует ОДК</h2>
-    <p class="intro">Вакансии предприятий ОДК на hh.ru, публикации о цифровизации, программах и стендах, методика ОКБ им. А.&nbsp;Люльки. Слева то, что видно в открытых источниках, справа&nbsp;— что по этому сделано в системе.</p>
-    <div class="pairs">
-      <div class="pair"><div>MS&nbsp;Project, Primavera и Spider&nbsp;Project названы в вакансии ОДК-Авиадвигатель по капитальному строительству; в чём ведут планы ОКР, спросим на этапе 0</div><span class="arrow" aria-hidden="true">→</span><div>Читаем MS&nbsp;Project (XML, MPP, MPX) и Primavera XER, а план возвращаем в MS&nbsp;Project XML&nbsp;— его открывают все три</div></div>
-      <div class="pair"><div>Система управления производством и кооперацией на 1С работает в корпоративном центре и на трёх предприятиях, в планово-диспетчерских бюро&nbsp;— 1С:УПП</div><span class="arrow" aria-hidden="true">→</span><div>Сводный план ОКР стыкуется с 1С, а не заменяет её: принятый план выгружается книгой Excel, загрузку в 1С согласуем на этапе 0</div></div>
-      <div class="pair"><div>Отчётность собирают в Excel, Power Query и BI (ОДК-УМПО, ОДК–Газовые турбины)</div><span class="arrow" aria-hidden="true">→</span><div>Каждый лист книги&nbsp;— «умная таблица» с датами и числами; текст из планов не превращается в формулу</div></div>
-      <div class="pair"><div>ОКБ им. А.&nbsp;Люльки планирует разработку по критическим элементам и уровням готовности технологий («Экономика науки», 2024)</div><span class="arrow" aria-hidden="true">→</span><div>Поля критического элемента и уровня готовности у работы, карта готовности по принятому плану, проверка порядка уровней</div></div>
-      <div class="pair"><div>Один стенд обслуживает несколько программ, кампании на нём длятся месяцами (ПД-35, ПД-8); новый стенд строится до 2027 года</div><span class="arrow" aria-hidden="true">→</span><div>Стенды, опытные экземпляры и переналадка в модели; конфликт за стенд виден до расчёта, ввод нового стенда задаётся с даты</div></div>
-      <div class="pair"><div>Закрытый контур, Astra Linux и РЕД&nbsp;ОС, Указ №&nbsp;166 о значимых объектах КИИ, санкции</div><span class="arrow" aria-hidden="true">→</span><div>Установка без сети из набора колёс с хешами, Python 3.11 из репозитория ОС, открытый стек, языковая модель выключена</div></div>
-    </div>
-    <p class="small" style="margin-top:16px">Снимок вакансий и публикаций&nbsp;— 14.12.2026, сверка с первоисточниками&nbsp;— 18.12.2026. Это рабочие гипотезы: внутренних данных ОДК у нас нет, на этапе 0 их проверяет разговор с планировщиками. Ссылки на источники&nbsp;— в <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/customer-landscape.md">обзоре среды заказчика</a>.</p>
+    <p class="kicker">Эффект</p>
+    <h2 id="effect-h">Цена ручной сводки на&nbsp;ваших цифрах</h2>
+    <p class="intro">Эффект пилота считаем по&nbsp;формулам карточки запроса, ставки и&nbsp;цены называете вы. Здесь можно заранее прикинуть порядок цифр. В&nbsp;жёлтых полях условный пример, это не&nbsp;данные ОДК и&nbsp;не&nbsp;наша оценка: замените его своими.</p>
+    <form class="calc" id="calc" autocomplete="off" novalidate>
+      <div class="card">
+        <fieldset>
+          <legend>Сводка программы</legend>
+          <div class="field"><label for="c-p">Сколько человек сводят программу</label><input class="mine" id="c-p" name="p" inputmode="numeric" value="3" data-max="1000"></div>
+          <div class="field"><label for="c-h">Часов у&nbsp;каждого на&nbsp;один цикл сводки</label><input class="mine" id="c-h" name="h" inputmode="numeric" value="16" data-max="10000"></div>
+          <div class="field"><label for="c-c">Циклов сводки в&nbsp;год<small>ежемесячная сводка&nbsp;— 12</small></label><input class="mine" id="c-c" name="c" inputmode="numeric" value="12" data-max="366"></div>
+          <div class="field"><label for="c-r">Стоимость часа с&nbsp;накладными, ₽</label><input class="mine" id="c-r" name="r" inputmode="numeric" value="2000" data-max="1000000"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Разбор отклонений</legend>
+          <div class="field"><label for="c-d">Отклонений в&nbsp;год, которые разбирают с&nbsp;руководством</label><input class="mine" id="c-d" name="d" inputmode="numeric" value="24" data-max="10000"></div>
+          <div class="field"><label for="c-dh">Часов на&nbsp;разбор одного</label><input class="mine" id="c-dh" name="dh" inputmode="numeric" value="6" data-max="1000"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Сдвиг вех</legend>
+          <div class="field"><label for="c-v">Цена одного рабочего дня сдвига вехи, ₽</label><input class="mine" id="c-v" name="v" inputmode="numeric" value="300000" data-max="1000000000"></div>
+          <div class="field"><label for="c-n">Рабочих дней просрочки вех<small>в&nbsp;учебной программе второй стенд снял 29</small></label><input class="mine" id="c-n" name="n" inputmode="numeric" value="29" data-max="2000"></div>
+        </fieldset>
+      </div>
+      <div class="card dark result" aria-live="polite">
+        <span class="label">Сводка и&nbsp;разбор отклонений стоят в&nbsp;год</span>
+        <p class="total" id="r-total">1,44&nbsp;млн&nbsp;₽</p>
+        <dl>
+          <dt>Сводка программы</dt><dd id="r-merge">1,15&nbsp;млн&nbsp;₽</dd>
+          <dt>Разбор отклонений</dt><dd id="r-review">288&nbsp;000&nbsp;₽</dd>
+          <dt>Каждые 10&nbsp;% этого труда</dt><dd id="r-tenth">144&nbsp;000&nbsp;₽</dd>
+          <dt id="r-delay-label">29&nbsp;р.д. просрочки вех</dt><dd id="r-delay">8,7&nbsp;млн&nbsp;₽</dd>
+        </dl>
+        <div class="actions">
+          <button type="button" id="c-link">Ссылка на&nbsp;этот расчёт</button>
+          <button type="button" id="c-copy">Скопировать итог</button>
+          <button type="button" id="c-reset">Вернуть пример</button>
+        </div>
+        <p class="status" id="c-status" role="status"></p>
+      </div>
+    </form>
+    <p class="small" style="margin-top:16px">Сводка = люди × часы на&nbsp;цикл × циклы × ставка. Разбор = отклонения × часы на&nbsp;разбор × ставка. Просрочка = дни × цена дня. Какую часть труда снимет система, измеряем на&nbsp;пилоте: трудозатраты на&nbsp;цикл сводки до&nbsp;и&nbsp;после входят в&nbsp;критерии приёмки. Расчёт идёт в&nbsp;браузере, цифры никуда не&nbsp;отправляются.</p>
   </div>
 </section>
 
-<section id="pilot" aria-labelledby="pilot-h">
+<section id="pilot" class="alt" aria-labelledby="pilot-h">
   <div class="wrap">
-    <h2 id="pilot-h">Пилот укладывается в срок запроса</h2>
-    <p class="intro">Карточка запроса актуальна до 31.03.2027. Область пилота&nbsp;— одна программа или 2–4 ОКР с общими стендами и людьми, 2–3 обезличенных плана, эксперт и владелец процесса. У каждого этапа&nbsp;— ясный критерий окончания.</p>
+    <p class="kicker">Пилот</p>
+    <h2 id="pilot-h">Пилот укладывается в&nbsp;срок запроса</h2>
+    <p class="intro">Карточка запроса актуальна до&nbsp;31.03.2027. Область пилота&nbsp;— одна программа или 2–4 ОКР с&nbsp;общими стендами и&nbsp;людьми, 2–3 обезличенных плана, эксперт и&nbsp;владелец процесса. У&nbsp;каждого этапа есть измеримый критерий окончания.</p>
     <div class="grid g2">
       <div>
-        <ol class="timeline">
-          <li class="done"><time>Декабрь 2026</time><strong>Показ и согласование</strong><span>показ, согласование пилота, предложение на витрине</span></li>
-          <li class="key"><time>До 15.01.2027</time><strong>Данные и владелец процесса</strong><span>без них пилот не начнётся</span></li>
-          <li><time>11–29.01.2027</time><strong>Этап 0 · Данные</strong><span>обезличенные планы, импорт, разбор отчёта импорта</span></li>
-          <li><time>1–12.02.2027</time><strong>Этап 1 · Конфликты</strong><span>эксперт подтверждает не меньше 90&nbsp;% найденных конфликтов</span></li>
-          <li><time>15.02–12.03.2027</time><strong>Этап 2 · Рядом с процессом</strong><span>варианты, правки, журнал, прогон на прошлой дате</span></li>
-          <li><time>15–31.03.2027</time><strong>Этапы 3–4 · Испытания</strong><span>испытания по программе и методике, протокол, пакет документов по ГОСТ&nbsp;Р&nbsp;58048</span></li>
+        <div class="when">
+          <label for="p-date">Когда у&nbsp;нас будут данные</label>
+          <input class="mine" type="date" id="p-date" value="2027-01-15" min="2026-12-21" max="2027-09-30">
+          <button type="button" id="p-copy">Скопировать график</button>
+        </div>
+        <ol class="timeline" id="p-timeline">
+          <li class="done"><time>Декабрь 2026</time><strong>Показ и&nbsp;согласование</strong><span>показ, согласование пилота, предложение на&nbsp;витрине</span></li>
+          <li class="key"><time id="p-data">До 15.01.2027</time><strong>Данные и&nbsp;владелец процесса</strong><span>без них пилот не&nbsp;начнётся</span></li>
+          <li><time data-start="2027-01-11" data-end="2027-01-29">11–29.01.2027</time><strong>Этап 0 · Данные</strong><span>обезличенные планы, импорт, разбор отчёта импорта</span></li>
+          <li><time data-start="2027-02-01" data-end="2027-02-12">1–12.02.2027</time><strong>Этап 1 · Конфликты</strong><span>эксперт подтверждает не&nbsp;меньше 90&nbsp;% найденных конфликтов</span></li>
+          <li><time data-start="2027-02-15" data-end="2027-03-12">15.02–12.03.2027</time><strong>Этап 2 · Рядом с&nbsp;процессом</strong><span>варианты, правки, журнал, прогон на&nbsp;прошлой дате</span></li>
+          <li><time data-start="2027-03-15" data-end="2027-03-31">15–31.03.2027</time><strong>Этапы 3–4 · Испытания</strong><span>испытания по&nbsp;программе и&nbsp;методике, протокол, пакет документов по&nbsp;ГОСТ&nbsp;Р&nbsp;58048</span></li>
         </ol>
+        <p class="verdict" id="p-verdict" role="status">Пилот закончится 31.03.2027, в&nbsp;срок карточки запроса.</p>
+        <p class="status" id="p-status"></p>
       </div>
       <div class="card dark" style="align-self:start">
-        <span class="label">Что нужно от ОДК до 15.01.2027</span>
+        <span class="label">Что нужно от&nbsp;вас до&nbsp;15.01.2027</span>
         <ul class="plain">
-          <li><b>2–3 обезличенных плана ОКР</b> в MS&nbsp;Project, Primavera или Excel. Скрипт обезличивания передадим.</li>
-          <li><b>Справочник стендов и специалистов:</b> количество, календари, обслуживание, контрольные даты; перечень критических элементов, если он есть.</li>
-          <li><b>Владелец процесса и эксперт-планировщик.</b> Кто сводит план сейчас и сколько труда уходит на цикл сводки&nbsp;— это базовая линия эффекта.</li>
+          <li><b>2–3 обезличенных плана ОКР</b> в&nbsp;MS&nbsp;Project, Primavera или Excel. Скрипт обезличивания передадим.</li>
+          <li><b>Справочник стендов и&nbsp;специалистов:</b> количество, календари, обслуживание, контрольные даты; перечень критических элементов, если он есть.</li>
+          <li><b>Владелец процесса и&nbsp;планировщик,</b> который сводит программу сейчас. Сколько труда уходит на&nbsp;цикл сводки&nbsp;— база для расчёта эффекта.</li>
         </ul>
-        <p class="small" style="color:#a9bad3;margin-top:14px">Результат пилота: реестр конфликтов, проверенный сводный план и варианты, сравнение с MS&nbsp;Project на одних и тех же данных, протокол испытаний и эффект по согласованной формуле.</p>
+        <p class="small" style="color:#a9bad3;margin-top:14px">Результат пилота: реестр конфликтов, проверенный сводный план и&nbsp;варианты, сравнение с&nbsp;MS&nbsp;Project на&nbsp;одних и&nbsp;тех&nbsp;же данных, протокол испытаний и&nbsp;эффект по&nbsp;согласованной формуле. Даты пересчитываются по&nbsp;производственному календарю 2027 года: каждый рабочий день задержки данных сдвигает весь график на&nbsp;рабочий день.</p>
       </div>
     </div>
 
-    <h3 style="margin-top:40px">Критерии приёмки фиксируем до старта</h3>
-    <div class="table">
+    <h3 style="margin-top:40px">Критерии приёмки фиксируем до&nbsp;старта</h3>
+    <div class="table stack">
       <table>
         <thead>
           <tr><th scope="col">Показатель</th><th scope="col">Цель пилота</th><th scope="col">Что уже показал стенд</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Показанные планы прошли проверку</th><td>100&nbsp;%, ноль ложных принятий</td><td>0 ложных принятий на 150 подменах плана</td></tr>
-          <tr><th scope="row">Первый план / улучшенный / 4 варианта</th><td>≤&nbsp;5&nbsp;с / ≤&nbsp;30&nbsp;с / 2–5&nbsp;мин</td><td>0,21&nbsp;с на задачу j30; пять вариантов показа (112 работ)&nbsp;— 37&nbsp;с</td></tr>
-          <tr><th scope="row">Пересчёт после локального события</th><td>≤&nbsp;30&nbsp;с; несвязанных сдвигов меньше 10&nbsp;%</td><td>112 работ, правка одной: 77 сдвигов, все связаны с правкой</td></tr>
-          <tr><th scope="row">Конфликты подтверждает эксперт ОДК</th><td>не меньше 90&nbsp;%</td><td>в тестах найдены все заложенные конфликты</td></tr>
-          <tr><th scope="row">Просрочка вех и срок программы</th><td>лучше ручного плана и MS&nbsp;Project</td><td class="odk">измерим на данных ОДК</td></tr>
-          <tr><th scope="row">Причина у каждого сдвига и её понятность</th><td>100&nbsp;%; оценка экспертов не ниже 4 из 5</td><td>78 из 78 переносов с причиной</td></tr>
-          <tr><th scope="row">Трудозатраты на цикл сводки</th><td>замер до и после</td><td class="odk">измерим на данных ОДК</td></tr>
+          <tr><th scope="row">Показанные планы прошли проверку</th><td data-label="Цель пилота">100&nbsp;%, ноль ложных принятий</td><td data-label="Что уже показал стенд">0 ложных принятий на&nbsp;150 случайных правках плана</td></tr>
+          <tr><th scope="row">Первый план / улучшенный / 4 варианта</th><td data-label="Цель пилота">≤&nbsp;5&nbsp;с / ≤&nbsp;30&nbsp;с / 2–5&nbsp;мин</td><td data-label="Что уже показал стенд">0,21&nbsp;с на&nbsp;задачу j30; пять вариантов показа (112 работ)&nbsp;— 37&nbsp;с</td></tr>
+          <tr><th scope="row">Пересчёт после локального события</th><td data-label="Цель пилота">≤&nbsp;30&nbsp;с; несвязанных сдвигов меньше 10&nbsp;%</td><td data-label="Что уже показал стенд">112 работ, правка одной: 77 сдвигов, все связаны с&nbsp;правкой</td></tr>
+          <tr><th scope="row">Конфликты подтверждает эксперт ОДК</th><td data-label="Цель пилота">не&nbsp;меньше 90&nbsp;%</td><td data-label="Что уже показал стенд">в&nbsp;тестах найдены все заложенные конфликты</td></tr>
+          <tr><th scope="row">Просрочка вех и&nbsp;срок программы</th><td data-label="Цель пилота">лучше ручного плана и&nbsp;MS&nbsp;Project</td><td data-label="Что уже показал стенд" class="odk">измерим на&nbsp;данных ОДК</td></tr>
+          <tr><th scope="row">Причина у&nbsp;каждого сдвига и&nbsp;её понятность</th><td data-label="Цель пилота">100&nbsp;%; оценка экспертов не&nbsp;ниже 4 из 5</td><td data-label="Что уже показал стенд">78 из 78 переносов с&nbsp;причиной</td></tr>
+          <tr><th scope="row">Трудозатраты на&nbsp;цикл сводки</th><td data-label="Цель пилота">замер до&nbsp;и&nbsp;после</td><td data-label="Что уже показал стенд" class="odk">измерим на&nbsp;данных ОДК</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="small" style="margin-top:12px">Главный критерий выбирает заказчик, он становится первым пунктом протокола. Подробно&nbsp;— в <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/pilot-and-roadmap.md">плане пилота</a> и <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/acceptance/pmi.md">программе и методике испытаний</a>.</p>
+    <p style="margin-top:20px"><b>Точка решения&nbsp;— после этапа 1.</b> Если эксперт подтвердит меньше 90&nbsp;% найденных конфликтов, вместе решаем, продолжать&nbsp;ли пилот. Реестр конфликтов к&nbsp;этому времени уже у&nbsp;вас.</p>
+    <p class="small" style="margin-top:12px">Главный критерий выбираете вы, он становится первым пунктом протокола. Подробно&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/pilot-and-roadmap.md">плане пилота</a> и&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/acceptance/pmi.md">программе и&nbsp;методике испытаний</a>.</p>
+    <h3 style="margin-top:40px">После пилота</h3>
+    <p>Решение о&nbsp;внедрении принимаете вы по&nbsp;протоколу испытаний. Дальше&nbsp;— совместная работа нескольких планировщиков в&nbsp;одной базе, вход через LDAP или OIDC и&nbsp;прямой обмен с&nbsp;1С; их порядок и&nbsp;оценка&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/gap-register.md">очереди следующих шагов</a>. Код открыт под лицензией MIT и&nbsp;остаётся у&nbsp;вас.</p>
   </div>
 </section>
 
-<section id="security" class="alt" aria-labelledby="security-h">
+<section id="security" aria-labelledby="security-h">
   <div class="wrap">
-    <h2 id="security-h">Данные ОДК не покидают контур</h2>
-    <p class="intro">Поставка работает без интернета и готова к проверке службой безопасности заказчика.</p>
+    <p class="kicker">Безопасность</p>
+    <h2 id="security-h">Данные ОДК не&nbsp;покидают контур</h2>
+    <p class="intro">Поставка работает без интернета, её можно отдать на&nbsp;проверку вашей службе безопасности.</p>
     <div class="grid g3">
-      <div class="card"><h3>Без интернета</h3><p>Установка из набора колёс с хешами для Linux и Windows; без сети проверена на Linux с Python 3.11 и 3.12. Отчёт открывается в браузере без сервера.</p></div>
-      <div class="card"><h3>Обезличивание у вас</h3><p>Скрипт заменяет имена кодами и сдвигает даты до передачи. Соответствие кодов не записывается.</p></div>
-      <div class="card"><h3>Astra Linux и РЕД&nbsp;ОС</h3><p>Python 3.11 из репозитория ОС. Прогон на этих ОС&nbsp;— первая работа этапа 0.</p></div>
-      <div class="card"><h3>Открытый стек</h3><p>Python, OR-Tools, Pydantic, FastAPI. Состав компонентов с лицензиями лежит в репозитории, лицензия MIT.</p></div>
-      <div class="card"><h3>Языковая модель выключена</h3><p>В сеть не ходит и план не меняет. На показе и в закрытом контуре её не включают.</p></div>
-      <div class="card"><h3>Роли, TLS и журнал</h3><p>Планировщик, руководитель, наблюдатель. Подмену журнала выдают хеш-цепочка и внешний якорь.</p></div>
+      <div class="card"><h3>Без интернета</h3><p>Установка из пакетов с&nbsp;контрольными суммами для Linux и&nbsp;Windows, без сети проверена на&nbsp;Linux с&nbsp;Python 3.11 и&nbsp;3.12. Отчёт открывается в&nbsp;браузере без сервера.</p></div>
+      <div class="card"><h3>Обезличивание у&nbsp;вас</h3><p>Скрипт заменяет имена кодами и&nbsp;сдвигает даты до&nbsp;передачи. Соответствие кодов не&nbsp;записывается.</p></div>
+      <div class="card"><h3>Astra Linux и&nbsp;РЕД&nbsp;ОС</h3><p>Python 3.11 из репозитория ОС. Прогон на&nbsp;этих ОС&nbsp;— первая работа этапа 0.</p></div>
+      <div class="card"><h3>Открытый стек</h3><p>Python, OR-Tools, Pydantic, FastAPI. Состав компонентов с&nbsp;лицензиями лежит в&nbsp;репозитории, лицензия MIT.</p></div>
+      <div class="card"><h3>Языковая модель выключена</h3><p>В&nbsp;сеть не&nbsp;ходит и&nbsp;план не&nbsp;меняет. На&nbsp;показе и&nbsp;в&nbsp;закрытом контуре её не&nbsp;включают.</p></div>
+      <div class="card"><h3>Роли, TLS и&nbsp;журнал</h3><p>Планировщик, руководитель, наблюдатель. Подмену журнала выдают хеш-цепочка и&nbsp;внешний якорь.</p></div>
     </div>
-    <p class="small" style="margin-top:16px">Подробно&nbsp;— в документах <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/security-and-data.md">«Данные и безопасность»</a> и <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/threat-model.md">«Модель угроз»</a>.</p>
+    <p class="small" style="margin-top:16px">Подробно&nbsp;— в&nbsp;документах <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/security-and-data.md">«Данные и&nbsp;безопасность»</a> и&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/threat-model.md">«Модель угроз»</a>.</p>
   </div>
 </section>
 
-<section id="docs" aria-labelledby="docs-h">
+<section id="docs" class="alt" aria-labelledby="docs-h">
   <div class="wrap">
-    <h2 id="docs-h">Документы</h2>
-    <p class="intro">Вся документация на русском и лежит рядом с кодом.</p>
+    <p class="kicker">Документы</p>
+    <h2 id="docs-h">Документация на&nbsp;русском, рядом с&nbsp;кодом</h2>
+    <p class="intro">Каждый документ открывается на&nbsp;GitHub и&nbsp;меняется вместе с&nbsp;кодом.</p>
     <div class="grid g3 docs">
-      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/user-guide.md"><h3>Руководство планировщика</h3><p>Импорт, конфликты, варианты, риск, рабочее место и выгрузка.</p></a>
-      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/methodology.md"><h3>Методология</h3><p>Модель программы, цели вариантов, оценка риска и готовность критических элементов.</p></a>
-      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/architecture.md"><h3>Архитектура</h3><p>Модули, поток данных и место независимой проверки.</p></a>
-      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/data-format.md"><h3>Форматы данных</h3><p>MS&nbsp;Project, Primavera XER, книга Excel и JSON программы.</p></a>
-      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/reference-codes.md"><h3>Справочник кодов</h3><p>Итоги расчёта, нарушения, потери импорта и тексты замечаний.</p></a>
-      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/admin-guide.md"><h3>Руководство администратора</h3><p>Установка, в том числе без интернета, роли, TLS и журнал.</p></a>
-      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/acceptance/demo-script.md"><h3>Сценарий показа</h3><p>Показ на 15 минут: порядок экрана и обмен с MS&nbsp;Project.</p></a>
-      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/acceptance/tz.md"><h3>Техническое задание</h3><p>Назначение, функции F1–F5 и состав поставки.</p></a>
-      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/acceptance/hard-questions.md"><h3>Вопросы заказчика</h3><p>Прямые ответы на неудобные вопросы о зрелости, 1С и размере программ.</p></a>
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/user-guide.md"><h3>Руководство планировщика</h3><p>Импорт, конфликты, варианты, риск, рабочее место и&nbsp;выгрузка.</p></a>
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/methodology.md"><h3>Методология</h3><p>Модель программы, цели вариантов, оценка риска и&nbsp;готовность критических элементов.</p></a>
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/architecture.md"><h3>Архитектура</h3><p>Модули, поток данных и&nbsp;место независимой проверки.</p></a>
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/data-format.md"><h3>Форматы данных</h3><p>MS&nbsp;Project, Primavera XER, книга Excel и&nbsp;JSON программы.</p></a>
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/reference-codes.md"><h3>Справочник кодов</h3><p>Итоги расчёта, нарушения, потери импорта и&nbsp;тексты замечаний.</p></a>
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/admin-guide.md"><h3>Руководство администратора</h3><p>Установка, в&nbsp;том числе без интернета, роли, TLS и&nbsp;журнал.</p></a>
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/acceptance/demo-script.md"><h3>Сценарий показа</h3><p>Показ на&nbsp;15 минут: порядок экрана и&nbsp;обмен с&nbsp;MS&nbsp;Project.</p></a>
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/acceptance/tz.md"><h3>Техническое задание</h3><p>Назначение, функции F1–F5 и&nbsp;состав поставки.</p></a>
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/acceptance/hard-questions.md"><h3>Вопросы заказчика</h3><p>Ответы на&nbsp;неудобные вопросы о&nbsp;зрелости, 1С и&nbsp;размере программ.</p></a>
     </div>
   </div>
 </section>
 
-<section id="team" class="alt" aria-labelledby="team-h">
+<section id="team" aria-labelledby="team-h">
   <div class="wrap">
+    <p class="kicker">Команда</p>
     <h2 id="team-h">Авторы системы ведут пилот лично</h2>
-    <p class="intro">Команда AeroBIM. За каждой цифрой на этой странице стоит тест, замер или файл в открытом репозитории.</p>
+    <p class="intro">Команда AeroBIM. Ядро <a href="https://github.com/KonkovDV/SynAPS">SynAPS</a>&nbsp;— наша разработка, на&nbsp;нём&nbsp;же построены планировщики ремонта узлов и&nbsp;агрегатов, ТОиР электросетей и&nbsp;программы дорожных знаков. Цифры на&nbsp;этой странице подкреплены тестом, замером или файлом в&nbsp;открытом репозитории.</p>
     <div class="grid g2">
       <div class="card person">
         <img src="img/team-dmitrij.jpg" alt="Коньков Дмитрий Викторович" width="120" height="120" loading="lazy">
@@ -605,12 +749,12 @@ footer a { color: #fff; }
         <img src="img/team-elena.jpg" alt="Конькова Елена Юрьевна" width="120" height="120" loading="lazy">
         <div>
           <h3>Конькова Елена Юрьевна</h3>
-          <span class="role">Расчётный контур и проверка</span>
+          <span class="role">Расчётный контур и&nbsp;проверка</span>
           <p>Варианты плана, анализ риска, объяснения переносов, приёмочные испытания.</p>
         </div>
       </div>
     </div>
-    <p style="margin-top:24px">Вопросы и замечания&nbsp;— в <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/issues">трекере задач</a> репозитория. Система предлагает варианты, решение принимает эксперт заказчика.</p>
+    <p style="margin-top:24px">Вопросы и&nbsp;замечания&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/issues">трекере задач</a> репозитория. Система предлагает варианты, решение принимает эксперт заказчика.</p>
   </div>
 </section>
 
@@ -618,9 +762,204 @@ footer a { color: #fff; }
 
 <footer>
   <div class="wrap">
-    <span>© 2026 команда AeroBIM · лицензия MIT · данные на странице учебные</span>
-    <span><a href="https://github.com/KonkovDV/SynAPS-ProgramPlan">Код на GitHub</a> · <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/README.en.md">English</a></span>
+    <span>© 2026 команда AeroBIM · лицензия MIT · данные на&nbsp;странице учебные, цифры на&nbsp;19.12.2026</span>
+    <span><a href="https://github.com/KonkovDV/SynAPS-ProgramPlan">Код на&nbsp;GitHub</a> · <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/README.en.md">English</a></span>
   </div>
 </footer>
+<script>
+/* Calculators. Without JavaScript the page shows the example and the planned dates. */
+(function () {
+  "use strict";
+  var NB = "\u00a0";
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* Numbers: groups of three with a no-break space; millions as "1,44 млн ₽". */
+  function group(n) {
+    var s = String(n), out = "";
+    while (s.length > 3) { out = NB + s.slice(-3) + out; s = s.slice(0, -3); }
+    return s + out;
+  }
+  function scaled(v, digits) {
+    var p = Math.pow(10, digits), whole = Math.floor(v / p), frac = String(v % p);
+    while (frac.length < digits) { frac = "0" + frac; }
+    frac = frac.replace(/0+$/, "");
+    return group(whole) + (frac ? "," + frac : "");
+  }
+  function rub(x) {
+    x = Math.round(x);
+    if (x >= 1e6) {
+      var v = x < 1e7 ? scaled(Math.round(x / 1e4), 2)
+        : x < 1e8 ? scaled(Math.round(x / 1e5), 1)
+        : group(Math.round(x / 1e6));
+      return v + NB + "млн" + NB + "₽";
+    }
+    return group(x) + NB + "₽";
+  }
+  function plural(n, one, few, many) {
+    var a = n % 10, b = n % 100;
+    if (a === 1 && b !== 11) { return one; }
+    if (a >= 2 && a <= 4 && (b < 12 || b > 14)) { return few; }
+    return many;
+  }
+  function copy(text, status) {
+    var done = function () { status.textContent = "Скопировано"; };
+    var fail = function () { status.textContent = "Не получилось скопировать: выделите текст вручную"; };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done, fail);
+      return;
+    }
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.cssText = "position:fixed;left:0;top:0;opacity:0";
+    document.body.appendChild(area);
+    area.select();
+    try { if (document.execCommand("copy")) { done(); } else { fail(); } } catch (e) { fail(); }
+    area.remove();
+  }
+  function shareUrl(params, hash) {
+    var url = new URL(window.location.href);
+    url.search = "";
+    Object.keys(params).forEach(function (k) { url.searchParams.set(k, params[k]); });
+    url.hash = hash;
+    return url.href;
+  }
+  var query = new URLSearchParams(window.location.search);
+
+  /* Effect: the reader's own numbers in the yellow fields. */
+  var form = $("calc");
+  if (form) {
+    var inputs = Array.prototype.slice.call(form.querySelectorAll("input.mine"));
+    var example = {};
+    inputs.forEach(function (el) { example[el.name] = el.value; });
+    var read = function (el) {
+      var n = parseInt(String(el.value).replace(/\D/g, ""), 10);
+      if (!isFinite(n) || n < 0) { n = 0; }
+      return Math.min(n, parseInt(el.dataset.max, 10));
+    };
+    var values = function () {
+      var v = {};
+      inputs.forEach(function (el) { v[el.name] = read(el); });
+      return v;
+    };
+    var calc = function () {
+      var v = values();
+      var merge = v.p * v.h * v.c * v.r, review = v.d * v.dh * v.r, delay = v.n * v.v;
+      $("r-total").textContent = rub(merge + review);
+      $("r-merge").textContent = rub(merge);
+      $("r-review").textContent = rub(review);
+      $("r-tenth").textContent = rub((merge + review) / 10);
+      $("r-delay-label").textContent = group(v.n) + NB + "р.д. просрочки вех";
+      $("r-delay").textContent = rub(delay);
+      $("c-status").textContent = "";
+      return { v: v, merge: merge, review: review, delay: delay };
+    };
+    inputs.forEach(function (el) {
+      if (query.has(el.name)) {
+        var n = parseInt(query.get(el.name), 10);
+        if (isFinite(n) && n >= 0) { el.value = String(Math.min(n, parseInt(el.dataset.max, 10))); }
+      }
+    });
+    form.addEventListener("input", calc);
+    form.addEventListener("submit", function (e) { e.preventDefault(); });
+    $("c-reset").addEventListener("click", function () {
+      inputs.forEach(function (el) { el.value = example[el.name]; });
+      calc();
+    });
+    $("c-link").addEventListener("click", function () {
+      copy(shareUrl(values(), "effect"), $("c-status"));
+    });
+    $("c-copy").addEventListener("click", function () {
+      var r = calc(), v = r.v;
+      var text = [
+        "Цена ручной сводки программы ОКР, расчёт на сайте SynAPS-ProgramPlan",
+        "Сводка: " + v.p + " чел. × " + v.h + " ч × " + v.c + " " + plural(v.c, "цикл", "цикла", "циклов") +
+          " × " + rub(v.r) + " = " + rub(r.merge) + " в год",
+        "Разбор отклонений: " + v.d + " × " + v.dh + " ч × " + rub(v.r) + " = " + rub(r.review) + " в год",
+        "Вместе: " + rub(r.merge + r.review) + " в год, каждые 10 % — " + rub((r.merge + r.review) / 10),
+        "Просрочка вех: " + v.n + " р.д. × " + rub(v.v) + " = " + rub(r.delay),
+        shareUrl(v, "effect")
+      ].join("\n");
+      copy(text, $("c-status"));
+    });
+    calc();
+  }
+
+  /* Pilot dates on the production calendar of 2027 (decree No 1187 of 17.09.2026). */
+  var DAYS_OFF = ["2027-01-01", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08",
+    "2027-02-22", "2027-02-23", "2027-03-08", "2027-05-03", "2027-05-10", "2027-06-14",
+    "2027-11-04", "2027-11-05", "2027-12-31"];
+  var WORKING_WEEKENDS = ["2027-02-20"];
+  var DATA_DUE = "2027-01-15", CARD_END = "2027-03-31";
+  var pick = $("p-date");
+  if (pick) {
+    var parse = function (iso) { var p = iso.split("-"); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); };
+    var iso = function (d) { return d.toISOString().slice(0, 10); };
+    var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+    var ru = function (d) { return pad(d.getUTCDate()) + "." + pad(d.getUTCMonth() + 1) + "." + d.getUTCFullYear(); };
+    var span = function (a, b) {
+      if (a.getUTCFullYear() !== b.getUTCFullYear()) { return ru(a) + "–" + ru(b); }
+      if (a.getUTCMonth() !== b.getUTCMonth()) {
+        return pad(a.getUTCDate()) + "." + pad(a.getUTCMonth() + 1) + "–" + ru(b);
+      }
+      return a.getUTCDate() + "–" + ru(b);
+    };
+    var working = function (d) {
+      var s = iso(d);
+      if (WORKING_WEEKENDS.indexOf(s) >= 0) { return true; }
+      if (DAYS_OFF.indexOf(s) >= 0) { return false; }
+      var w = d.getUTCDay();
+      return w !== 0 && w !== 6;
+    };
+    var after = function (d, k) {
+      var x = new Date(d.getTime());
+      while (k > 0) { x.setUTCDate(x.getUTCDate() + 1); if (working(x)) { k -= 1; } }
+      return x;
+    };
+    var between = function (a, b) {
+      var n = 0, x = new Date(a.getTime());
+      while (x < b) { x.setUTCDate(x.getUTCDate() + 1); if (working(x)) { n += 1; } }
+      return n;
+    };
+    var stages = Array.prototype.slice.call(document.querySelectorAll("#p-timeline time[data-start]"));
+    var lastDate = function () { return pick.value || DATA_DUE; };
+    var plan = function () {
+      var chosen = parse(/^\d{4}-\d{2}-\d{2}$/.test(pick.value) ? pick.value : DATA_DUE);
+      var due = parse(DATA_DUE), k = chosen > due ? between(due, chosen) : 0;
+      var rows = stages.map(function (el) {
+        var a = after(parse(el.dataset.start), k), b = after(parse(el.dataset.end), k);
+        el.textContent = span(a, b);
+        el.parentNode.classList.toggle("late", k > 0);
+        return { name: el.parentNode.querySelector("strong").textContent, text: span(a, b) };
+      });
+      var end = after(parse(CARD_END), k);
+      $("p-data").textContent = "До " + ru(chosen > due ? chosen : due);
+      var verdict = $("p-verdict");
+      verdict.textContent = k > 0
+        ? "Пилот закончится " + ru(end) + ", на " + k + " " + plural(k, "рабочий день", "рабочих дня", "рабочих дней") +
+          " позже срока карточки запроса."
+        : "Пилот закончится " + ru(end) + ", в" + NB + "срок карточки запроса.";
+      verdict.classList.toggle("late", k > 0);
+      $("p-status").textContent = "";
+      return { chosen: chosen > due ? chosen : due, rows: rows, verdict: verdict.textContent };
+    };
+    if (/^\d{4}-\d{2}-\d{2}$/.test(query.get("data") || "")) {
+      var wanted = query.get("data");
+      if (wanted >= pick.min && wanted <= pick.max) { pick.value = wanted; }
+    }
+    pick.addEventListener("input", plan);
+    pick.addEventListener("change", plan);
+    $("p-copy").addEventListener("click", function () {
+      var r = plan();
+      var lines = ["Пилот SynAPS-ProgramPlan, данные к " + ru(r.chosen)];
+      r.rows.forEach(function (row) { lines.push(row.name + ": " + row.text); });
+      lines.push(r.verdict);
+      lines.push(shareUrl({ data: lastDate() }, "pilot"));
+      copy(lines.join("\n"), $("p-status"));
+    });
+    plan();
+  }
+}());
+</script>
 </body>
 </html>

@@ -8,9 +8,10 @@
 *{box-sizing:border-box}body{margin:0;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 header{padding:14px 20px;background:#1d2330;color:#fff}header h1{margin:0;font-size:18px;font-weight:600}
 header .sub{color:#b8c0cc;font-size:12px;margin-top:4px}
-main{padding:14px 20px;display:grid;gap:14px}
+main{padding:14px 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
 .card h2{margin:0 0 10px;font-size:14px}
+#riskDrivers,pre{overflow-x:auto}.bar>label,select{max-width:100%}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .kpi{border:1px solid var(--line);border-radius:6px;padding:8px 10px}.kpi b{display:block;font-size:18px}
 .kpi span{color:var(--mute);font-size:11px}

@@ -26,6 +26,15 @@ jobs:
           persist-credentials: false
       - name: Assemble the site and check its links
         run: python3 scripts/build_site.py _site
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # Opens every page at seven widths and drives both calculators against scripts/site_model.py.
+      - name: Check the site in a browser
+        run: |
+          pip install playwright==1.63.0
+          python -m playwright install --with-deps chromium
+          python scripts/check_site.py _site
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: _site

@@ -51,7 +51,7 @@ The scheduler has been measured on the public sets used by research groups and s
 | RCPSP/max j10, j20, j30 | 810 | Start-to-start links, minimum and maximum lags. Every instance known to be infeasible is proved infeasible. Known optima match on every instance except one |
 | Study programmes | 3 sizes | Load test of 18.12.2026 with people named. CP-SAT accepts a plan for 16 and 32 projects (784 and 1,568 activities, 3.5 and 4.9 min); for 64 projects (3,136 activities) it finds none within the limit. The greedy dispatcher builds no plan on these programmes |
 
-Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 457.
+Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 474.
 
 ## What the programme manager gets
 
