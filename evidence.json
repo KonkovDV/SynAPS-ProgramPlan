@@ -1,6 +1,6 @@
 {
   "tests": {
-    "passed": 421,
+    "passed": 457,
     "skipped": 0,
     "failed": 0
   },
@@ -90,8 +90,8 @@
     }
   },
   "host": {
-    "measured_at": "2026-12-18",
-    "platform": "Linux-6.18.44-fc-v2836-x86_64-with-glibc2.39",
+    "measured_at": "2026-12-19",
+    "platform": "Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39",
     "python": "3.12.3",
     "product_version": "0.1.0",
     "synaps_commit": "d4837ab395170f786fae40791ceda9fc4c9b191d",

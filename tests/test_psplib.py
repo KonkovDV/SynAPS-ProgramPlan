@@ -3,16 +3,19 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from scripts.bench_psplib import _judge, _summary
 
 from synaps_programplan.checker import check_plan
 from synaps_programplan.io.psplib import (
     InstanceInfeasible,
+    Reference,
     TemporallyInfeasible,
     load_sch,
     load_sm,
     max_to_program,
     parse_sch,
     parse_sm,
+    read_best_known,
     read_max_reference,
     read_optimum,
     to_program,
@@ -75,6 +78,41 @@ def test_optimum_tables(tmp_path: Path) -> None:
         "# Author(s);x\nID;Type;Value;Time;Solution\n1;optimal;43;10;0\n11;optimal;47;0;0\n", "utf-8"
     )
     assert read_optimum(csv) == {"j301_1": 43, "j302_1": 47}
+
+
+def test_a_best_known_plan_is_an_upper_bound_not_an_optimum(tmp_path: Path) -> None:
+    # Solutions Update names the j60 and j120 tables with a dataset version: J60_6_BKS.csv.
+    csv = tmp_path / "J60_6_BKS.csv"
+    csv.write_text(
+        "# Author(s);x\nID;Type;Value;Time;Solution\n1;optimal;77;2;0\n11;heuristic;105;160;0\n", "utf-8"
+    )
+    assert read_optimum(csv) == {"j601_1": 77, "j602_1": 105}
+    assert read_best_known(csv) == {"j601_1": Reference(77, 77), "j602_1": Reference(upper=105)}
+
+
+def test_the_bench_judges_a_verdict_against_a_best_known_plan() -> None:
+    open_ref = Reference(upper=100)
+    rows = [
+        _judge(
+            {"claim": "OPTIMAL", "ok": True, "makespan": 101, "gap_pct": 1.0, "reference": [None, 100]},
+            open_ref,
+        ),
+        _judge(
+            {"claim": "FEASIBLE", "ok": True, "makespan": 99, "gap_pct": -1.0, "reference": [None, 100]},
+            open_ref,
+        ),
+        _judge({"claim": "INFEASIBLE", "ok": False, "reference": [None, 100]}, open_ref),
+        _judge(
+            {"claim": "OPTIMAL", "ok": True, "makespan": 77, "gap_pct": 0.0, "reference": [77, 77]},
+            Reference(77, 77),
+        ),
+    ]
+    assert [r["false_claim"] for r in rows] == [True, False, True, False]
+    summary = _summary([{**r, "seconds": 1.0} for r in rows])
+    assert summary["with_optimum"] == 1 and summary["matched_optimum"] == 1
+    assert summary["open_reference"] == 2 and summary["below_best_known"] == 1
+    assert summary["with_best_known"] == 3 and summary["matched_best_known"] == 1
+    assert summary["mean_gap_to_best_known_pct"] == 0.0 and summary["max_gap_to_best_known_pct"] == 1.0
 
 
 # ProGen/max PSP1 of test set j10 (published optimum 26).

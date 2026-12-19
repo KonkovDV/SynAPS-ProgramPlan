@@ -1,4 +1,6 @@
 {
+ "measured_on": "2026-12-19",
+ "kernel_commit": "d4837ab395170f786fae40791ceda9fc4c9b191d",
  "summary": {
   "instances": 480,
   "accepted": 480,
@@ -8,4819 +10,7224 @@
   "infeasible_proven": 0,
   "reference_feasible": 480,
   "feasible_found": 480,
-  "with_optimum": 0,
-  "matched_optimum": 0,
-  "mean_gap_pct": null,
-  "max_gap_pct": null,
-  "open_reference": 0,
-  "open_at_or_below_best_known": 0,
+  "with_optimum": 400,
+  "matched_optimum": 394,
+  "mean_gap_pct": 0.079,
+  "max_gap_pct": 9.79,
+  "open_reference": 80,
+  "open_at_or_below_best_known": 20,
+  "below_best_known": 0,
+  "with_best_known": 480,
+  "matched_best_known": 414,
+  "mean_gap_to_best_known_pct": 0.78,
+  "max_gap_to_best_known_pct": 10.68,
   "mean_lb_dev_pct": 11.62,
   "unanswered": 0,
   "false_claims": 0,
-  "mean_seconds": 2.05,
-  "max_seconds": 17.63,
+  "mean_seconds": 1.49,
+  "max_seconds": 11.88,
   "time_limit_s": 10,
   "seed": 42
  },
  "rows": [
   {
    "instance": "j601_1",
-   "seconds": 0.08,
+   "reference": [
+    77,
+    77
+   ],
+   "seconds": 0.5,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j601_2",
+   "reference": [
+    68,
+    68
+   ],
    "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 65,
    "lb_dev_pct": 4.62,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j601_3",
+   "reference": [
+    68,
+    68
+   ],
    "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 67,
    "lb_dev_pct": 1.49,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j601_4",
+   "reference": [
+    91,
+    91
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 91,
    "cpm_lb": 79,
    "lb_dev_pct": 15.19,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j601_5",
+   "reference": [
+    73,
+    73
+   ],
    "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 73,
    "cpm_lb": 68,
    "lb_dev_pct": 7.35,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j601_6",
-   "seconds": 0.06,
+   "reference": [
+    null,
+    66
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 52,
    "lb_dev_pct": 26.92,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j601_7",
+   "reference": [
+    72,
+    72
+   ],
    "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 60,
    "lb_dev_pct": 20.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j601_8",
+   "reference": [
+    75,
+    75
+   ],
    "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 71,
    "lb_dev_pct": 5.63,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j601_9",
+   "reference": [
+    85,
+    85
+   ],
    "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 85,
    "cpm_lb": 75,
    "lb_dev_pct": 13.33,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j601_10",
+   "reference": [
+    80,
+    80
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 80,
    "cpm_lb": 76,
    "lb_dev_pct": 5.26,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j602_1",
+   "reference": [
+    65,
+    65
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j602_2",
+   "reference": [
+    82,
+    82
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 82,
    "cpm_lb": 82,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j602_3",
+   "reference": [
+    78,
+    78
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 77,
    "lb_dev_pct": 1.3,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j602_4",
+   "reference": [
+    78,
+    78
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 78,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j602_5",
-   "seconds": 0.05,
+   "reference": [
+    54,
+    54
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 54,
    "cpm_lb": 53,
    "lb_dev_pct": 1.89,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j602_6",
-   "seconds": 0.06,
+   "reference": [
+    64,
+    64
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 61,
    "lb_dev_pct": 4.92,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j602_7",
+   "reference": [
+    53,
+    53
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 53,
    "cpm_lb": 49,
    "lb_dev_pct": 8.16,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j602_8",
+   "reference": [
+    66,
+    66
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 66,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j602_9",
+   "reference": [
+    65,
+    65
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j602_10",
+   "reference": [
+    69,
+    69
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 64,
    "lb_dev_pct": 7.81,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j603_1",
+   "reference": [
+    60,
+    60
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 60,
    "cpm_lb": 60,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j603_2",
+   "reference": [
+    69,
+    69
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j603_3",
+   "reference": [
+    105,
+    105
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 105,
    "cpm_lb": 102,
    "lb_dev_pct": 2.94,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j603_4",
+   "reference": [
+    81,
+    81
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 81,
    "cpm_lb": 81,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j603_5",
+   "reference": [
+    83,
+    83
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 83,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j603_6",
+   "reference": [
+    57,
+    57
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 57,
    "cpm_lb": 57,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j603_7",
+   "reference": [
+    59,
+    59
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 59,
    "cpm_lb": 58,
    "lb_dev_pct": 1.72,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j603_8",
-   "seconds": 0.06,
+   "reference": [
+    55,
+    55
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 55,
    "cpm_lb": 52,
    "lb_dev_pct": 5.77,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j603_9",
+   "reference": [
+    67,
+    67
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 67,
    "cpm_lb": 63,
    "lb_dev_pct": 6.35,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j603_10",
+   "reference": [
+    69,
+    69
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 67,
    "lb_dev_pct": 2.99,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j604_1",
+   "reference": [
+    84,
+    84
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 84,
    "cpm_lb": 84,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j604_2",
+   "reference": [
+    60,
+    60
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 60,
    "cpm_lb": 60,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j604_3",
-   "seconds": 0.06,
+   "reference": [
+    58,
+    58
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 58,
    "cpm_lb": 58,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j604_4",
+   "reference": [
+    65,
+    65
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j604_5",
+   "reference": [
+    75,
+    75
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 75,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j604_6",
+   "reference": [
+    71,
+    71
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 71,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j604_7",
-   "seconds": 0.04,
+   "reference": [
+    67,
+    67
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 67,
    "cpm_lb": 67,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j604_8",
+   "reference": [
+    65,
+    65
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j604_9",
+   "reference": [
+    75,
+    75
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 75,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j604_10",
+   "reference": [
+    77,
+    77
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j605_1",
-   "seconds": 4.17,
+   "reference": [
+    null,
+    76
+   ],
+   "seconds": 4.53,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 59,
    "lb_dev_pct": 28.81,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j605_2",
-   "seconds": 6.84,
+   "reference": [
+    null,
+    106
+   ],
+   "seconds": 7.39,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 106,
    "cpm_lb": 76,
    "lb_dev_pct": 39.47,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j605_3",
-   "seconds": 1.7,
+   "reference": [
+    80,
+    80
+   ],
+   "seconds": 1.71,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 80,
    "cpm_lb": 59,
    "lb_dev_pct": 35.59,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j605_4",
-   "seconds": 7.2,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 8.04,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 53,
    "lb_dev_pct": 35.85,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j605_5",
-   "seconds": 2.33,
+   "reference": [
+    null,
+    108
+   ],
+   "seconds": 2.53,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 108,
    "cpm_lb": 79,
    "lb_dev_pct": 36.71,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j605_6",
-   "seconds": 0.17,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.18,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 64,
    "lb_dev_pct": 15.62,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j605_7",
-   "seconds": 7.81,
+   "reference": [
+    null,
+    75
+   ],
+   "seconds": 8.65,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 51,
    "lb_dev_pct": 47.06,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j605_8",
+   "reference": [
+    78,
+    78
+   ],
    "seconds": 0.37,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 65,
    "lb_dev_pct": 20.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j605_9",
-   "seconds": 0.16,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.14,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 82,
    "lb_dev_pct": 1.22,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j605_10",
-   "seconds": 5.46,
+   "reference": [
+    null,
+    81
+   ],
+   "seconds": 6.38,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 68,
    "lb_dev_pct": 22.06,
+   "gap_pct": 2.47,
    "false_claim": false
   },
   {
    "instance": "j606_1",
-   "seconds": 0.08,
+   "reference": [
+    60,
+    60
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 60,
    "cpm_lb": 60,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j606_2",
-   "seconds": 0.06,
+   "reference": [
+    67,
+    67
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 67,
    "cpm_lb": 66,
    "lb_dev_pct": 1.52,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j606_3",
+   "reference": [
+    72,
+    72
+   ],
    "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j606_4",
-   "seconds": 0.05,
+   "reference": [
+    67,
+    67
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 67,
    "cpm_lb": 67,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j606_5",
-   "seconds": 0.05,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 78,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j606_6",
-   "seconds": 0.07,
+   "reference": [
+    55,
+    55
+   ],
+   "seconds": 0.1,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 55,
    "cpm_lb": 53,
    "lb_dev_pct": 3.77,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j606_7",
+   "reference": [
+    null,
+    61
+   ],
    "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 61,
    "cpm_lb": 60,
    "lb_dev_pct": 1.67,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j606_8",
-   "seconds": 0.05,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j606_9",
-   "seconds": 0.05,
+   "reference": [
+    64,
+    64
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 64,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j606_10",
-   "seconds": 0.05,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j607_1",
+   "reference": [
+    77,
+    77
+   ],
    "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j607_2",
+   "reference": [
+    85,
+    85
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 85,
    "cpm_lb": 85,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j607_3",
-   "seconds": 0.05,
+   "reference": [
+    62,
+    62
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 62,
    "cpm_lb": 62,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j607_4",
-   "seconds": 0.05,
+   "reference": [
+    63,
+    63
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 63,
    "cpm_lb": 63,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j607_5",
-   "seconds": 0.05,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 71,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j607_6",
-   "seconds": 0.05,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j607_7",
+   "reference": [
+    89,
+    89
+   ],
    "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 89,
    "cpm_lb": 89,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j607_8",
-   "seconds": 0.05,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 66,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j607_9",
-   "seconds": 0.05,
+   "reference": [
+    44,
+    44
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 44,
    "cpm_lb": 44,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j607_10",
-   "seconds": 0.05,
+   "reference": [
+    82,
+    82
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 82,
    "cpm_lb": 82,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j608_1",
+   "reference": [
+    64,
+    64
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 64,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j608_2",
+   "reference": [
+    61,
+    61
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 61,
    "cpm_lb": 61,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j608_3",
+   "reference": [
+    79,
+    79
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 79,
    "cpm_lb": 79,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j608_4",
+   "reference": [
+    64,
+    64
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 64,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j608_5",
-   "seconds": 0.05,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 83,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j608_6",
+   "reference": [
+    56,
+    56
+   ],
    "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 56,
    "cpm_lb": 56,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j608_7",
-   "seconds": 0.05,
+   "reference": [
+    62,
+    62
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 62,
    "cpm_lb": 62,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j608_8",
-   "seconds": 0.05,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 66,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j608_9",
-   "seconds": 0.05,
+   "reference": [
+    58,
+    58
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 58,
    "cpm_lb": 58,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j608_10",
-   "seconds": 0.08,
+   "reference": [
+    97,
+    97
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 97,
    "cpm_lb": 97,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j609_1",
-   "seconds": 7.44,
+   "reference": [
+    null,
+    87
+   ],
+   "seconds": 8.47,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 90,
    "cpm_lb": 59,
    "lb_dev_pct": 52.54,
+   "gap_pct": 3.45,
    "false_claim": false
   },
   {
    "instance": "j609_2",
-   "seconds": 7.8,
+   "reference": [
+    null,
+    82
+   ],
+   "seconds": 8.99,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 86,
    "cpm_lb": 71,
    "lb_dev_pct": 21.13,
+   "gap_pct": 4.88,
    "false_claim": false
   },
   {
    "instance": "j609_3",
-   "seconds": 10.22,
+   "reference": [
+    100,
+    100
+   ],
+   "seconds": 11.48,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 104,
    "cpm_lb": 65,
    "lb_dev_pct": 60.0,
+   "gap_pct": 4.0,
    "false_claim": false
   },
   {
    "instance": "j609_4",
-   "seconds": 6.85,
+   "reference": [
+    null,
+    87
+   ],
+   "seconds": 8.34,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 87,
    "cpm_lb": 65,
    "lb_dev_pct": 33.85,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j609_5",
-   "seconds": 7.22,
+   "reference": [
+    null,
+    85
+   ],
+   "seconds": 8.56,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 90,
    "cpm_lb": 52,
    "lb_dev_pct": 73.08,
+   "gap_pct": 5.88,
    "false_claim": false
   },
   {
    "instance": "j609_6",
-   "seconds": 12.27,
+   "reference": [
+    null,
+    111
+   ],
+   "seconds": 11.88,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 117,
    "cpm_lb": 90,
    "lb_dev_pct": 30.0,
+   "gap_pct": 5.41,
    "false_claim": false
   },
   {
    "instance": "j609_7",
-   "seconds": 10.5,
+   "reference": [
+    null,
+    109
+   ],
+   "seconds": 7.08,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 118,
    "cpm_lb": 74,
    "lb_dev_pct": 59.46,
+   "gap_pct": 8.26,
    "false_claim": false
   },
   {
    "instance": "j609_8",
-   "seconds": 9.57,
+   "reference": [
+    null,
+    96
+   ],
+   "seconds": 6.33,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 100,
    "cpm_lb": 65,
    "lb_dev_pct": 53.85,
+   "gap_pct": 4.17,
    "false_claim": false
   },
   {
    "instance": "j609_9",
-   "seconds": 9.92,
+   "reference": [
+    null,
+    99
+   ],
+   "seconds": 6.77,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 103,
    "cpm_lb": 80,
    "lb_dev_pct": 28.75,
+   "gap_pct": 4.04,
    "false_claim": false
   },
   {
    "instance": "j609_10",
-   "seconds": 12.81,
+   "reference": [
+    null,
+    93
+   ],
+   "seconds": 8.26,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 97,
    "cpm_lb": 65,
    "lb_dev_pct": 49.23,
+   "gap_pct": 4.3,
    "false_claim": false
   },
   {
    "instance": "j6010_1",
-   "seconds": 0.23,
+   "reference": [
+    85,
+    85
+   ],
+   "seconds": 0.11,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 85,
    "cpm_lb": 85,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6010_2",
-   "seconds": 0.12,
+   "reference": [
+    62,
+    62
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 62,
    "cpm_lb": 62,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6010_3",
-   "seconds": 0.12,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6010_4",
-   "seconds": 0.12,
+   "reference": [
+    80,
+    80
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 80,
    "cpm_lb": 80,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6010_5",
-   "seconds": 0.14,
+   "reference": [
+    79,
+    79
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 79,
    "cpm_lb": 79,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6010_6",
-   "seconds": 0.12,
+   "reference": [
+    67,
+    67
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 67,
    "cpm_lb": 67,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6010_7",
-   "seconds": 0.17,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.1,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6010_8",
-   "seconds": 0.12,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 64,
    "lb_dev_pct": 1.56,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6010_9",
-   "seconds": 0.14,
+   "reference": [
+    73,
+    73
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 73,
    "cpm_lb": 73,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6010_10",
-   "seconds": 0.11,
+   "reference": [
+    73,
+    73
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 73,
    "cpm_lb": 73,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6011_1",
-   "seconds": 0.11,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 71,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6011_2",
-   "seconds": 0.11,
+   "reference": [
+    61,
+    61
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 61,
    "cpm_lb": 61,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6011_3",
-   "seconds": 0.11,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6011_4",
-   "seconds": 0.11,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6011_5",
-   "seconds": 0.13,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6011_6",
-   "seconds": 0.11,
+   "reference": [
+    70,
+    70
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
    "cpm_lb": 70,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6011_7",
-   "seconds": 0.12,
+   "reference": [
+    70,
+    70
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
    "cpm_lb": 70,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6011_8",
-   "seconds": 0.12,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6011_9",
-   "seconds": 0.11,
+   "reference": [
+    62,
+    62
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 62,
    "cpm_lb": 62,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6011_10",
-   "seconds": 0.11,
+   "reference": [
+    58,
+    58
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 58,
    "cpm_lb": 58,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6012_1",
-   "seconds": 0.11,
+   "reference": [
+    59,
+    59
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 59,
    "cpm_lb": 59,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6012_2",
-   "seconds": 0.11,
+   "reference": [
+    58,
+    58
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 58,
    "cpm_lb": 58,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6012_3",
-   "seconds": 0.11,
+   "reference": [
+    75,
+    75
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 75,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6012_4",
-   "seconds": 0.11,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6012_5",
-   "seconds": 0.1,
+   "reference": [
+    63,
+    63
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 63,
    "cpm_lb": 63,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6012_6",
-   "seconds": 0.11,
+   "reference": [
+    54,
+    54
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 54,
    "cpm_lb": 54,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6012_7",
-   "seconds": 0.12,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 71,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6012_8",
-   "seconds": 0.12,
+   "reference": [
+    60,
+    60
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 60,
    "cpm_lb": 60,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6012_9",
-   "seconds": 0.12,
+   "reference": [
+    59,
+    59
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 59,
    "cpm_lb": 59,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6012_10",
-   "seconds": 0.11,
+   "reference": [
+    79,
+    79
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 79,
    "cpm_lb": 79,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6013_1",
-   "seconds": 12.65,
+   "reference": [
+    null,
+    112
+   ],
+   "seconds": 8.43,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 119,
    "cpm_lb": 69,
    "lb_dev_pct": 72.46,
+   "gap_pct": 6.25,
    "false_claim": false
   },
   {
    "instance": "j6013_2",
-   "seconds": 10.09,
+   "reference": [
+    null,
+    106
+   ],
+   "seconds": 6.93,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 115,
    "cpm_lb": 66,
    "lb_dev_pct": 74.24,
+   "gap_pct": 8.49,
    "false_claim": false
   },
   {
    "instance": "j6013_3",
-   "seconds": 12.28,
+   "reference": [
+    null,
+    87
+   ],
+   "seconds": 8.23,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 96,
    "cpm_lb": 57,
    "lb_dev_pct": 68.42,
+   "gap_pct": 10.34,
    "false_claim": false
   },
   {
    "instance": "j6013_4",
-   "seconds": 12.5,
+   "reference": [
+    null,
+    103
+   ],
+   "seconds": 8.21,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 110,
    "cpm_lb": 62,
    "lb_dev_pct": 77.42,
+   "gap_pct": 6.8,
    "false_claim": false
   },
   {
    "instance": "j6013_5",
-   "seconds": 10.87,
+   "reference": [
+    null,
+    97
+   ],
+   "seconds": 7.33,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 107,
    "cpm_lb": 53,
    "lb_dev_pct": 101.89,
+   "gap_pct": 10.31,
    "false_claim": false
   },
   {
    "instance": "j6013_6",
-   "seconds": 11.91,
+   "reference": [
+    null,
+    94
+   ],
+   "seconds": 8.01,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 102,
    "cpm_lb": 61,
    "lb_dev_pct": 67.21,
+   "gap_pct": 8.51,
    "false_claim": false
   },
   {
    "instance": "j6013_7",
-   "seconds": 13.58,
+   "reference": [
+    null,
+    87
+   ],
+   "seconds": 8.8,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 93,
    "cpm_lb": 54,
    "lb_dev_pct": 72.22,
+   "gap_pct": 6.9,
    "false_claim": false
   },
   {
    "instance": "j6013_8",
-   "seconds": 15.89,
+   "reference": [
+    null,
+    120
+   ],
+   "seconds": 9.86,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 130,
    "cpm_lb": 69,
    "lb_dev_pct": 88.41,
+   "gap_pct": 8.33,
    "false_claim": false
   },
   {
    "instance": "j6013_9",
-   "seconds": 10.7,
+   "reference": [
+    null,
+    102
+   ],
+   "seconds": 6.85,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 111,
    "cpm_lb": 67,
    "lb_dev_pct": 65.67,
+   "gap_pct": 8.82,
    "false_claim": false
   },
   {
    "instance": "j6013_10",
-   "seconds": 12.63,
+   "reference": [
+    null,
+    117
+   ],
+   "seconds": 8.28,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 128,
    "cpm_lb": 63,
    "lb_dev_pct": 103.17,
+   "gap_pct": 9.4,
    "false_claim": false
   },
   {
    "instance": "j6014_1",
-   "seconds": 12.95,
+   "reference": [
+    null,
+    61
+   ],
+   "seconds": 8.68,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 61,
    "cpm_lb": 59,
    "lb_dev_pct": 3.39,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6014_2",
-   "seconds": 0.38,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.2,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6014_3",
-   "seconds": 10.97,
+   "reference": [
+    null,
+    61
+   ],
+   "seconds": 7.85,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 62,
    "cpm_lb": 61,
    "lb_dev_pct": 1.64,
+   "gap_pct": 1.64,
    "false_claim": false
   },
   {
    "instance": "j6014_4",
-   "seconds": 1.23,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.81,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6014_5",
-   "seconds": 0.17,
+   "reference": [
+    59,
+    59
+   ],
+   "seconds": 0.1,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 59,
    "cpm_lb": 59,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6014_6",
-   "seconds": 0.13,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6014_7",
-   "seconds": 0.3,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.19,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6014_8",
-   "seconds": 0.12,
+   "reference": [
+    88,
+    88
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 88,
    "cpm_lb": 88,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6014_9",
-   "seconds": 0.23,
+   "reference": [
+    61,
+    61
+   ],
+   "seconds": 0.11,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 61,
    "cpm_lb": 61,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6014_10",
-   "seconds": 10.53,
+   "reference": [
+    null,
+    72
+   ],
+   "seconds": 7.14,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 73,
    "cpm_lb": 67,
    "lb_dev_pct": 8.96,
+   "gap_pct": 1.39,
    "false_claim": false
   },
   {
    "instance": "j6015_1",
-   "seconds": 0.09,
+   "reference": [
+    84,
+    84
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 84,
    "cpm_lb": 84,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6015_2",
-   "seconds": 0.11,
+   "reference": [
+    89,
+    89
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 89,
    "cpm_lb": 89,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6015_3",
-   "seconds": 0.1,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6015_4",
-   "seconds": 0.11,
+   "reference": [
+    75,
+    75
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 75,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6015_5",
-   "seconds": 0.11,
+   "reference": [
+    70,
+    70
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
    "cpm_lb": 70,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6015_6",
-   "seconds": 0.11,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6015_7",
-   "seconds": 0.11,
+   "reference": [
+    64,
+    64
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 64,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6015_8",
-   "seconds": 0.12,
+   "reference": [
+    79,
+    79
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 79,
    "cpm_lb": 79,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6015_9",
-   "seconds": 0.11,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6015_10",
-   "seconds": 0.12,
+   "reference": [
+    61,
+    61
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 61,
    "cpm_lb": 61,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6016_1",
-   "seconds": 0.11,
+   "reference": [
+    64,
+    64
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 64,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6016_2",
-   "seconds": 0.12,
+   "reference": [
+    64,
+    64
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 64,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6016_3",
-   "seconds": 0.11,
+   "reference": [
+    53,
+    53
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 53,
    "cpm_lb": 53,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6016_4",
-   "seconds": 0.11,
+   "reference": [
+    60,
+    60
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 60,
    "cpm_lb": 60,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6016_5",
-   "seconds": 0.12,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 66,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6016_6",
-   "seconds": 0.12,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 66,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6016_7",
-   "seconds": 0.07,
+   "reference": [
+    82,
+    82
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 82,
    "cpm_lb": 82,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6016_8",
-   "seconds": 0.11,
+   "reference": [
+    68,
+    68
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 68,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6016_9",
-   "seconds": 0.11,
+   "reference": [
+    54,
+    54
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 54,
    "cpm_lb": 54,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6016_10",
-   "seconds": 0.11,
+   "reference": [
+    68,
+    68
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 68,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6017_1",
-   "seconds": 0.12,
+   "reference": [
+    86,
+    86
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 86,
    "cpm_lb": 76,
    "lb_dev_pct": 13.16,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6017_2",
-   "seconds": 0.13,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 67,
    "lb_dev_pct": 2.99,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6017_3",
-   "seconds": 0.12,
+   "reference": [
+    89,
+    89
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 89,
    "cpm_lb": 79,
    "lb_dev_pct": 12.66,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6017_4",
-   "seconds": 0.09,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 69,
    "lb_dev_pct": 2.9,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6017_5",
-   "seconds": 0.12,
+   "reference": [
+    59,
+    59
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 59,
    "cpm_lb": 52,
    "lb_dev_pct": 13.46,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6017_6",
-   "seconds": 0.11,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 67,
    "lb_dev_pct": 2.99,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6017_7",
-   "seconds": 0.11,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 81,
    "lb_dev_pct": 2.47,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6017_8",
-   "seconds": 0.18,
+   "reference": [
+    85,
+    85
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 85,
    "cpm_lb": 66,
    "lb_dev_pct": 28.79,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6017_9",
-   "seconds": 0.12,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 70,
    "lb_dev_pct": 8.57,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6017_10",
-   "seconds": 0.12,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 65,
    "lb_dev_pct": 10.77,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6018_1",
-   "seconds": 0.11,
+   "reference": [
+    81,
+    81
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 81,
    "cpm_lb": 80,
    "lb_dev_pct": 1.25,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6018_2",
-   "seconds": 0.1,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6018_3",
-   "seconds": 0.09,
+   "reference": [
+    77,
+    77
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6018_4",
-   "seconds": 0.11,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 71,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6018_5",
-   "seconds": 0.13,
+   "reference": [
+    80,
+    80
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 80,
    "cpm_lb": 80,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6018_6",
-   "seconds": 0.09,
+   "reference": [
+    61,
+    61
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 61,
    "cpm_lb": 61,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6018_7",
-   "seconds": 0.11,
+   "reference": [
+    93,
+    93
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 93,
    "cpm_lb": 87,
    "lb_dev_pct": 6.9,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6018_8",
-   "seconds": 0.1,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 78,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6018_9",
-   "seconds": 0.11,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6018_10",
-   "seconds": 0.1,
+   "reference": [
+    97,
+    97
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 97,
    "cpm_lb": 97,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6019_1",
-   "seconds": 0.1,
+   "reference": [
+    62,
+    62
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 62,
    "cpm_lb": 62,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6019_2",
-   "seconds": 0.09,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 83,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6019_3",
-   "seconds": 0.08,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 81,
    "lb_dev_pct": 2.47,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6019_4",
-   "seconds": 0.1,
+   "reference": [
+    67,
+    67
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 67,
    "cpm_lb": 67,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6019_5",
-   "seconds": 0.09,
+   "reference": [
+    73,
+    73
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 73,
    "cpm_lb": 73,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6019_6",
-   "seconds": 0.09,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 68,
    "lb_dev_pct": 1.47,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6019_7",
-   "seconds": 0.09,
+   "reference": [
+    60,
+    60
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 60,
    "cpm_lb": 60,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6019_8",
-   "seconds": 0.09,
+   "reference": [
+    87,
+    87
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 87,
    "cpm_lb": 82,
    "lb_dev_pct": 6.1,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6019_9",
-   "seconds": 0.09,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 67,
    "lb_dev_pct": 2.99,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6019_10",
-   "seconds": 0.09,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 78,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6020_1",
-   "seconds": 0.09,
+   "reference": [
+    60,
+    60
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 60,
    "cpm_lb": 60,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6020_2",
-   "seconds": 0.09,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 78,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6020_3",
-   "seconds": 0.09,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6020_4",
-   "seconds": 0.09,
+   "reference": [
+    86,
+    86
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 86,
    "cpm_lb": 86,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6020_5",
-   "seconds": 0.1,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 71,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6020_6",
-   "seconds": 0.09,
+   "reference": [
+    97,
+    97
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 97,
    "cpm_lb": 97,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6020_7",
-   "seconds": 0.1,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6020_8",
-   "seconds": 0.09,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6020_9",
-   "seconds": 0.09,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6020_10",
-   "seconds": 0.09,
+   "reference": [
+    70,
+    70
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
    "cpm_lb": 70,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6021_1",
-   "seconds": 2.2,
+   "reference": [
+    103,
+    103
+   ],
+   "seconds": 1.4,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 103,
    "cpm_lb": 76,
    "lb_dev_pct": 35.53,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6021_2",
-   "seconds": 0.26,
+   "reference": [
+    null,
+    108
+   ],
+   "seconds": 0.16,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 108,
    "cpm_lb": 92,
    "lb_dev_pct": 17.39,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6021_3",
-   "seconds": 0.55,
+   "reference": [
+    87,
+    87
+   ],
+   "seconds": 0.34,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 87,
    "cpm_lb": 65,
    "lb_dev_pct": 33.85,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6021_4",
-   "seconds": 6.67,
+   "reference": [
+    95,
+    95
+   ],
+   "seconds": 4.43,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 95,
    "cpm_lb": 64,
    "lb_dev_pct": 48.44,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6021_5",
-   "seconds": 2.05,
+   "reference": [
+    89,
+    89
+   ],
+   "seconds": 1.36,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 89,
    "cpm_lb": 75,
    "lb_dev_pct": 18.67,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6021_6",
-   "seconds": 0.89,
+   "reference": [
+    84,
+    84
+   ],
+   "seconds": 0.56,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 84,
    "cpm_lb": 63,
    "lb_dev_pct": 33.33,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6021_7",
-   "seconds": 0.65,
+   "reference": [
+    103,
+    103
+   ],
+   "seconds": 0.4,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 103,
    "cpm_lb": 80,
    "lb_dev_pct": 28.75,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6021_8",
-   "seconds": 0.94,
+   "reference": [
+    110,
+    110
+   ],
+   "seconds": 0.61,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 110,
    "cpm_lb": 85,
    "lb_dev_pct": 29.41,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6021_9",
-   "seconds": 11.17,
+   "reference": [
+    null,
+    89
+   ],
+   "seconds": 7.61,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 89,
    "cpm_lb": 69,
    "lb_dev_pct": 28.99,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6021_10",
-   "seconds": 0.23,
+   "reference": [
+    null,
+    80
+   ],
+   "seconds": 0.13,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 80,
    "cpm_lb": 51,
    "lb_dev_pct": 56.86,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6022_1",
-   "seconds": 0.12,
+   "reference": [
+    64,
+    64
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 62,
    "lb_dev_pct": 3.23,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6022_2",
-   "seconds": 0.11,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 83,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6022_3",
-   "seconds": 0.12,
+   "reference": [
+    70,
+    70
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
    "cpm_lb": 70,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6022_4",
-   "seconds": 0.28,
+   "reference": [
+    73,
+    73
+   ],
+   "seconds": 0.18,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 73,
    "cpm_lb": 64,
    "lb_dev_pct": 14.06,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6022_5",
-   "seconds": 0.11,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6022_6",
-   "seconds": 0.13,
+   "reference": [
+    79,
+    79
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 79,
    "cpm_lb": 79,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6022_7",
-   "seconds": 0.09,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6022_8",
-   "seconds": 0.07,
+   "reference": [
+    59,
+    59
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 59,
    "cpm_lb": 59,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6022_9",
-   "seconds": 0.11,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6022_10",
-   "seconds": 0.11,
+   "reference": [
+    70,
+    70
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
    "cpm_lb": 69,
    "lb_dev_pct": 1.45,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6023_1",
-   "seconds": 0.11,
+   "reference": [
+    75,
+    75
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 75,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6023_2",
-   "seconds": 0.12,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6023_3",
-   "seconds": 0.12,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 75,
    "lb_dev_pct": 4.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6023_4",
-   "seconds": 0.11,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 83,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6023_5",
-   "seconds": 0.08,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6023_6",
-   "seconds": 0.11,
+   "reference": [
+    81,
+    81
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 81,
    "cpm_lb": 81,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6023_7",
-   "seconds": 0.1,
+   "reference": [
+    60,
+    60
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 60,
    "cpm_lb": 60,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6023_8",
-   "seconds": 0.1,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6023_9",
-   "seconds": 0.1,
+   "reference": [
+    64,
+    64
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 64,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6023_10",
-   "seconds": 0.1,
+   "reference": [
+    68,
+    68
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 68,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6024_1",
-   "seconds": 0.1,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6024_2",
-   "seconds": 0.1,
+   "reference": [
+    55,
+    55
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 55,
    "cpm_lb": 55,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6024_3",
-   "seconds": 0.1,
+   "reference": [
+    67,
+    67
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 67,
    "cpm_lb": 67,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6024_4",
-   "seconds": 0.1,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 78,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6024_5",
-   "seconds": 0.11,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6024_6",
-   "seconds": 0.11,
+   "reference": [
+    75,
+    75
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 75,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6024_7",
-   "seconds": 0.1,
+   "reference": [
+    68,
+    68
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 68,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6024_8",
-   "seconds": 0.1,
+   "reference": [
+    81,
+    81
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 81,
    "cpm_lb": 81,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6024_9",
-   "seconds": 0.1,
+   "reference": [
+    80,
+    80
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 80,
    "cpm_lb": 80,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6024_10",
-   "seconds": 0.1,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 66,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6025_1",
-   "seconds": 16.22,
+   "reference": [
+    null,
+    114
+   ],
+   "seconds": 10.72,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 116,
    "cpm_lb": 71,
    "lb_dev_pct": 63.38,
+   "gap_pct": 1.75,
    "false_claim": false
   },
   {
    "instance": "j6025_2",
-   "seconds": 10.94,
+   "reference": [
+    null,
+    98
+   ],
+   "seconds": 7.42,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 102,
    "cpm_lb": 69,
    "lb_dev_pct": 47.83,
+   "gap_pct": 4.08,
    "false_claim": false
   },
   {
    "instance": "j6025_3",
-   "seconds": 11.74,
+   "reference": [
+    null,
+    113
+   ],
+   "seconds": 7.81,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 114,
    "cpm_lb": 90,
    "lb_dev_pct": 26.67,
+   "gap_pct": 0.88,
    "false_claim": false
   },
   {
    "instance": "j6025_4",
-   "seconds": 12.41,
+   "reference": [
+    null,
+    108
+   ],
+   "seconds": 8.0,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 113,
    "cpm_lb": 78,
    "lb_dev_pct": 44.87,
+   "gap_pct": 4.63,
    "false_claim": false
   },
   {
    "instance": "j6025_5",
-   "seconds": 11.46,
+   "reference": [
+    null,
+    98
+   ],
+   "seconds": 7.53,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 99,
    "cpm_lb": 61,
    "lb_dev_pct": 62.3,
+   "gap_pct": 1.02,
    "false_claim": false
   },
   {
    "instance": "j6025_6",
-   "seconds": 13.94,
+   "reference": [
+    null,
+    112
+   ],
+   "seconds": 9.17,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 119,
    "cpm_lb": 75,
    "lb_dev_pct": 58.67,
+   "gap_pct": 6.25,
    "false_claim": false
   },
   {
    "instance": "j6025_7",
-   "seconds": 12.66,
+   "reference": [
+    90,
+    90
+   ],
+   "seconds": 8.49,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 96,
    "cpm_lb": 66,
    "lb_dev_pct": 45.45,
+   "gap_pct": 6.67,
    "false_claim": false
   },
   {
    "instance": "j6025_8",
-   "seconds": 13.45,
+   "reference": [
+    null,
+    99
+   ],
+   "seconds": 9.31,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 105,
    "cpm_lb": 57,
    "lb_dev_pct": 84.21,
+   "gap_pct": 6.06,
    "false_claim": false
   },
   {
    "instance": "j6025_9",
-   "seconds": 13.31,
+   "reference": [
+    null,
+    99
+   ],
+   "seconds": 9.26,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 100,
    "cpm_lb": 69,
    "lb_dev_pct": 44.93,
+   "gap_pct": 1.01,
    "false_claim": false
   },
   {
    "instance": "j6025_10",
-   "seconds": 12.79,
+   "reference": [
+    null,
+    108
+   ],
+   "seconds": 8.68,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 109,
    "cpm_lb": 77,
    "lb_dev_pct": 41.56,
+   "gap_pct": 0.93,
    "false_claim": false
   },
   {
    "instance": "j6026_1",
-   "seconds": 0.13,
+   "reference": [
+    80,
+    80
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 80,
    "cpm_lb": 80,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6026_2",
-   "seconds": 0.15,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 63,
    "lb_dev_pct": 4.76,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6026_3",
-   "seconds": 0.54,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.34,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 71,
    "lb_dev_pct": 7.04,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6026_4",
-   "seconds": 0.35,
+   "reference": [
+    null,
+    67
+   ],
+   "seconds": 0.22,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 67,
    "cpm_lb": 65,
    "lb_dev_pct": 3.08,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6026_5",
-   "seconds": 0.12,
+   "reference": [
+    61,
+    61
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 61,
    "cpm_lb": 61,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6026_6",
-   "seconds": 0.15,
+   "reference": [
+    null,
+    74
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 73,
    "lb_dev_pct": 1.37,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6026_7",
-   "seconds": 0.12,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6026_8",
-   "seconds": 0.24,
+   "reference": [
+    89,
+    89
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 89,
    "cpm_lb": 89,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6026_9",
-   "seconds": 0.86,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.58,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 62,
    "lb_dev_pct": 4.84,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6026_10",
-   "seconds": 0.11,
+   "reference": [
+    85,
+    85
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 85,
    "cpm_lb": 85,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6027_1",
-   "seconds": 0.12,
+   "reference": [
+    96,
+    96
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 96,
    "cpm_lb": 96,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6027_2",
-   "seconds": 0.12,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6027_3",
-   "seconds": 0.12,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6027_4",
-   "seconds": 0.12,
+   "reference": [
+    60,
+    60
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 60,
    "cpm_lb": 60,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6027_5",
-   "seconds": 0.12,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 78,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6027_6",
-   "seconds": 0.1,
+   "reference": [
+    64,
+    64
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 64,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6027_7",
-   "seconds": 0.11,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 83,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6027_8",
-   "seconds": 0.12,
+   "reference": [
+    88,
+    88
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 88,
    "cpm_lb": 88,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6027_9",
-   "seconds": 0.12,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6027_10",
-   "seconds": 0.12,
+   "reference": [
+    57,
+    57
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 57,
    "cpm_lb": 57,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6028_1",
-   "seconds": 0.13,
+   "reference": [
+    92,
+    92
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 92,
    "cpm_lb": 92,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6028_2",
-   "seconds": 0.11,
+   "reference": [
+    64,
+    64
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 64,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6028_3",
-   "seconds": 0.11,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6028_4",
-   "seconds": 0.11,
+   "reference": [
+    84,
+    84
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 84,
    "cpm_lb": 84,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6028_5",
-   "seconds": 0.12,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 71,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6028_6",
-   "seconds": 0.12,
+   "reference": [
+    89,
+    89
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 89,
    "cpm_lb": 89,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6028_7",
+   "reference": [
+    75,
+    75
+   ],
    "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 75,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6028_8",
-   "seconds": 0.12,
+   "reference": [
+    62,
+    62
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 62,
    "cpm_lb": 62,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6028_9",
-   "seconds": 0.1,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6028_10",
-   "seconds": 0.1,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6029_1",
-   "seconds": 12.32,
+   "reference": [
+    null,
+    103
+   ],
+   "seconds": 8.45,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 114,
    "cpm_lb": 59,
    "lb_dev_pct": 93.22,
+   "gap_pct": 10.68,
    "false_claim": false
   },
   {
    "instance": "j6029_2",
-   "seconds": 17.63,
+   "reference": [
+    null,
+    133
+   ],
+   "seconds": 11.68,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 141,
    "cpm_lb": 88,
    "lb_dev_pct": 60.23,
+   "gap_pct": 6.02,
    "false_claim": false
   },
   {
    "instance": "j6029_3",
-   "seconds": 9.62,
+   "reference": [
+    null,
+    121
+   ],
+   "seconds": 6.72,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 133,
    "cpm_lb": 72,
    "lb_dev_pct": 84.72,
+   "gap_pct": 9.92,
    "false_claim": false
   },
   {
    "instance": "j6029_4",
-   "seconds": 11.86,
+   "reference": [
+    null,
+    134
+   ],
+   "seconds": 7.66,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 146,
    "cpm_lb": 75,
    "lb_dev_pct": 94.67,
+   "gap_pct": 8.96,
    "false_claim": false
   },
   {
    "instance": "j6029_5",
-   "seconds": 10.99,
+   "reference": [
+    null,
+    110
+   ],
+   "seconds": 7.41,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 120,
    "cpm_lb": 77,
    "lb_dev_pct": 55.84,
+   "gap_pct": 9.09,
    "false_claim": false
   },
   {
    "instance": "j6029_6",
-   "seconds": 10.13,
+   "reference": [
+    null,
+    154
+   ],
+   "seconds": 6.49,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 170,
    "cpm_lb": 77,
    "lb_dev_pct": 120.78,
+   "gap_pct": 10.39,
    "false_claim": false
   },
   {
    "instance": "j6029_7",
-   "seconds": 13.11,
+   "reference": [
+    null,
+    123
+   ],
+   "seconds": 8.63,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 130,
    "cpm_lb": 73,
    "lb_dev_pct": 78.08,
+   "gap_pct": 5.69,
    "false_claim": false
   },
   {
    "instance": "j6029_8",
-   "seconds": 9.15,
+   "reference": [
+    null,
+    103
+   ],
+   "seconds": 6.54,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 109,
    "cpm_lb": 72,
    "lb_dev_pct": 51.39,
+   "gap_pct": 5.83,
    "false_claim": false
   },
   {
    "instance": "j6029_9",
-   "seconds": 13.71,
+   "reference": [
+    112,
+    112
+   ],
+   "seconds": 9.31,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 121,
    "cpm_lb": 70,
    "lb_dev_pct": 72.86,
+   "gap_pct": 8.04,
    "false_claim": false
   },
   {
    "instance": "j6029_10",
-   "seconds": 8.59,
+   "reference": [
+    null,
+    119
+   ],
+   "seconds": 7.91,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 129,
    "cpm_lb": 70,
    "lb_dev_pct": 84.29,
+   "gap_pct": 8.4,
    "false_claim": false
   },
   {
    "instance": "j6030_1",
-   "seconds": 0.06,
+   "reference": [
+    70,
+    70
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
    "cpm_lb": 70,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6030_2",
-   "seconds": 8.31,
+   "reference": [
+    null,
+    70
+   ],
+   "seconds": 9.8,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 65,
    "lb_dev_pct": 9.23,
+   "gap_pct": 1.43,
    "false_claim": false
   },
   {
    "instance": "j6030_3",
-   "seconds": 0.16,
+   "reference": [
+    82,
+    82
+   ],
+   "seconds": 0.17,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 82,
    "cpm_lb": 80,
    "lb_dev_pct": 2.5,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6030_4",
+   "reference": [
+    76,
+    76
+   ],
    "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6030_5",
-   "seconds": 6.72,
+   "reference": [
+    null,
+    76
+   ],
+   "seconds": 7.97,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 72,
    "lb_dev_pct": 5.56,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6030_6",
+   "reference": [
+    68,
+    68
+   ],
    "seconds": 0.1,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 68,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6030_7",
-   "seconds": 8.27,
+   "reference": [
+    null,
+    86
+   ],
+   "seconds": 9.97,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 87,
    "cpm_lb": 77,
    "lb_dev_pct": 12.99,
+   "gap_pct": 1.16,
    "false_claim": false
   },
   {
    "instance": "j6030_8",
-   "seconds": 0.08,
+   "reference": [
+    63,
+    63
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 63,
    "cpm_lb": 63,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6030_9",
-   "seconds": 0.08,
+   "reference": [
+    98,
+    98
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 98,
    "cpm_lb": 98,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6030_10",
-   "seconds": 7.43,
+   "reference": [
+    null,
+    86
+   ],
+   "seconds": 9.01,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 87,
    "cpm_lb": 81,
    "lb_dev_pct": 7.41,
+   "gap_pct": 1.16,
    "false_claim": false
   },
   {
    "instance": "j6031_1",
-   "seconds": 0.07,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6031_2",
-   "seconds": 0.11,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6031_3",
-   "seconds": 0.12,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 66,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6031_4",
-   "seconds": 0.15,
+   "reference": [
+    68,
+    68
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 68,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6031_5",
-   "seconds": 0.08,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6031_6",
-   "seconds": 0.1,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6031_7",
-   "seconds": 0.11,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6031_8",
-   "seconds": 0.11,
+   "reference": [
+    75,
+    75
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 75,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6031_9",
-   "seconds": 0.11,
+   "reference": [
+    86,
+    86
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 86,
    "cpm_lb": 86,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6031_10",
-   "seconds": 0.09,
+   "reference": [
+    56,
+    56
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 56,
    "cpm_lb": 56,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6032_1",
-   "seconds": 0.12,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6032_2",
-   "seconds": 0.1,
+   "reference": [
+    114,
+    114
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 114,
    "cpm_lb": 114,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6032_3",
-   "seconds": 0.12,
+   "reference": [
+    85,
+    85
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 85,
    "cpm_lb": 85,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6032_4",
-   "seconds": 0.11,
+   "reference": [
+    56,
+    56
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 56,
    "cpm_lb": 56,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6032_5",
-   "seconds": 0.12,
+   "reference": [
+    77,
+    77
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6032_6",
-   "seconds": 0.12,
+   "reference": [
+    93,
+    93
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 93,
    "cpm_lb": 93,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6032_7",
-   "seconds": 0.12,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6032_8",
-   "seconds": 0.12,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6032_9",
-   "seconds": 0.11,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6032_10",
-   "seconds": 0.13,
+   "reference": [
+    77,
+    77
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6033_1",
-   "seconds": 0.12,
+   "reference": [
+    105,
+    105
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 105,
    "cpm_lb": 90,
    "lb_dev_pct": 16.67,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6033_2",
-   "seconds": 0.11,
+   "reference": [
+    100,
+    100
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 100,
    "cpm_lb": 100,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6033_3",
-   "seconds": 0.11,
+   "reference": [
+    79,
+    79
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 79,
    "cpm_lb": 77,
    "lb_dev_pct": 2.6,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6033_4",
-   "seconds": 0.12,
+   "reference": [
+    81,
+    81
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 81,
    "cpm_lb": 75,
    "lb_dev_pct": 8.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6033_5",
-   "seconds": 0.13,
+   "reference": [
+    108,
+    108
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 108,
    "cpm_lb": 97,
    "lb_dev_pct": 11.34,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6033_6",
-   "seconds": 0.15,
+   "reference": [
+    75,
+    75
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 65,
    "lb_dev_pct": 15.38,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6033_7",
-   "seconds": 0.12,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 66,
    "lb_dev_pct": 18.18,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6033_8",
-   "seconds": 0.14,
+   "reference": [
+    79,
+    79
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 79,
    "cpm_lb": 74,
    "lb_dev_pct": 6.76,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6033_9",
-   "seconds": 0.15,
+   "reference": [
+    108,
+    108
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 108,
    "cpm_lb": 102,
    "lb_dev_pct": 5.88,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6033_10",
-   "seconds": 0.12,
+   "reference": [
+    84,
+    84
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 84,
    "cpm_lb": 69,
    "lb_dev_pct": 21.74,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6034_1",
-   "seconds": 0.11,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 67,
    "lb_dev_pct": 7.46,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6034_2",
-   "seconds": 0.11,
+   "reference": [
+    68,
+    68
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 65,
    "lb_dev_pct": 4.62,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6034_3",
-   "seconds": 0.08,
+   "reference": [
+    61,
+    61
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 61,
    "cpm_lb": 61,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6034_4",
-   "seconds": 0.11,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 83,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6034_5",
-   "seconds": 0.11,
+   "reference": [
+    80,
+    80
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 80,
    "cpm_lb": 80,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6034_6",
-   "seconds": 0.12,
+   "reference": [
+    81,
+    81
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 81,
    "cpm_lb": 77,
    "lb_dev_pct": 5.19,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6034_7",
-   "seconds": 0.12,
+   "reference": [
+    85,
+    85
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 85,
    "cpm_lb": 83,
    "lb_dev_pct": 2.41,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6034_8",
-   "seconds": 0.1,
+   "reference": [
+    63,
+    63
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 63,
    "cpm_lb": 61,
    "lb_dev_pct": 3.28,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6034_9",
-   "seconds": 0.11,
+   "reference": [
+    77,
+    77
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6034_10",
-   "seconds": 0.11,
+   "reference": [
+    92,
+    92
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 92,
    "cpm_lb": 92,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6035_1",
-   "seconds": 0.11,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 78,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6035_2",
-   "seconds": 0.08,
+   "reference": [
+    77,
+    77
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6035_3",
-   "seconds": 0.08,
+   "reference": [
+    89,
+    89
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 89,
    "cpm_lb": 87,
    "lb_dev_pct": 2.3,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6035_4",
-   "seconds": 0.11,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6035_5",
-   "seconds": 0.11,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 75,
    "lb_dev_pct": 1.33,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6035_6",
-   "seconds": 0.09,
+   "reference": [
+    79,
+    79
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 79,
    "cpm_lb": 79,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6035_7",
-   "seconds": 0.1,
+   "reference": [
+    73,
+    73
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 73,
    "cpm_lb": 73,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6035_8",
-   "seconds": 0.12,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 75,
    "lb_dev_pct": 4.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6035_9",
-   "seconds": 0.12,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 73,
    "lb_dev_pct": 4.11,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6035_10",
-   "seconds": 0.11,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 70,
    "lb_dev_pct": 1.43,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6036_1",
-   "seconds": 0.1,
+   "reference": [
+    61,
+    61
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 61,
    "cpm_lb": 61,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6036_2",
-   "seconds": 0.11,
+   "reference": [
+    75,
+    75
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 75,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6036_3",
-   "seconds": 0.1,
+   "reference": [
+    81,
+    81
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 81,
    "cpm_lb": 81,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6036_4",
-   "seconds": 0.11,
+   "reference": [
+    85,
+    85
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 85,
    "cpm_lb": 85,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6036_5",
-   "seconds": 0.11,
+   "reference": [
+    57,
+    57
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 57,
    "cpm_lb": 57,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6036_6",
-   "seconds": 0.1,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6036_7",
-   "seconds": 0.13,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 71,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6036_8",
-   "seconds": 0.1,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6036_9",
-   "seconds": 0.1,
+   "reference": [
+    86,
+    86
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 86,
    "cpm_lb": 86,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6036_10",
-   "seconds": 0.1,
+   "reference": [
+    77,
+    77
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6037_1",
-   "seconds": 2.7,
+   "reference": [
+    97,
+    97
+   ],
+   "seconds": 1.56,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 97,
    "cpm_lb": 70,
    "lb_dev_pct": 38.57,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6037_2",
-   "seconds": 5.48,
+   "reference": [
+    null,
+    95
+   ],
+   "seconds": 3.36,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 95,
    "cpm_lb": 68,
    "lb_dev_pct": 39.71,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6037_3",
-   "seconds": 1.43,
+   "reference": [
+    139,
+    139
+   ],
+   "seconds": 0.82,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 139,
    "cpm_lb": 97,
    "lb_dev_pct": 43.3,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6037_4",
-   "seconds": 0.82,
+   "reference": [
+    101,
+    101
+   ],
+   "seconds": 0.48,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 101,
    "cpm_lb": 75,
    "lb_dev_pct": 34.67,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6037_5",
-   "seconds": 0.59,
+   "reference": [
+    98,
+    98
+   ],
+   "seconds": 0.32,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 98,
    "cpm_lb": 80,
    "lb_dev_pct": 22.5,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6037_6",
-   "seconds": 13.72,
+   "reference": [
+    102,
+    102
+   ],
+   "seconds": 8.5,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 102,
    "cpm_lb": 62,
    "lb_dev_pct": 64.52,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6037_7",
-   "seconds": 8.58,
+   "reference": [
+    110,
+    110
+   ],
+   "seconds": 5.52,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 110,
    "cpm_lb": 75,
    "lb_dev_pct": 46.67,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6037_8",
-   "seconds": 0.3,
+   "reference": [
+    null,
+    93
+   ],
+   "seconds": 0.17,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 93,
    "cpm_lb": 79,
    "lb_dev_pct": 17.72,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6037_9",
-   "seconds": 1.86,
+   "reference": [
+    96,
+    96
+   ],
+   "seconds": 1.16,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 96,
    "cpm_lb": 77,
    "lb_dev_pct": 24.68,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6037_10",
-   "seconds": 0.32,
+   "reference": [
+    96,
+    96
+   ],
+   "seconds": 0.18,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 96,
    "cpm_lb": 86,
    "lb_dev_pct": 11.63,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6038_1",
-   "seconds": 0.11,
+   "reference": [
+    73,
+    73
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 73,
    "cpm_lb": 73,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6038_2",
-   "seconds": 0.74,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.48,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 71,
    "lb_dev_pct": 7.04,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6038_3",
-   "seconds": 0.1,
+   "reference": [
+    77,
+    77
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 76,
    "lb_dev_pct": 1.32,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6038_4",
-   "seconds": 0.12,
+   "reference": [
+    58,
+    58
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 58,
    "cpm_lb": 58,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6038_5",
-   "seconds": 0.12,
+   "reference": [
+    103,
+    103
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 103,
    "cpm_lb": 103,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6038_6",
-   "seconds": 0.15,
+   "reference": [
+    86,
+    86
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 86,
    "cpm_lb": 86,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6038_7",
-   "seconds": 0.12,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6038_8",
-   "seconds": 0.17,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 68,
    "lb_dev_pct": 4.41,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6038_9",
-   "seconds": 0.13,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 66,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6038_10",
-   "seconds": 0.15,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 63,
    "lb_dev_pct": 4.76,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6039_1",
-   "seconds": 0.12,
+   "reference": [
+    80,
+    80
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 80,
    "cpm_lb": 80,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6039_2",
-   "seconds": 0.11,
+   "reference": [
+    84,
+    84
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 84,
    "cpm_lb": 84,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6039_3",
-   "seconds": 0.11,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 83,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6039_4",
-   "seconds": 0.11,
+   "reference": [
+    92,
+    92
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 92,
    "cpm_lb": 92,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6039_5",
-   "seconds": 0.11,
+   "reference": [
+    73,
+    73
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 73,
    "cpm_lb": 73,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6039_6",
-   "seconds": 0.12,
+   "reference": [
+    84,
+    84
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 84,
    "cpm_lb": 83,
    "lb_dev_pct": 1.2,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6039_7",
-   "seconds": 0.12,
+   "reference": [
+    68,
+    68
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 68,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6039_8",
-   "seconds": 0.11,
+   "reference": [
+    77,
+    77
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6039_9",
-   "seconds": 0.11,
+   "reference": [
+    72,
+    72
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 72,
    "cpm_lb": 72,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6039_10",
-   "seconds": 0.08,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6040_1",
-   "seconds": 0.11,
+   "reference": [
+    86,
+    86
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 86,
    "cpm_lb": 86,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6040_2",
-   "seconds": 0.11,
+   "reference": [
+    81,
+    81
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 81,
    "cpm_lb": 81,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6040_3",
-   "seconds": 0.11,
+   "reference": [
+    70,
+    70
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
    "cpm_lb": 70,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6040_4",
-   "seconds": 0.11,
+   "reference": [
+    87,
+    87
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 87,
    "cpm_lb": 87,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6040_5",
-   "seconds": 0.14,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 83,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6040_6",
-   "seconds": 0.11,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6040_7",
-   "seconds": 0.11,
+   "reference": [
+    68,
+    68
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 68,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6040_8",
-   "seconds": 0.11,
+   "reference": [
+    80,
+    80
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 80,
    "cpm_lb": 80,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6040_9",
-   "seconds": 0.11,
+   "reference": [
+    90,
+    90
+   ],
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 90,
    "cpm_lb": 90,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6040_10",
-   "seconds": 0.12,
+   "reference": [
+    73,
+    73
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 73,
    "cpm_lb": 73,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6041_1",
-   "seconds": 12.59,
+   "reference": [
+    null,
+    122
+   ],
+   "seconds": 8.09,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 123,
    "cpm_lb": 91,
    "lb_dev_pct": 35.16,
+   "gap_pct": 0.82,
    "false_claim": false
   },
   {
    "instance": "j6041_2",
-   "seconds": 13.41,
+   "reference": [
+    null,
+    113
+   ],
+   "seconds": 8.21,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 115,
    "cpm_lb": 81,
    "lb_dev_pct": 41.98,
+   "gap_pct": 1.77,
    "false_claim": false
   },
   {
    "instance": "j6041_3",
-   "seconds": 13.97,
+   "reference": [
+    null,
+    98
+   ],
+   "seconds": 8.38,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 105,
    "cpm_lb": 58,
    "lb_dev_pct": 81.03,
+   "gap_pct": 7.14,
    "false_claim": false
   },
   {
    "instance": "j6041_4",
-   "seconds": 6.72,
+   "reference": [
+    133,
+    133
+   ],
+   "seconds": 4.18,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 133,
    "cpm_lb": 100,
    "lb_dev_pct": 33.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6041_5",
-   "seconds": 13.76,
+   "reference": [
+    null,
+    115
+   ],
+   "seconds": 8.44,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 125,
    "cpm_lb": 67,
    "lb_dev_pct": 86.57,
+   "gap_pct": 8.7,
    "false_claim": false
   },
   {
    "instance": "j6041_6",
-   "seconds": 10.75,
+   "reference": [
+    null,
+    134
+   ],
+   "seconds": 7.98,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 134,
    "cpm_lb": 82,
    "lb_dev_pct": 63.41,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6041_7",
-   "seconds": 7.13,
+   "reference": [
+    132,
+    132
+   ],
+   "seconds": 7.6,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 134,
    "cpm_lb": 79,
    "lb_dev_pct": 69.62,
+   "gap_pct": 1.52,
    "false_claim": false
   },
   {
    "instance": "j6041_8",
-   "seconds": 8.26,
+   "reference": [
+    135,
+    135
+   ],
+   "seconds": 8.91,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 137,
    "cpm_lb": 95,
    "lb_dev_pct": 44.21,
+   "gap_pct": 1.48,
    "false_claim": false
   },
   {
    "instance": "j6041_9",
-   "seconds": 11.79,
+   "reference": [
+    null,
+    131
+   ],
+   "seconds": 8.02,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 133,
    "cpm_lb": 80,
    "lb_dev_pct": 66.25,
+   "gap_pct": 1.53,
    "false_claim": false
   },
   {
    "instance": "j6041_10",
-   "seconds": 11.67,
+   "reference": [
+    null,
+    111
+   ],
+   "seconds": 8.21,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 117,
    "cpm_lb": 71,
    "lb_dev_pct": 64.79,
+   "gap_pct": 5.41,
    "false_claim": false
   },
   {
    "instance": "j6042_1",
-   "seconds": 0.11,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 83,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6042_2",
-   "seconds": 0.15,
+   "reference": [
+    68,
+    68
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 68,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6042_3",
-   "seconds": 9.75,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 7.02,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 73,
    "lb_dev_pct": 6.85,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6042_4",
-   "seconds": 0.22,
+   "reference": [
+    103,
+    103
+   ],
+   "seconds": 0.15,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 103,
    "cpm_lb": 94,
    "lb_dev_pct": 9.57,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6042_5",
-   "seconds": 0.13,
+   "reference": [
+    73,
+    73
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 73,
    "cpm_lb": 73,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6042_6",
-   "seconds": 0.11,
+   "reference": [
+    82,
+    82
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 82,
    "cpm_lb": 82,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6042_7",
-   "seconds": 0.42,
+   "reference": [
+    59,
+    59
+   ],
+   "seconds": 0.27,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 59,
    "cpm_lb": 55,
    "lb_dev_pct": 7.27,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6042_8",
-   "seconds": 0.2,
+   "reference": [
+    82,
+    82
+   ],
+   "seconds": 0.15,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 82,
    "cpm_lb": 78,
    "lb_dev_pct": 5.13,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6042_9",
-   "seconds": 0.13,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 70,
    "lb_dev_pct": 1.43,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6042_10",
-   "seconds": 0.15,
+   "reference": [
+    87,
+    87
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 87,
    "cpm_lb": 87,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6043_1",
-   "seconds": 0.12,
+   "reference": [
+    108,
+    108
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 108,
    "cpm_lb": 108,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6043_2",
-   "seconds": 0.12,
+   "reference": [
+    85,
+    85
+   ],
+   "seconds": 0.1,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 85,
    "cpm_lb": 85,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6043_3",
-   "seconds": 0.11,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6043_4",
-   "seconds": 0.13,
+   "reference": [
+    75,
+    75
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 74,
    "lb_dev_pct": 1.35,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6043_5",
-   "seconds": 0.12,
+   "reference": [
+    64,
+    64
+   ],
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
    "cpm_lb": 64,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6043_6",
-   "seconds": 0.1,
+   "reference": [
+    84,
+    84
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 84,
    "cpm_lb": 84,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6043_7",
-   "seconds": 0.1,
+   "reference": [
+    89,
+    89
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 89,
    "cpm_lb": 89,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6043_8",
-   "seconds": 0.14,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6043_9",
+   "reference": [
+    70,
+    70
+   ],
    "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
    "cpm_lb": 70,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6043_10",
-   "seconds": 0.11,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 78,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6044_1",
-   "seconds": 0.12,
+   "reference": [
+    84,
+    84
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 84,
    "cpm_lb": 84,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6044_2",
-   "seconds": 0.12,
+   "reference": [
+    68,
+    68
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 68,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6044_3",
-   "seconds": 0.11,
+   "reference": [
+    87,
+    87
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 87,
    "cpm_lb": 87,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6044_4",
-   "seconds": 0.1,
+   "reference": [
+    77,
+    77
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6044_5",
-   "seconds": 0.11,
+   "reference": [
+    74,
+    74
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 74,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6044_6",
-   "seconds": 0.1,
+   "reference": [
+    81,
+    81
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 81,
    "cpm_lb": 81,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6044_7",
-   "seconds": 0.11,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6044_8",
-   "seconds": 0.1,
+   "reference": [
+    83,
+    83
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
    "cpm_lb": 83,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6044_9",
-   "seconds": 0.12,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6044_10",
-   "seconds": 0.11,
+   "reference": [
+    65,
+    65
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 65,
    "cpm_lb": 65,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6045_1",
-   "seconds": 15.82,
+   "reference": [
+    null,
+    96
+   ],
+   "seconds": 10.38,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 103,
    "cpm_lb": 71,
    "lb_dev_pct": 45.07,
+   "gap_pct": 7.29,
    "false_claim": false
   },
   {
    "instance": "j6045_2",
-   "seconds": 12.03,
+   "reference": [
+    null,
+    144
+   ],
+   "seconds": 7.95,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 154,
    "cpm_lb": 78,
    "lb_dev_pct": 97.44,
+   "gap_pct": 6.94,
    "false_claim": false
   },
   {
    "instance": "j6045_3",
-   "seconds": 12.78,
+   "reference": [
+    143,
+    143
+   ],
+   "seconds": 9.12,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 157,
    "cpm_lb": 86,
    "lb_dev_pct": 82.56,
+   "gap_pct": 9.79,
    "false_claim": false
   },
   {
    "instance": "j6045_4",
-   "seconds": 12.8,
+   "reference": [
+    null,
+    108
+   ],
+   "seconds": 8.56,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 117,
    "cpm_lb": 60,
    "lb_dev_pct": 95.0,
+   "gap_pct": 8.33,
    "false_claim": false
   },
   {
    "instance": "j6045_5",
-   "seconds": 10.54,
+   "reference": [
+    null,
+    106
+   ],
+   "seconds": 7.16,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 115,
    "cpm_lb": 60,
    "lb_dev_pct": 91.67,
+   "gap_pct": 8.49,
    "false_claim": false
   },
   {
    "instance": "j6045_6",
-   "seconds": 12.82,
+   "reference": [
+    null,
+    144
+   ],
+   "seconds": 8.33,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 152,
    "cpm_lb": 80,
    "lb_dev_pct": 90.0,
+   "gap_pct": 5.56,
    "false_claim": false
   },
   {
    "instance": "j6045_7",
-   "seconds": 12.36,
+   "reference": [
+    null,
+    122
+   ],
+   "seconds": 7.9,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 135,
    "cpm_lb": 74,
    "lb_dev_pct": 82.43,
+   "gap_pct": 10.66,
    "false_claim": false
   },
   {
    "instance": "j6045_8",
-   "seconds": 9.04,
+   "reference": [
+    null,
+    129
+   ],
+   "seconds": 6.26,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 140,
    "cpm_lb": 79,
    "lb_dev_pct": 77.22,
+   "gap_pct": 8.53,
    "false_claim": false
   },
   {
    "instance": "j6045_9",
-   "seconds": 12.51,
+   "reference": [
+    null,
+    123
+   ],
+   "seconds": 8.02,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 136,
    "cpm_lb": 78,
    "lb_dev_pct": 74.36,
+   "gap_pct": 10.57,
    "false_claim": false
   },
   {
    "instance": "j6045_10",
-   "seconds": 15.92,
+   "reference": [
+    null,
+    114
+   ],
+   "seconds": 9.75,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 126,
    "cpm_lb": 61,
    "lb_dev_pct": 106.56,
+   "gap_pct": 10.53,
    "false_claim": false
   },
   {
    "instance": "j6046_1",
-   "seconds": 0.26,
+   "reference": [
+    79,
+    79
+   ],
+   "seconds": 0.16,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 79,
    "cpm_lb": 78,
    "lb_dev_pct": 1.28,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6046_2",
-   "seconds": 0.21,
+   "reference": [
+    78,
+    78
+   ],
+   "seconds": 0.11,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
    "cpm_lb": 78,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6046_3",
-   "seconds": 8.97,
+   "reference": [
+    79,
+    79
+   ],
+   "seconds": 6.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 79,
    "cpm_lb": 79,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6046_4",
-   "seconds": 10.04,
+   "reference": [
+    null,
+    74
+   ],
+   "seconds": 7.43,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 74,
    "cpm_lb": 71,
    "lb_dev_pct": 4.23,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6046_5",
-   "seconds": 12.8,
+   "reference": [
+    null,
+    91
+   ],
+   "seconds": 8.53,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 91,
    "cpm_lb": 82,
    "lb_dev_pct": 10.98,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6046_6",
-   "seconds": 2.74,
+   "reference": [
+    null,
+    90
+   ],
+   "seconds": 1.86,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 90,
    "cpm_lb": 87,
    "lb_dev_pct": 3.45,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6046_7",
-   "seconds": 10.81,
+   "reference": [
+    null,
+    78
+   ],
+   "seconds": 7.25,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 79,
    "cpm_lb": 75,
    "lb_dev_pct": 5.33,
+   "gap_pct": 1.28,
    "false_claim": false
   },
   {
    "instance": "j6046_8",
-   "seconds": 0.5,
+   "reference": [
+    75,
+    75
+   ],
+   "seconds": 0.32,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 72,
    "lb_dev_pct": 4.17,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6046_9",
-   "seconds": 12.35,
+   "reference": [
+    null,
+    69
+   ],
+   "seconds": 8.56,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 70,
    "cpm_lb": 60,
    "lb_dev_pct": 16.67,
+   "gap_pct": 1.45,
    "false_claim": false
   },
   {
    "instance": "j6046_10",
-   "seconds": 12.41,
+   "reference": [
+    null,
+    88
+   ],
+   "seconds": 8.25,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 92,
    "cpm_lb": 79,
    "lb_dev_pct": 16.46,
+   "gap_pct": 4.55,
    "false_claim": false
   },
   {
    "instance": "j6047_1",
-   "seconds": 0.14,
+   "reference": [
+    75,
+    75
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 75,
    "cpm_lb": 75,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6047_2",
-   "seconds": 0.13,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 66,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6047_3",
-   "seconds": 0.12,
+   "reference": [
+    69,
+    69
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
    "cpm_lb": 69,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6047_4",
-   "seconds": 0.12,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6047_5",
-   "seconds": 0.14,
+   "reference": [
+    87,
+    87
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 87,
    "cpm_lb": 87,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6047_6",
-   "seconds": 0.14,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6047_7",
-   "seconds": 0.11,
+   "reference": [
+    68,
+    68
+   ],
+   "seconds": 0.09,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
    "cpm_lb": 68,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6047_8",
-   "seconds": 0.13,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 71,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6047_9",
-   "seconds": 0.11,
+   "reference": [
+    76,
+    76
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 76,
    "cpm_lb": 76,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6047_10",
-   "seconds": 0.12,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 66,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6048_1",
-   "seconds": 0.11,
+   "reference": [
+    71,
+    71
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 71,
    "cpm_lb": 71,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6048_2",
-   "seconds": 0.12,
+   "reference": [
+    87,
+    87
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 87,
    "cpm_lb": 87,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6048_3",
-   "seconds": 0.11,
+   "reference": [
+    84,
+    84
+   ],
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 84,
    "cpm_lb": 84,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6048_4",
-   "seconds": 0.12,
+   "reference": [
+    62,
+    62
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 62,
    "cpm_lb": 62,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6048_5",
-   "seconds": 0.12,
+   "reference": [
+    101,
+    101
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 101,
    "cpm_lb": 101,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6048_6",
-   "seconds": 0.12,
+   "reference": [
+    66,
+    66
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 66,
    "cpm_lb": 66,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6048_7",
-   "seconds": 0.14,
+   "reference": [
+    77,
+    77
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
    "cpm_lb": 77,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6048_8",
-   "seconds": 0.12,
+   "reference": [
+    88,
+    88
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 88,
    "cpm_lb": 88,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6048_9",
-   "seconds": 0.12,
+   "reference": [
+    82,
+    82
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 82,
    "cpm_lb": 82,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   },
   {
    "instance": "j6048_10",
-   "seconds": 0.12,
+   "reference": [
+    70,
+    70
+   ],
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
    "cpm_lb": 70,
    "lb_dev_pct": 0.0,
+   "gap_pct": 0.0,
    "false_claim": false
   }
  ]

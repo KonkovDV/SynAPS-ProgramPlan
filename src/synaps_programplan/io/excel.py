@@ -12,12 +12,15 @@ separated by ``;``. An empty id cell or a row whose first cell starts with
 from __future__ import annotations
 
 import zipfile
+import zlib
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.utils.exceptions import InvalidFileException
 
+from synaps_programplan.io import number
 from synaps_programplan.model import (
     Calendar,
     CalendarBase,
@@ -55,7 +58,7 @@ def _refuse_expanding_workbook(path: Path) -> None:
     """Stop a zip bomb before openpyxl unpacks it."""
     try:
         archive = zipfile.ZipFile(path)
-    except zipfile.BadZipFile as exc:
+    except (zipfile.BadZipFile, NotImplementedError) as exc:  # not a zip, or a zip version Python cannot read
         raise ValueError(f"{path.name} is not an Excel workbook") from exc
     with archive:
         parts = archive.infolist()
@@ -159,11 +162,23 @@ def append_text_safe(sheet: Any, values: list[Any]) -> None:
 
 def read_excel(path: Path, *, provenance: Provenance | None = None) -> OKRProgram:
     _refuse_expanding_workbook(path)
-    book = load_workbook(path, data_only=True, read_only=True)
     try:
-        tables = {name: _table(book, name) for name in _SHEETS}
-    finally:
-        book.close()
+        book = load_workbook(path, data_only=True, read_only=True)
+        try:
+            tables = {name: _table(book, name) for name in _SHEETS}
+        finally:
+            book.close()
+    # A damaged part, an unsupported compression or zip encryption: zipfile says so
+    # with NotImplementedError or RuntimeError rather than BadZipFile.
+    except (
+        zipfile.BadZipFile,
+        zlib.error,
+        EOFError,
+        NotImplementedError,
+        RuntimeError,
+        InvalidFileException,
+    ) as exc:
+        raise ValueError(f"{path.name}: the workbook is damaged ({type(exc).__name__}: {exc})") from exc
     if not tables["Program"]:
         raise ValueError(f"{path.name}: sheet Program has no data row")
     header = tables["Program"][0]
@@ -507,10 +522,18 @@ def _opt(row: dict[str, Any], key: str) -> str | None:
 
 
 def _optional_int(row: dict[str, Any], key: str) -> int | None:
+    """A whole number; ``2.7`` days is an error rather than ``2``, and ``inf`` is not a number."""
     value = _raw(row, key)
     if value is None:
         return None
-    return int(value)
+    if isinstance(value, bool):
+        raise ValueError(f"column {key}: {value!r} is not a number")
+    if isinstance(value, int):
+        return value
+    exact = number(value, f"column {key}")
+    if not exact.is_integer():
+        raise ValueError(f"column {key}: {value!r} is not a whole number")
+    return int(exact)
 
 
 def _int(row: dict[str, Any], key: str, default: int = 0) -> int:
@@ -524,7 +547,9 @@ def _float(row: dict[str, Any], key: str, default: float | None = None) -> float
         if default is None:
             raise ValueError(f"column {key} is empty")
         return default
-    return float(str(value).replace(",", "."))
+    if isinstance(value, bool):
+        raise ValueError(f"column {key}: {value!r} is not a number")
+    return number(value, f"column {key}")
 
 
 def _bool(row: dict[str, Any], key: str, default: bool = False) -> bool:

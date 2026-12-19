@@ -29,6 +29,7 @@ from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
+from synaps_programplan.io import number
 from synaps_programplan.io.mspdi import ImportedProject, ImportReport
 from synaps_programplan.model import (
     FTE_UNITS,
@@ -103,11 +104,23 @@ def _date(value: str | None) -> date | None:
     return date.fromisoformat(value.strip()[:10])
 
 
-def _float(value: str | None, default: float = 0.0) -> float:
-    try:
-        return float(value) if value not in (None, "") else default
-    except ValueError:
+def _float(value: str | None, default: float = 0.0, *, field: str) -> float:
+    """An empty field is ``default``; any other text must be a finite number.
+
+    Text that is not a number used to become ``default`` without a word: a duration
+    of ``abc`` imported as a milestone. It is an input error naming the field now.
+    """
+    if value is None or value.strip() == "":
         return default
+    return number(value, f"XER {field}")
+
+
+def _hours_per_day(value: str | None) -> float:
+    """Working hours of a calendar day; empty or zero is the P6 default of 8, below zero is an error."""
+    hours = _float(value, 8.0, field="day_hr_cnt")
+    if hours < 0:
+        raise ValueError(f"XER day_hr_cnt: {value!r} is below zero")
+    return hours or 8.0
 
 
 def _code(text: str) -> str:
@@ -133,8 +146,7 @@ def read_xer(
         for row in projects
     }
     hours = {
-        row.get("clndr_id", ""): _float(row.get("day_hr_cnt"), 8.0) or 8.0
-        for row in tables.get("CALENDAR", [])
+        row.get("clndr_id", ""): _hours_per_day(row.get("day_hr_cnt")) for row in tables.get("CALENDAR", [])
     }
     wbs_rows = tables.get("PROJWBS", [])
     roots = {row["wbs_id"] for row in wbs_rows if row.get("proj_node_flag") == "Y"}
@@ -209,7 +221,8 @@ def read_xer(
                 action="approximated",
             )
             link_type = DependencyType.FS
-        exact_lag = _float(row.get("lag_hr_cnt")) / task_hpd.get(row.get("pred_task_id", ""), 8.0)
+        lag_hours = _float(row.get("lag_hr_cnt"), field="lag_hr_cnt")
+        exact_lag = lag_hours / task_hpd.get(row.get("pred_task_id", ""), 8.0)
         lag = round(exact_lag)
         report.rounded(exact_lag, lag, label="задержка", object_id=f"{src}->{dst}")
         is_cross = row.get("pred_proj_id", row.get("proj_id")) != row.get("proj_id")
@@ -265,7 +278,7 @@ def _task(
     report: ImportReport,
 ) -> Task:
     kind = row.get("task_type", "TT_Task")
-    exact_duration = _float(row.get("target_drtn_hr_cnt")) / hpd
+    exact_duration = _float(row.get("target_drtn_hr_cnt"), field="target_drtn_hr_cnt") / hpd
     duration = round(exact_duration)
     milestone = kind in ("TT_Mile", "TT_FinMile")
     if not milestone and duration == 0:
@@ -309,7 +322,7 @@ def _task(
         if act_start:
             status = TaskStatus.IN_PROGRESS
             if row.get("remain_drtn_hr_cnt"):
-                exact_remaining = _float(row.get("remain_drtn_hr_cnt")) / hpd
+                exact_remaining = _float(row.get("remain_drtn_hr_cnt"), field="remain_drtn_hr_cnt") / hpd
                 remaining = max(0, round(exact_remaining))
                 report.rounded(exact_remaining, remaining, label="остаток", object_id=task_id)
         else:
@@ -387,7 +400,7 @@ def _task(
 def _xer_percent(status: TaskStatus, raw: str | None) -> int | None:
     if raw in (None, ""):
         return 100 if status is TaskStatus.DONE else None
-    percent = int(float(raw))
+    percent = int(number(raw, "XER phys_complete_pct"))
     if status is TaskStatus.DONE:
         return 100
     if status is TaskStatus.IN_PROGRESS and percent < 100:
@@ -403,7 +416,7 @@ def _resources(
     rates: dict[str, float] = {}
     for row in sorted(tables.get("RSRCRATE", []), key=lambda r: r.get("start_date", "")):
         if row.get("max_qty_per_hr"):
-            rates[row["rsrc_id"]] = _float(row["max_qty_per_hr"], 1.0)
+            rates[row["rsrc_id"]] = _float(row["max_qty_per_hr"], 1.0, field="max_qty_per_hr")
     resources: list[Resource] = []
     by_id: dict[str, Resource] = {}
     for row in tables.get("RSRC", []):
@@ -438,7 +451,7 @@ def _resources(
         assigned = by_id.get(row.get("rsrc_id", ""))
         if assigned is None or row.get("proj_id") not in code_of:
             continue
-        exact_units = _float(row.get("target_qty_per_hr"), 1.0) * FTE_UNITS
+        exact_units = _float(row.get("target_qty_per_hr"), 1.0, field="target_qty_per_hr") * FTE_UNITS
         units = max(1, round(exact_units))
         report.rounded(
             exact_units, units, label="назначение", unit="ед.", object_id=assigned.id, code="UNITS_ROUNDED"

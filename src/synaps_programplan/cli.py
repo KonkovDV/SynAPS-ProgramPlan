@@ -12,6 +12,7 @@ import json
 import logging
 import sys
 import zipfile
+import zlib
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
@@ -43,6 +44,7 @@ from synaps_programplan.publish import attestation_error, require_attestation
 from synaps_programplan.report import build_report
 from synaps_programplan.result import PlanResult, Severity
 from synaps_programplan.scenarios import WhatIf, compare, program_for_plan, run_scenarios
+from synaps_programplan.signing import made_here
 from synaps_programplan.synthetic import SyntheticSpec, generate
 from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_COMMIT, VERSION
 
@@ -54,7 +56,18 @@ def _print(payload: Any) -> None:
 # What a reader raises on a file it cannot make sense of. They are caught only
 # around the call that reads that file: the same exception anywhere else is a
 # bug and keeps its traceback.
-_UNREADABLE = (KeyError, IndexError, TypeError, AttributeError, csv.Error, ParseError, zipfile.BadZipFile)
+_UNREADABLE = (
+    LookupError,  # KeyError, IndexError and an unknown encoding
+    TypeError,
+    AttributeError,
+    ArithmeticError,
+    EOFError,
+    NotImplementedError,
+    csv.Error,
+    ParseError,
+    zipfile.BadZipFile,
+    zlib.error,
+)
 
 
 # ParamSpec and TypeVar rather than ``def _read[**P, T]``: the system Python of
@@ -305,6 +318,8 @@ def cmd_explain(args: argparse.Namespace) -> int:
     if rejected:
         _print({"error": rejected})
         return 1
+    # Checked by the gate: the new reasons may be signed with the plan when it is written.
+    made_here(result)
     result.explanations = explain(solved, result, limit=args.limit)
     attach_counterfactuals(solved, result, top=args.counterfactuals)
     if args.out:

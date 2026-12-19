@@ -36,7 +36,8 @@ def test_a_complete_demo_directory_is_ready(tmp_path: Path, monkeypatch: pytest.
     assert stand_ok(checks), [item.as_dict() for item in checks if not item.ok]
 
 
-def test_a_rewritten_plan_date_blocks_the_stand(tmp_path: Path) -> None:
+def test_a_rewritten_plan_date_blocks_the_stand(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SYNAPS_PROGRAMPLAN_PLAN_KEY", raising=False)  # the hash check, not the signature
     root = _demo(tmp_path)
     data = json.loads((root / "plan_A.json").read_text(encoding="utf-8"))
     data["tasks"][0]["finish"] = "2030-01-01"

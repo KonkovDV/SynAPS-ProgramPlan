@@ -43,6 +43,7 @@ from synaps_programplan.result import (
     TaskPlan,
     Violation,
 )
+from synaps_programplan.signing import made_here
 
 Objective = Literal["due", "finish", "stability"]
 
@@ -598,6 +599,7 @@ def finish_plan(
         data_provenance=program.provenance.kind.value,
         extra={"plan_hash": plan_hash(plan_result)},
     )
+    made_here(plan_result)
     return plan_result
 
 

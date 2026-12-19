@@ -29,6 +29,11 @@ jobs:
         run: |
           pip install -e ".[dev,mpp]"
       - run: python -m pytest tests -q
+      - name: The whole suite again, every plan signed
+        run: python -m pytest tests -q
+        env:
+          # A test value, not a secret: it only checks that every path works with signed plans.
+          SYNAPS_PROGRAMPLAN_TEST_PLAN_KEY: ci-signing-check
       - run: python scripts/build_evidence.py --check
       - run: python scripts/lint_claims.py
       - run: python scripts/build_site.py _site

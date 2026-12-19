@@ -46,12 +46,12 @@ The scheduler has been measured on the public sets used by research groups and s
 | Set | Instances | Result |
 |---|---:|---|
 | PSPLIB j30, 30 activities | 480 | All 480 plans accepted. On 476 the duration equals the known optimum; optimality is proved for 472. Mean gap to the optimum 0.013%, mean time 0.21 s |
-| PSPLIB j60, 60 activities | 480 | All 480 plans accepted, optimality proved for 405. Mean time 2.05 s |
-| PSPLIB j120, 120 activities | 600 | All 600 plans accepted, optimality proved for 259. Mean time 7.43 s |
+| PSPLIB j60, 60 activities | 480 | All 480 plans accepted, optimality proved for 405. 414 match the best known solution, mean gap 0.78%, mean time 1.49 s |
+| PSPLIB j120, 120 activities | 600 | All 600 plans accepted, optimality proved for 257. 260 match the best known solution, mean gap 4.80%, mean time 7.34 s |
 | RCPSP/max j10, j20, j30 | 810 | Start-to-start links, minimum and maximum lags. Every instance known to be infeasible is proved infeasible. Known optima match on every instance except one |
 | Study programmes | 3 sizes | Load test of 18.12.2026 with people named. CP-SAT accepts a plan for 16 and 32 projects (784 and 1,568 activities, 3.5 and 4.9 min); for 64 projects (3,136 activities) it finds none within the limit. The greedy dispatcher builds no plan on these programmes |
 
-Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 421.
+Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 457.
 
 ## What the programme manager gets
 
@@ -166,7 +166,7 @@ Public sources show how the customer plans today. UEC production-planning vacanc
 
 ## Customer data
 
-Customer data is not stored in the repository and does not leave the closed network. Only anonymised plans are used. Every programme records where it came from: a study set, a public set, anonymised customer data, or an experiment. The report shows that on the first screen. With no roles configured, the planner's desk answers only on the same computer. Language models take no part in the calculation: they create no constraints and do not change the plan. Explanations are built only from the facts of a checked plan. See [`docs/security-and-data.md`](docs/security-and-data.md).
+Customer data is not stored in the repository and does not leave the closed network. Only anonymised plans are used. Every programme records where it came from: a study set, a public set, anonymised customer data, or an experiment. The report shows that on the first screen. With no roles configured, the planner's desk answers only on the same computer. Language models take no part in the calculation: they create no constraints and do not change the plan. Explanations are built only from the facts of a checked plan. With `SYNAPS_PROGRAMPLAN_PLAN_KEY` set, every plan is signed, and a plan file changed outside the system is not published. See [`docs/security-and-data.md`](docs/security-and-data.md).
 
 ## Documentation
 

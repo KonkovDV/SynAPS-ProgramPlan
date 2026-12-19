@@ -10,10 +10,14 @@ and KPI figures (program finish, tardiness, resource peaks) are the ones
 those rows produce, and every stored explanation is what a fresh reading of
 the same plan says. The KPI and the explanations are not part of the plan
 hash, so they are recomputed here. Both hashes can be recomputed by anyone
-who edits the file, so the dates are checked here as well. One edit is
-beyond this gate: a verdict relabelled consistently (a heuristic plan filed
-as OPTIMAL, settings and hashes rewritten to match) can only be refuted by
-solving again. Checkers, reports, export and HTTP all call this instead of
+who edits the file, so the dates are checked here as well. Without a key,
+some edits are beyond this gate: a verdict relabelled consistently (a
+heuristic plan filed as OPTIMAL, settings and hashes rewritten to match),
+scenario levers rewritten with the float and criticality they set, labels,
+metadata and counterfactual sentences. Refuting them needs a new solve. With
+``SYNAPS_PROGRAMPLAN_PLAN_KEY`` set, a plan from outside this process must
+carry the desk's signature over the whole file (``signing.py``), which stops
+all of them. Checkers, reports, export and HTTP all call this instead of
 trusting ``outcome.ok`` alone.
 """
 
@@ -26,6 +30,7 @@ from synaps_programplan.evidence import fingerprint
 from synaps_programplan.model import OKRProgram
 from synaps_programplan.planner import compute_kpi, plan_hash, plan_violations, rebuild_rows
 from synaps_programplan.result import Claim, PlanResult, Severity, TaskPlan, Violation
+from synaps_programplan.signing import signature_error
 
 # Solver settings -> the solver configuration the planner runs for them.
 _SOLVER_CONFIG = {"cpsat": "CPSAT-30", "greedy": "GREED"}
@@ -42,6 +47,9 @@ def attestation_error(program: OKRProgram, plan: PlanResult) -> str | None:
     if not plan.outcome.ok:
         claim = plan.outcome.claim.value
         return f"plan is not accepted (outcome.ok = false, claim {claim})"
+    unsigned = signature_error(plan)
+    if unsigned is not None:
+        return unsigned
     stamped_input = plan.evidence.get("input_hash")
     if stamped_input != fingerprint(program):
         return "plan evidence.input_hash does not match the program"

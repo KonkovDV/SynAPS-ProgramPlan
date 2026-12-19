@@ -64,6 +64,7 @@ from synaps_programplan.planner import SolveConfig, plan_hash
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.report import render_html, report_data
 from synaps_programplan.result import PlanResult, Severity
+from synaps_programplan.signing import sealed_json
 from synaps_programplan.versions import NAME, VERSION
 
 LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"]
@@ -491,7 +492,7 @@ def create_app(bench: Workbench) -> FastAPI:
         _allowed(who, "view")
         result = bench.accepted(scenario_id)
         return Response(
-            result.model_dump_json(indent=1),
+            sealed_json(result, indent=1),
             media_type="application/json",
             headers=_attachment(f"plan_{scenario_id}", ".json"),
         )

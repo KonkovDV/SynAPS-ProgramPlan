@@ -19,6 +19,7 @@ Every approximation is listed in ``ImportReport.notes`` - nothing is silent.
 
 from __future__ import annotations
 
+import math
 import re
 import xml.etree.ElementTree as ET  # noqa: S405 - used for writing; parsing goes through defusedxml
 from dataclasses import dataclass, field
@@ -27,6 +28,7 @@ from pathlib import Path
 
 from defusedxml import ElementTree as SafeET
 
+from synaps_programplan.io import number
 from synaps_programplan.model import (
     FTE_UNITS,
     Demand,
@@ -148,6 +150,8 @@ def duration_minutes(value: str | None) -> float:
         raise ValueError(f"unsupported MSPDI duration {value!r}")
     hours, minutes, seconds = (float(part) if part else 0.0 for part in match.groups())
     total = hours * 60 + minutes + seconds / 60
+    if not math.isfinite(total):
+        raise ValueError(f"MSPDI duration {value[:40]!r} is too long")
     return -total if value.startswith("-") else total
 
 
@@ -159,10 +163,15 @@ def read_mspdi(
     deadline_hard: bool = True,
 ) -> ImportedProject:
     report = report if report is not None else ImportReport()
-    root = SafeET.parse(path).getroot()
+    try:
+        root = SafeET.parse(path).getroot()
+    except LookupError as exc:  # the XML declaration names an encoding Python does not know
+        raise ValueError(f"{path.name}: {exc}") from exc
     if root is None or root.tag != _q("Project"):
         raise ValueError(f"{path.name}: not an MSPDI file (root {getattr(root, 'tag', None)})")
-    minutes_per_day = float(_text(root, "MinutesPerDay") or 480)
+    minutes_per_day = number(_text(root, "MinutesPerDay") or 480, "MSPDI MinutesPerDay")
+    if minutes_per_day <= 0:
+        raise ValueError(f"{path.name}: MinutesPerDay must be above zero, not {minutes_per_day:g}")
     name = _text(root, "Title") or _text(root, "Name") or path.stem
     prefix = f"{code}."
     tasks_node = root.find(_q("Tasks"))
@@ -252,7 +261,7 @@ def _task(
     start, finish = _date(_text(node, "Start")), _date(_text(node, "Finish"))
     actual_start, actual_finish = _date(_text(node, "ActualStart")), _date(_text(node, "ActualFinish"))
     raw_percent = _text(node, "PercentComplete")
-    percent = int(float(raw_percent)) if raw_percent not in (None, "") else None
+    percent = int(number(raw_percent, "MSPDI PercentComplete")) if raw_percent not in (None, "") else None
     pct = 0 if percent is None else percent
     status = TaskStatus.PLANNED
     if pct >= 100 and actual_start and actual_finish:
@@ -367,7 +376,7 @@ def _links(
             )
             continue
         kind = _LINK.get(_text(link, "Type") or "1", DependencyType.FS)
-        lag_raw = float(_text(link, "LinkLag") or 0)
+        lag_raw = number(_text(link, "LinkLag") or 0, "MSPDI LinkLag")
         lag_format = _text(link, "LagFormat") or "7"
         if lag_format in _PERCENT_FORMATS:
             exact_lag = durations[src] * lag_raw / 100
@@ -409,7 +418,7 @@ def _resources(
                 action="skipped",
             )
             continue
-        exact_units = float(_text(item, "MaxUnits") or 1) * FTE_UNITS
+        exact_units = number(_text(item, "MaxUnits") or 1, "MSPDI MaxUnits") * FTE_UNITS
         units = max(1, round(exact_units))
         report.rounded(exact_units, units, label="мощность", unit="ед.", object_id=name, code="UNITS_ROUNDED")
         kind = ResourceKind.GROUP if units > FTE_UNITS else ResourceKind.PERSON
@@ -423,7 +432,7 @@ def _resources(
         if res_uid not in by_uid:
             continue
         task_id = f"{prefix}{_text(item, 'TaskUID')}"
-        exact_units = float(_text(item, "Units") or 1) * FTE_UNITS
+        exact_units = number(_text(item, "Units") or 1, "MSPDI Units") * FTE_UNITS
         units = max(1, round(exact_units))
         report.rounded(
             exact_units, units, label="назначение", unit="ед.", object_id=task_id, code="UNITS_ROUNDED"

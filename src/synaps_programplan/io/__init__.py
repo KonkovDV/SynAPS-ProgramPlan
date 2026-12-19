@@ -3,10 +3,28 @@
 from __future__ import annotations
 
 import hashlib
+import math
 from pathlib import Path
 
 from synaps_programplan.model import OKRProgram
 from synaps_programplan.result import PlanResult
+from synaps_programplan.signing import sealed_json
+
+
+def number(value: object, field: str) -> float:
+    """A finite number read from a file; anything else is an input error naming the field.
+
+    ``float`` alone lets ``inf``, ``nan`` and ``1e309`` through, and they break the
+    arithmetic further on instead of being reported as a bad value in the file.
+    A comma is read as the decimal separator.
+    """
+    try:
+        result = float(str(value).strip().replace(",", "."))
+    except ValueError:
+        raise ValueError(f"{field}: {value!r} is not a number") from None
+    if not math.isfinite(result):
+        raise ValueError(f"{field}: {value!r} is not a finite number")
+    return result
 
 
 def file_sha256(path: Path) -> str:
@@ -26,4 +44,4 @@ def load_plan(path: Path) -> PlanResult:
 
 
 def save_plan(plan: PlanResult, path: Path) -> None:
-    path.write_text(plan.model_dump_json(indent=1), encoding="utf-8")
+    path.write_text(sealed_json(plan, indent=1), encoding="utf-8")

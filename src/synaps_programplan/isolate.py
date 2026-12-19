@@ -44,6 +44,7 @@ from pathlib import Path
 from synaps_programplan.model import OKRProgram
 from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.result import PlanResult
+from synaps_programplan.signing import made_here, sealed_json
 
 POLL_S = 0.05
 # Address space the child may map beyond the cap: modules a job imports late,
@@ -92,7 +93,8 @@ def plan_isolated(
         memory_mb=memory_mb,
         timeout_s=timeout_s if timeout_s is not None else config.time_limit_s + 30,
     )
-    return PlanResult.model_validate_json(raw)
+    # Our own child process made it: trusted like a plan made here.
+    return made_here(PlanResult.model_validate_json(raw))
 
 
 def run_isolated(
@@ -287,7 +289,7 @@ def _solve(payload: bytes) -> bytes:
     settings, _, program_json = payload.partition(b"\n")
     program = OKRProgram.model_validate_json(program_json)
     result = plan(program, SolveConfig(**json.loads(settings)))
-    return result.model_dump_json().encode("utf-8")
+    return sealed_json(result).encode("utf-8")
 
 
 def _windows_rss_mb(pid: int) -> float | None:

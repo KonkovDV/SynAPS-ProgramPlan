@@ -7,7 +7,7 @@ from datetime import date
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_serializer
 
 from synaps_programplan.model import TaskStatus
 
@@ -184,6 +184,8 @@ class PlanResult(_Strict):
     explanations: list[Explanation] = Field(default_factory=list)
     evidence: dict[str, Any] = Field(default_factory=dict)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    # Not part of the file: True for a plan this process made, or one the gate checked (signing.py).
+    _made_here: bool = PrivateAttr(default=False)
 
     def task(self, task_id: str) -> TaskPlan:
         for row in self.tasks:

@@ -17,6 +17,7 @@ are no calendar exceptions.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -361,20 +362,40 @@ def read_optimum(path: Path, *, per_parameter: int = 10) -> dict[str, int]:
 
     Two layouts: PSPLIB ``j30opt.sm`` (``Par Inst Makespan ...``) and the
     Solutions Update ``J30_BKS.csv`` (``ID;Type;Value;...``, IDs numbered
-    parameter by parameter, ``per_parameter`` instances each).
+    parameter by parameter, ``per_parameter`` instances each). The value is
+    returned whatever its mark; ``read_best_known`` tells optima from the
+    best known plans.
     """
-    out: dict[str, int] = {}
-    prefix = re.sub(r"(opt|hrs|lb|_bks)$", "", path.stem.lower())
+    return {key: value for key, _, value in _reference_rows(path, per_parameter)}
+
+
+def read_best_known(path: Path, *, per_parameter: int = 10) -> dict[str, Reference]:
+    """Reference makespans as ``Reference``: an optimum is exact, a best known plan an upper bound.
+
+    The Solutions Update tables mark each value ``optimal`` or ``heuristic``.
+    A heuristic value is the shortest plan published so far: the optimum may be
+    shorter, so it is only an upper bound. Every value of PSPLIB ``j30opt.sm``
+    is an optimum.
+    """
+    return {
+        key: Reference(value, value) if mark == "optimal" else Reference(upper=value)
+        for key, mark, value in _reference_rows(path, per_parameter)
+    }
+
+
+def _reference_rows(path: Path, per_parameter: int) -> Iterator[tuple[str, str, int]]:
+    # J60_6_BKS.csv -> j60: the dataset version after the set name is not part of the instance name.
+    prefix = re.sub(r"(_\d+)?(opt|hrs|lb|_bks)$", "", path.stem.lower())
     text = path.read_text(encoding="utf-8", errors="replace")
     if path.suffix.lower() == ".csv":
         for line in text.splitlines():
             parts = line.split(";")
             if len(parts) >= 3 and parts[0].isdigit() and parts[2].isdigit():
                 index = int(parts[0]) - 1
-                out[f"{prefix}{index // per_parameter + 1}_{index % per_parameter + 1}"] = int(parts[2])
-        return out
+                key = f"{prefix}{index // per_parameter + 1}_{index % per_parameter + 1}"
+                yield key, parts[1].strip().lower(), int(parts[2])
+        return
     for line in text.splitlines():
         parts = line.split()
         if len(parts) >= 3 and parts[0].isdigit() and parts[1].isdigit():
-            out[f"{prefix}{parts[0]}_{parts[1]}"] = int(parts[2])
-    return out
+            yield f"{prefix}{parts[0]}_{parts[1]}", "optimal", int(parts[2])

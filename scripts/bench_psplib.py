@@ -1,13 +1,15 @@
 """Public RCPSP and RCPSP/max benchmarks on PSPLIB instances (open data).
 
 Usage:
-    python scripts/bench_psplib.py DIR_WITH_SM [--opt J30_BKS.csv] [--limit 20] [--time-limit 10]
+    python scripts/bench_psplib.py DIR_WITH_SM [--opt J60_6_BKS.csv] [--limit 20] [--time-limit 10]
     python scripts/bench_psplib.py DIR_WITH_SCH --ref optimum.csv [--time-limit 10]
 
 For every instance the planner runs the normal pipeline (compile -> CP-SAT ->
 kernel check -> independent domain check) and reports the makespan, the
 verdict, the resource-free critical-path lower bound and - when a reference
-table is given - the gap to the published optimum or best known bound.
+table is given - the gap to the published optimum or best known plan. A best
+known plan that is not proven optimal is an upper bound: a verdict ``OPTIMAL``
+longer than it is a false claim, a plan shorter than it is counted, not failed.
 
 RCPSP/max (``.sch``) adds instances that are infeasible by design. They count
 as answered only when the verdict is proven (``INFEASIBLE`` or a positive cycle
@@ -25,6 +27,7 @@ import re
 import statistics
 import sys
 import time
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -34,17 +37,22 @@ from synaps_programplan.io.psplib import (
     Reference,
     load_sch,
     load_sm,
+    read_best_known,
     read_max_reference,
-    read_optimum,
 )
 from synaps_programplan.model import OKRProgram, difference_constraints
 from synaps_programplan.planner import SolveConfig, plan
+from synaps_programplan.stand import installed_kernel_commit
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--opt", type=Path, help="PSPLIB j30opt.sm or Solutions Update *_BKS.csv")
+    parser.add_argument(
+        "--opt",
+        type=Path,
+        help="PSPLIB j30opt.sm or Solutions Update *_BKS.csv (optima and best known plans)",
+    )
     parser.add_argument("--ref", type=Path, help="RCPSP/max optimum.csv (number, lb..ub or unsat)")
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--time-limit", type=int, default=10)
@@ -60,14 +68,19 @@ def main(argv: list[str] | None = None) -> int:
         files = files[: args.limit]
     reference: dict[str, Reference] = {}
     if args.opt:
-        reference = {k.lower(): Reference(v, v) for k, v in read_optimum(args.opt).items()}
+        reference = read_best_known(args.opt)
     if args.ref:
         reference = read_max_reference(args.ref)
     config = SolveConfig(solver="cpsat", time_limit_s=args.time_limit, seed=args.seed, objective="finish")
     rows = [_run(path, config, reference.get(path.stem.lower())) for path in files]
     summary = _summary(rows)
     summary.update({"time_limit_s": args.time_limit, "seed": args.seed})
-    payload = {"summary": summary, "rows": rows}
+    payload = {
+        "measured_on": date.today().isoformat(),
+        "kernel_commit": installed_kernel_commit(),
+        "summary": summary,
+        "rows": rows,
+    }
     if args.out:
         args.out.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
     sys.stdout.write(json.dumps(summary, ensure_ascii=False, indent=1) + "\n")
@@ -102,16 +115,23 @@ def _run(path: Path, config: SolveConfig, ref: Reference | None) -> dict[str, An
 
 
 def _judge(row: dict[str, Any], ref: Reference | None) -> dict[str, Any]:
-    """``false_claim``: accepted on a proven-infeasible instance, or below a published lower bound."""
+    """``false_claim``: a verdict the published results refute.
+
+    Accepted on a proven-infeasible instance, below a published lower bound,
+    infeasible where a plan is known, or ``OPTIMAL`` while a shorter plan is
+    published.
+    """
     false_claim = False
     if ref is not None and ref.infeasible and row["ok"]:
         false_claim = True
     if ref is not None and ref.lower is not None and row.get("makespan") is not None:
         false_claim = false_claim or row["makespan"] < ref.lower
-    if ref is not None and ref.lower is not None and row["claim"] == "INFEASIBLE":
+    if ref is not None and (ref.lower is not None or ref.upper is not None) and row["claim"] == "INFEASIBLE":
         false_claim = True
     if ref is not None and row["claim"] == "OPTIMAL" and ref.lower == ref.upper and ref.upper is not None:
         false_claim = false_claim or row["makespan"] != ref.upper
+    if ref is not None and row["claim"] == "OPTIMAL" and ref.upper is not None:
+        false_claim = false_claim or row["makespan"] > ref.upper
     row["false_claim"] = false_claim
     return row
 
@@ -120,13 +140,17 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     accepted = [r for r in rows if r["ok"]]
     infeasible_ref = [r for r in rows if r.get("reference") == "infeasible"]
 
+    # A row read back from JSON holds the reference as a list, not a tuple.
+    def _bounds(row: dict[str, Any]) -> bool:
+        return isinstance(row.get("reference"), (tuple, list))
+
     def _exact(row: dict[str, Any]) -> bool:
-        ref = row.get("reference")
-        return isinstance(ref, tuple) and ref[0] == ref[1]
+        return _bounds(row) and row["reference"][0] == row["reference"][1]
 
     with_optimum = [r for r in accepted if _exact(r)]
-    open_ref = [r for r in accepted if isinstance(r.get("reference"), tuple) and not _exact(r)]
+    open_ref = [r for r in accepted if _bounds(r) and not _exact(r) and r["reference"][1] is not None]
     gaps = [r["gap_pct"] for r in with_optimum]
+    known = [r for r in accepted if "gap_pct" in r]
     feasible_rows = [r for r in rows if r.get("reference") != "infeasible"]
     return {
         "instances": len(rows),
@@ -143,6 +167,13 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "max_gap_pct": max(gaps) if gaps else None,
         "open_reference": len(open_ref),
         "open_at_or_below_best_known": sum(r["makespan"] <= r["reference"][1] for r in open_ref),
+        "below_best_known": sum(r["makespan"] < r["reference"][1] for r in open_ref),
+        "with_best_known": len(known),
+        "matched_best_known": sum(r["gap_pct"] == 0 for r in known),
+        "mean_gap_to_best_known_pct": round(statistics.mean(r["gap_pct"] for r in known), 2)
+        if known
+        else None,
+        "max_gap_to_best_known_pct": max(r["gap_pct"] for r in known) if known else None,
         "mean_lb_dev_pct": round(statistics.mean(r["lb_dev_pct"] for r in accepted if "lb_dev_pct" in r), 2)
         if any("lb_dev_pct" in r for r in accepted)
         else None,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from datetime import date
 from typing import Any
 
@@ -28,6 +29,21 @@ START = date(2026, 10, 5)  # Monday
 @pytest.fixture(autouse=True)
 def _quiet_kernel_logs() -> None:
     logging.getLogger("synaps").setLevel(logging.WARNING)
+
+
+@pytest.fixture(autouse=True)
+def _plan_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Plans are unsigned unless a test sets the key: a key in the shell must not change the suite.
+
+    ``SYNAPS_PROGRAMPLAN_TEST_PLAN_KEY`` runs the whole suite with that key instead, so every
+    path that writes, returns or checks a plan is exercised signed. A test about unsigned plans
+    removes the key itself.
+    """
+    key = os.environ.get("SYNAPS_PROGRAMPLAN_TEST_PLAN_KEY")
+    if key:
+        monkeypatch.setenv("SYNAPS_PROGRAMPLAN_PLAN_KEY", key)
+    else:
+        monkeypatch.delenv("SYNAPS_PROGRAMPLAN_PLAN_KEY", raising=False)
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
