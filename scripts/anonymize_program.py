@@ -1,10 +1,18 @@
 """Replace every identifier and every text with a code and shift every date by a constant.
 
-The customer runs this on their own machine. The mapping is not written, and
-the result must not be committed. Numbers, link types, statuses and the shape
-of the program stay, so the copy loads and plans like the original.
+The customer runs this on their own machine, and the result must not be
+committed. Numbers, link types, statuses and the shape of the program stay, so
+the copy loads and plans like the original.
 
     python scripts/anonymize_program.py program.json --shift-days 364 --out anonymized.json
+
+The mapping is not written unless ``--key-out key.csv`` asks for it. The key is
+for the customer's expert, who reads the conflict register and the explanations
+of the copy in the real names: it stays inside the customer's perimeter and is
+never handed over with the copy. Its rows are ``kind, code, original`` and the
+first row gives the shift in days. A value that starts with ``=``, ``+``, ``-``
+or ``@`` is written with a leading apostrophe, so a spreadsheet does not run it
+as a formula.
 
 - Identifiers of every kind (program, calendars, projects, WBS, tasks,
   resources, skills, products, configurations, test articles, stand states,
@@ -32,6 +40,7 @@ model is never copied through unseen.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 from collections.abc import Callable
@@ -382,6 +391,15 @@ def anonymize(payload: dict[str, Any], shift_days: int) -> dict[str, Any]:
     for one). A document that does not load is changed all the same: its
     problems stay, and no text of it is left.
     """
+    return anonymize_with_key(payload, shift_days)[0]
+
+
+def anonymize_with_key(payload: dict[str, Any], shift_days: int) -> tuple[dict[str, Any], list[list[str]]]:
+    """The anonymized document and its key: ``[kind, code, original]`` rows.
+
+    The first row is ``["shift_days", "", N]``; then identifiers by kind and
+    texts (kind ``text``), each in code order.
+    """
     if shift_days == 0:
         raise ValueError("shift-days must not be 0")
     if not isinstance(payload, dict):
@@ -405,7 +423,24 @@ def anonymize(payload: dict[str, Any], shift_days: int) -> dict[str, Any]:
         except ValidationError as exc:
             message = f"the anonymized program does not load; try another --shift-days:\n{exc}"
             raise ValueError(message) from exc
-    return result
+    key = [["shift_days", "", str(shift_days)]]
+    for kind, codes in (*worker.spaces.items(), ("text", worker.texts)):
+        ordered = sorted(codes.codes.items(), key=lambda item: item[1])
+        key.extend([kind, code, value] for value, code in ordered)
+    return result, key
+
+
+def write_key(rows: list[list[str]], path: Path) -> None:
+    """Write the key as CSV that opens in a spreadsheet as text, not formulas."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["kind", "code", "original"])
+        writer.writerows([kind, code, _inert(value)] for kind, code, value in rows)
+
+
+def _inert(value: str) -> str:
+    return f"'{value}" if value[:1] in ("=", "+", "-", "@") else value
 
 
 def loads(payload: dict[str, Any]) -> bool:
@@ -539,12 +574,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("program", type=Path)
     parser.add_argument("--shift-days", type=int, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--key-out",
+        type=Path,
+        help="CSV with codes and the real values; it stays with the customer and is never handed over",
+    )
     args = parser.parse_args(argv)
+    if args.key_out is not None and args.key_out.resolve() in (args.out.resolve(), args.program.resolve()):
+        raise SystemExit("--key-out must be a separate file")
     payload = json.loads(args.program.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
         raise SystemExit("program JSON must be an object")
     try:
-        result = anonymize(payload, args.shift_days)
+        result, key = anonymize_with_key(payload, args.shift_days)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     if not loads(payload):
@@ -554,6 +596,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    if args.key_out is not None:
+        write_key(key, args.key_out)
+        note = f"key written to {args.key_out}: keep it inside the perimeter, apart from the copy"
+        print(note, file=sys.stderr)
     return 0
 
 

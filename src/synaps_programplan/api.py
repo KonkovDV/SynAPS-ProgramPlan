@@ -53,6 +53,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from synaps_programplan.auth import TokenStore
 from synaps_programplan.checker import check_plan
 from synaps_programplan.conflicts import analyze
+from synaps_programplan.dcma import assess
 from synaps_programplan.edits import check_moves
 from synaps_programplan.isolate import ComputeTimeout, limit_time, run_isolated
 from synaps_programplan.model import OKRProgram, resource_days
@@ -375,6 +376,7 @@ def analyze_program(body: bytes) -> dict[str, object]:
     try:
         found = analyze(program)
         quality = quality_report(program)
+        dcma = assess(program)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
@@ -382,6 +384,7 @@ def analyze_program(body: bytes) -> dict[str, object]:
         "cpm_finish": found.cpm_finish.isoformat() if found.cpm_finish else None,
         "conflicts": [item.as_dict() for item in found.conflicts],
         "quality": quality,
+        "dcma": dcma.as_dict(),
     }
 
 

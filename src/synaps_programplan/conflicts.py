@@ -239,9 +239,21 @@ def _broken_links(
     return out
 
 
-def _deadline_risk(
-    program: OKRProgram, axis: WorkdayAxis, conflicts: list[Conflict]
-) -> tuple[list[Conflict], date | None, list[str], dict[str, str]]:
+@dataclass(frozen=True)
+class CpmInputs:
+    """Open work as the critical path method sees it at the status date."""
+
+    tasks: dict[str, Task]
+    durations: dict[str, int]
+    lower: dict[str, int]
+    constraints: list[tuple[str, str, int]]
+    # Hard finish bounds: the task's own and the directive deadline of its OKR.
+    upper: dict[str, int]
+    started: frozenset[str]
+
+
+def cpm_inputs(program: OKRProgram, axis: WorkdayAxis) -> CpmInputs:
+    """Durations, bounds and links of the work not yet done, on the axis from the status date."""
     tasks = {task.id: task for task in program.tasks if task.status is not TaskStatus.DONE}
     durations = {task_id: task.duration_wd for task_id, task in tasks.items()}
     lower = {task_id: (1 if task.duration_wd == 0 else 0) for task_id, task in tasks.items()}
@@ -254,14 +266,23 @@ def _deadline_risk(
         # days ago, ``left`` of them still to go (not its full duration from today).
         lower[task_id] = -elapsed
         durations[task_id] = elapsed + left
-    constraints = _start_constraints(program, tasks, durations, set(started))
+    constraints = start_constraints(program, tasks, durations, set(started))
     upper: dict[str, int] = {}
     projects = {project.id: project for project in program.projects}
     for task_id, task in tasks.items():
         bounds = [b for b in (task.hard_finish, projects[task.project_id].deadline) if b is not None]
         if bounds:
             upper[task_id] = axis.boundary_after(min(bounds))
-    result = cpm(durations, constraints, lower, upper_end=upper)
+    return CpmInputs(tasks, durations, lower, constraints, upper, frozenset(started))
+
+
+def _deadline_risk(
+    program: OKRProgram, axis: WorkdayAxis, conflicts: list[Conflict]
+) -> tuple[list[Conflict], date | None, list[str], dict[str, str]]:
+    inputs = cpm_inputs(program, axis)
+    tasks, durations, constraints, upper = inputs.tasks, inputs.durations, inputs.constraints, inputs.upper
+    projects = {project.id: project for project in program.projects}
+    result = cpm(durations, constraints, inputs.lower, upper_end=upper)
     overloaded = {ref for conflict in conflicts if conflict.peak_units for ref in conflict.tasks}
     preds: dict[str, set[str]] = defaultdict(set)
     for src, dst, _ in constraints:
@@ -341,7 +362,7 @@ def _started_spans(program: OKRProgram, tasks: dict[str, Task]) -> dict[str, tup
     return out
 
 
-def _start_constraints(
+def start_constraints(
     program: OKRProgram, tasks: dict[str, Task], durations: dict[str, int], started: set[str]
 ) -> list[tuple[str, str, int]]:
     """Hard links among open tasks as ``start(dst) - start(src) >= w``.

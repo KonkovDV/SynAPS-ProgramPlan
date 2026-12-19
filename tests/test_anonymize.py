@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -275,6 +276,29 @@ def _strings(node: object) -> set[str]:
     if isinstance(node, list):
         return {text for item in node for text in _strings(item)}
     return {node} if isinstance(node, str) else set()
+
+
+def test_the_key_is_written_only_on_request_and_reads_the_copy_back(tmp_path: Path) -> None:
+    secret = "=Стенд «Секретный»"
+    prog = program([task("a", 5).model_copy(update={"name": secret})])
+    source, target, key = tmp_path / "program.json", tmp_path / "out.json", tmp_path / "keep" / "key.csv"
+    source.write_text(prog.model_dump_json(), encoding="utf-8")
+    assert main([str(source), "--shift-days", "7", "--out", str(target)]) == 0
+    # Without --key-out nothing but the copy is written.
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["out.json", "program.json"]
+    assert main([str(source), "--shift-days", "7", "--out", str(target), "--key-out", str(key)]) == 0
+    text = target.read_text(encoding="utf-8")
+    assert secret not in text
+    copy = json.loads(text)
+    with key.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.reader(stream))
+    assert rows[:2] == [["kind", "code", "original"], ["shift_days", "", "7"]]
+    lookup = {(kind, code): original for kind, code, original in rows[2:]}
+    assert lookup[("task", copy["tasks"][0]["id"])] == "a"
+    # The expert reads the name back; a spreadsheet does not run it as a formula.
+    assert lookup[("text", copy["tasks"][0]["name"])] == "'" + secret
+    with pytest.raises(SystemExit):
+        main([str(source), "--shift-days", "7", "--out", str(target), "--key-out", str(target)])
 
 
 def _makespan(prog: OKRProgram) -> int:

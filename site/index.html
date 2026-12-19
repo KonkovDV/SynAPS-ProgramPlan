@@ -373,7 +373,7 @@ footer a { color: #fff; }
       <div class="pair"><div>Отчётность собирают в&nbsp;Excel, Power Query и&nbsp;BI (ОДК-УМПО, ОДК–Газовые турбины)</div><span class="arrow" aria-hidden="true">→</span><div>Листы книги&nbsp;— «умные таблицы» с&nbsp;настоящими датами и&nbsp;числами, их можно сразу брать в&nbsp;Power Query и&nbsp;сводные таблицы</div></div>
       <div class="pair"><div>ОКБ им.&nbsp;А.&nbsp;Люльки планирует разработку по&nbsp;критическим элементам и&nbsp;уровням готовности технологий («Экономика науки», 2024)</div><span class="arrow" aria-hidden="true">→</span><div>У работы есть поля критического элемента и&nbsp;уровня готовности. По&nbsp;готовому плану строится карта готовности, порядок уровней проверяется</div></div>
       <div class="pair"><div>Один стенд обслуживает несколько программ, кампании на&nbsp;нём длятся месяцами (ПД-35, ПД-8); новый стенд строится до&nbsp;2027 года</div><span class="arrow" aria-hidden="true">→</span><div>Стенды, опытные экземпляры и&nbsp;переналадка есть в&nbsp;модели. Конфликт за&nbsp;стенд виден до&nbsp;расчёта, ввод нового стенда задаётся датой</div></div>
-      <div class="pair"><div>Закрытый контур, Astra Linux и&nbsp;РЕД&nbsp;ОС, Указ №&nbsp;166 о&nbsp;значимых объектах КИИ, санкции</div><span class="arrow" aria-hidden="true">→</span><div>Установка без сети из пакетов с&nbsp;контрольными суммами, Python 3.11 из репозитория ОС, открытый стек, языковая модель выключена</div></div>
+      <div class="pair"><div>Закрытый контур, Astra Linux и&nbsp;РЕД&nbsp;ОС, Указ №&nbsp;166 о&nbsp;значимых объектах КИИ, санкции</div><span class="arrow" aria-hidden="true">→</span><div>Установка без сети из пакетов с&nbsp;контрольными суммами, Python 3.11 из репозитория ОС, открытый стек, языковая модель выключена. В&nbsp;реестре российского ПО продукта пока нет, нужен&nbsp;ли он, решаем на&nbsp;этапе 0</div></div>
     </div>
     <p class="small" style="margin-top:16px">Вакансии и&nbsp;публикации собраны 14.12.2026 и&nbsp;сверены с&nbsp;первоисточниками 18.12.2026. Это рабочие гипотезы: внутренних данных ОДК у&nbsp;нас нет, на&nbsp;этапе 0 мы проверим их в&nbsp;разговоре с&nbsp;планировщиками. Ссылки на&nbsp;источники&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/customer-landscape.md">обзоре среды заказчика</a>.</p>
   </div>
@@ -382,8 +382,8 @@ footer a { color: #fff; }
 <section id="functions" aria-labelledby="functions-h">
   <div class="wrap">
     <p class="kicker">Функции</p>
-    <h2 id="functions-h">Все пять функций запроса уже работают</h2>
-    <p class="intro">Функции F1–F5 из карточки запроса №1. Какой код и&nbsp;какой тест отвечают за&nbsp;каждое требование, видно в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/traceability-matrix.md">матрице трассировки</a>.</p>
+    <h2 id="functions-h">Все пять функций запроса уже есть в&nbsp;системе</h2>
+    <p class="intro">Функции F1–F5 из карточки запроса №1, все показаны на&nbsp;учебной программе. Какой код и&nbsp;какой тест отвечают за&nbsp;каждое требование, видно в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/traceability-matrix.md">матрице трассировки</a>. Как каждая функция отвечает на&nbsp;боль из запроса и&nbsp;что покажет пилот&nbsp;— в&nbsp;документе <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/customer-value.md">«Что получает ОДК»</a>.</p>
     <div class="grid g5">
       <div class="card fn">
         <span class="badge">F1</span>
@@ -398,7 +398,7 @@ footer a { color: #fff; }
       <div class="card fn">
         <span class="badge">F3</span>
         <h3>Конфликты и&nbsp;риск</h3>
-        <p>Перегрузки и&nbsp;споры ОКР за&nbsp;ресурс видны до&nbsp;расчёта. Даты P50, P80 и&nbsp;P90 по&nbsp;программе и&nbsp;вехам, вклад каждого риска.</p>
+        <p>Перегрузки и&nbsp;споры ОКР за&nbsp;ресурс видны до&nbsp;расчёта. Каждый план ОКР проходит 14&nbsp;проверок графика по&nbsp;методике DCMA. Даты P50, P80 и&nbsp;P90 по&nbsp;программе и&nbsp;вехам, вклад каждого риска.</p>
       </div>
       <div class="card fn">
         <span class="badge">F4</span>
@@ -413,7 +413,7 @@ footer a { color: #fff; }
     </div>
     <div class="card note missing">
       <span class="label">Чего пока нет</span>
-      <p>Совместной работы нескольких планировщиков в&nbsp;одной базе, прямой схемы обмена с&nbsp;1С, входа через LDAP или OIDC, проверенного расчёта программ больше 1&nbsp;568 работ с&nbsp;людьми поимённо. Порядок и&nbsp;оценка этих работ&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/gap-register.md">очереди следующих шагов</a>.</p>
+      <p>Совместной работы нескольких планировщиков в&nbsp;одной базе, прямой схемы обмена с&nbsp;1С, входа через LDAP или OIDC, проверенного расчёта программ больше 1&nbsp;568 работ с&nbsp;людьми поимённо. Порядок этих работ&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/gap-register.md">очереди следующих шагов</a>.</p>
     </div>
   </div>
 </section>
@@ -426,7 +426,7 @@ footer a { color: #fff; }
     <ol class="steps">
       <li><strong>Импорт</strong><span>MS&nbsp;Project, P6 и Excel, отчёт о&nbsp;потерях импорта</span></li>
       <li><strong>Модель</strong><span>ОКР, этапы, работы, связи, календарь РФ</span></li>
-      <li><strong>Конфликты</strong><span>перегрузки и&nbsp;споры ОКР до&nbsp;расчёта</span></li>
+      <li><strong>Конфликты</strong><span>проверки DCMA, перегрузки и&nbsp;споры ОКР до&nbsp;расчёта</span></li>
       <li><strong>Варианты</strong><span>решатель CP-SAT по&nbsp;цели варианта</span></li>
       <li><strong>Проверка</strong><span>проверка ядра и&nbsp;независимый модуль</span></li>
       <li><strong>Решение</strong><span>причины, риск, журнал, выгрузка</span></li>
@@ -444,7 +444,7 @@ footer a { color: #fff; }
       <div class="card">
         <span class="label">Где здесь искусственный интеллект</span>
         <p>Расписание строит решатель CP-SAT из Google OR-Tools. Это программирование в&nbsp;ограничениях, классический раздел искусственного интеллекта. Слова «оптимум» и&nbsp;«невыполнимо» появляются только вместе с&nbsp;доказательством.</p>
-        <p>Языковая модель по&nbsp;умолчанию выключена, в&nbsp;сеть не&nbsp;ходит и&nbsp;план не&nbsp;меняет.</p>
+        <p>Языковая модель без ключа API выключена и&nbsp;в&nbsp;сеть не&nbsp;обращается. Включённая, она только пересказывает факты принятого плана и&nbsp;сам план не&nbsp;меняет.</p>
       </div>
     </div>
   </div>
@@ -481,7 +481,7 @@ footer a { color: #fff; }
         </tbody>
       </table>
     </div>
-    <p class="small" style="margin-top:14px"><b>Допустим</b>&nbsp;— план проверен и&nbsp;принят, но&nbsp;за&nbsp;8&nbsp;с решатель не&nbsp;успел доказать, что лучше нельзя. <b>Оптимум</b>&nbsp;— доказано, что по&nbsp;цели варианта лучше нет. Варианты «что&nbsp;если» считаются на&nbsp;изменённой программе и&nbsp;стоят только в&nbsp;таблице.</p>
+    <p class="small" style="margin-top:14px"><b>Допустим</b>&nbsp;— план проверен и&nbsp;принят, но&nbsp;за&nbsp;8&nbsp;с решатель не&nbsp;успел доказать, что лучше нельзя. <b>Оптимум</b>&nbsp;— доказано, что по&nbsp;цели варианта лучше нет при&nbsp;найденной расстановке людей. Второй стенд снимает 29&nbsp;р.д. просрочки вех, но&nbsp;программа заканчивается на&nbsp;семь недель позже: у&nbsp;каждого решения своя цена. Варианты «что&nbsp;если» считаются на&nbsp;изменённой программе и&nbsp;стоят только в&nbsp;таблице.</p>
 
     <div class="grid g3" style="margin-top:28px">
       <div class="card">
@@ -496,7 +496,7 @@ footer a { color: #fff; }
       <div class="card dark">
         <span class="label">Невыполнимый срок</span>
         <p class="big">01.03.2028</p>
-        <p>Директивный срок вехи «Государственные и&nbsp;сертификационные испытания&nbsp;— завершение» ОКР-4. Решатель доказал, что при этих связях и&nbsp;ресурсах он недостижим. Перенести только его мало: в&nbsp;учебной программе сжаты сроки всех четырёх ОКР.</p>
+        <p>Отдельный пример: директивные сроки всех четырёх ОКР в&nbsp;нём сжаты. Срок вехи «Государственные и&nbsp;сертификационные испытания&nbsp;— завершение» ОКР-4 решатель доказал недостижимым при этих связях и&nbsp;ресурсах. Перенести только его мало: без него план тоже не&nbsp;строится.</p>
       </div>
     </div>
 
@@ -512,7 +512,7 @@ footer a { color: #fff; }
       <a class="main" href="demo/report.html">Отчёт <small>варианты, Гант, загрузка, риск, причины</small></a>
       <a href="demo/report_infeasible.html">Невыполнимый срок <small>доказательство и&nbsp;требование</small></a>
       <a href="demo/plan.xml" download>План для MS&nbsp;Project <small>XML с&nbsp;базовым планом 0</small></a>
-      <a href="demo/plan.xlsx" download>Книга Excel <small>семь «умных таблиц»</small></a>
+      <a href="demo/plan.xlsx" download>Книга Excel <small>пять «умных таблиц» и&nbsp;сведения</small></a>
     </div>
     <p class="small" style="margin-top:12px">Отчёт&nbsp;— один HTML-файл, он открывается в&nbsp;браузере без сети и&nbsp;без сервера. Собрать такой&nbsp;же у&nbsp;себя можно по&nbsp;разделу <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan#как-попробовать">«Как попробовать»</a> в&nbsp;README.</p>
 
@@ -554,7 +554,7 @@ footer a { color: #fff; }
       <div class="fact"><b>1&nbsp;560</b><span>задач PSPLIB j30, j60 и&nbsp;j120: все планы прошли проверку</span></div>
       <div class="fact"><b>810</b><span>задач RCPSP/max: все заведомо невыполнимые распознаны с&nbsp;доказательством</span></div>
       <div class="fact"><b class="green">0</b><span>пропущенных нарушений на&nbsp;150 случайных правках готового плана</span></div>
-      <div class="fact"><b>474</b><span>автоматических теста в&nbsp;репозитории</span></div>
+      <div class="fact"><b>495</b><span>автоматических тестов в&nbsp;репозитории</span></div>
     </div>
     <div class="table stack">
       <table>
@@ -652,7 +652,7 @@ SynAPS-ProgramPlan doctor --demo out/demo</pre>
         <ol class="timeline" id="p-timeline">
           <li class="done"><time>Декабрь 2026</time><strong>Показ и&nbsp;согласование</strong><span>показ, согласование пилота, предложение на&nbsp;витрине</span></li>
           <li class="key"><time id="p-data">До 15.01.2027</time><strong>Данные и&nbsp;владелец процесса</strong><span>без них пилот не&nbsp;начнётся</span></li>
-          <li><time data-start="2027-01-11" data-end="2027-01-29">11–29.01.2027</time><strong>Этап 0 · Данные</strong><span>обезличенные планы, импорт, разбор отчёта импорта</span></li>
+          <li><time data-start="2027-01-11" data-end="2027-01-29">11–29.01.2027</time><strong>Этап 0 · Данные</strong><span>установка в&nbsp;контуре без ваших данных, затем обезличенные планы, импорт, 14&nbsp;проверок DCMA по&nbsp;каждому плану ОКР</span></li>
           <li><time data-start="2027-02-01" data-end="2027-02-12">1–12.02.2027</time><strong>Этап 1 · Конфликты</strong><span>эксперт подтверждает не&nbsp;меньше 90&nbsp;% найденных конфликтов</span></li>
           <li><time data-start="2027-02-15" data-end="2027-03-12">15.02–12.03.2027</time><strong>Этап 2 · Рядом с&nbsp;процессом</strong><span>варианты, правки, журнал, прогон на&nbsp;прошлой дате</span></li>
           <li><time data-start="2027-03-15" data-end="2027-03-31">15–31.03.2027</time><strong>Этапы 3–4 · Испытания</strong><span>испытания по&nbsp;программе и&nbsp;методике, протокол, пакет документов по&nbsp;ГОСТ&nbsp;Р&nbsp;58048</span></li>
@@ -663,11 +663,11 @@ SynAPS-ProgramPlan doctor --demo out/demo</pre>
       <div class="card dark" style="align-self:start">
         <span class="label">Что нужно от&nbsp;вас до&nbsp;15.01.2027</span>
         <ul class="plain">
-          <li><b>2–3 обезличенных плана ОКР</b> в&nbsp;MS&nbsp;Project, Primavera или Excel. Скрипт обезличивания передадим.</li>
+          <li><b>2–3 обезличенных плана ОКР</b> в&nbsp;MS&nbsp;Project, Primavera или Excel. Скрипт обезличивания передадим, ключ к&nbsp;кодам останется у&nbsp;вас.</li>
           <li><b>Справочник стендов и&nbsp;специалистов:</b> количество, календари, обслуживание, контрольные даты; перечень критических элементов, если он есть.</li>
           <li><b>Владелец процесса и&nbsp;планировщик,</b> который сводит программу сейчас. Сколько труда уходит на&nbsp;цикл сводки&nbsp;— база для расчёта эффекта.</li>
         </ul>
-        <p class="small" style="color:#a9bad3;margin-top:14px">Результат пилота: реестр конфликтов, проверенный сводный план и&nbsp;варианты, сравнение с&nbsp;MS&nbsp;Project на&nbsp;одних и&nbsp;тех&nbsp;же данных, протокол испытаний и&nbsp;эффект по&nbsp;согласованной формуле. Даты пересчитываются по&nbsp;производственному календарю 2027 года: каждый рабочий день задержки данных сдвигает весь график на&nbsp;рабочий день.</p>
+        <p class="small" style="color:#a9bad3;margin-top:14px">Результат пилота: таблица DCMA по&nbsp;каждому плану ОКР, реестр конфликтов, проверенный сводный план и&nbsp;варианты, сравнение с&nbsp;MS&nbsp;Project на&nbsp;одних и&nbsp;тех&nbsp;же данных, протокол испытаний и&nbsp;эффект по&nbsp;согласованной формуле. Даты пересчитываются по&nbsp;производственному календарю 2027 года: каждый рабочий день задержки данных сдвигает весь график на&nbsp;рабочий день.</p>
       </div>
     </div>
 
@@ -691,7 +691,7 @@ SynAPS-ProgramPlan doctor --demo out/demo</pre>
     <p style="margin-top:20px"><b>Точка решения&nbsp;— после этапа 1.</b> Если эксперт подтвердит меньше 90&nbsp;% найденных конфликтов, вместе решаем, продолжать&nbsp;ли пилот. Реестр конфликтов к&nbsp;этому времени уже у&nbsp;вас.</p>
     <p class="small" style="margin-top:12px">Главный критерий выбираете вы, он становится первым пунктом протокола. Подробно&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/pilot-and-roadmap.md">плане пилота</a> и&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/acceptance/pmi.md">программе и&nbsp;методике испытаний</a>.</p>
     <h3 style="margin-top:40px">После пилота</h3>
-    <p>Решение о&nbsp;внедрении принимаете вы по&nbsp;протоколу испытаний. Дальше&nbsp;— совместная работа нескольких планировщиков в&nbsp;одной базе, вход через LDAP или OIDC и&nbsp;прямой обмен с&nbsp;1С; их порядок и&nbsp;оценка&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/gap-register.md">очереди следующих шагов</a>. Код открыт под лицензией MIT и&nbsp;остаётся у&nbsp;вас.</p>
+    <p>Решение о&nbsp;внедрении принимаете вы по&nbsp;протоколу испытаний. Дальше&nbsp;— совместная работа нескольких планировщиков в&nbsp;одной базе, вход через LDAP или OIDC и&nbsp;прямой обмен с&nbsp;1С; их порядок&nbsp;— в&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/gap-register.md">очереди следующих шагов</a>. Код открыт под лицензией MIT и&nbsp;остаётся у&nbsp;вас.</p>
   </div>
 </section>
 
@@ -702,13 +702,13 @@ SynAPS-ProgramPlan doctor --demo out/demo</pre>
     <p class="intro">Поставка работает без интернета, её можно отдать на&nbsp;проверку вашей службе безопасности.</p>
     <div class="grid g3">
       <div class="card"><h3>Без интернета</h3><p>Установка из пакетов с&nbsp;контрольными суммами для Linux и&nbsp;Windows, без сети проверена на&nbsp;Linux с&nbsp;Python 3.11 и&nbsp;3.12. Отчёт открывается в&nbsp;браузере без сервера.</p></div>
-      <div class="card"><h3>Обезличивание у&nbsp;вас</h3><p>Скрипт заменяет имена кодами и&nbsp;сдвигает даты до&nbsp;передачи. Соответствие кодов не&nbsp;записывается.</p></div>
+      <div class="card"><h3>Обезличивание у&nbsp;вас</h3><p>Скрипт заменяет имена кодами и&nbsp;сдвигает даты до&nbsp;расчёта. Ключ к&nbsp;кодам хранится у&nbsp;вас, отдельно от&nbsp;копии: по&nbsp;нему ваш эксперт видит настоящие названия.</p></div>
       <div class="card"><h3>Astra Linux и&nbsp;РЕД&nbsp;ОС</h3><p>Python 3.11 из репозитория ОС. Прогон на&nbsp;этих ОС&nbsp;— первая работа этапа 0.</p></div>
       <div class="card"><h3>Открытый стек</h3><p>Python, OR-Tools, Pydantic, FastAPI. Состав компонентов с&nbsp;лицензиями лежит в&nbsp;репозитории, лицензия MIT.</p></div>
-      <div class="card"><h3>Языковая модель выключена</h3><p>В&nbsp;сеть не&nbsp;ходит и&nbsp;план не&nbsp;меняет. На&nbsp;показе и&nbsp;в&nbsp;закрытом контуре её не&nbsp;включают.</p></div>
+      <div class="card"><h3>Языковая модель выключена</h3><p>Без ключа API выключена и&nbsp;в&nbsp;сеть не&nbsp;обращается, план не&nbsp;меняет. В&nbsp;закрытом контуре её не&nbsp;включают.</p></div>
       <div class="card"><h3>Роли, TLS и&nbsp;журнал</h3><p>Планировщик, руководитель, наблюдатель. Подмену журнала выдают хеш-цепочка и&nbsp;внешний якорь.</p></div>
     </div>
-    <p class="small" style="margin-top:16px">Подробно&nbsp;— в&nbsp;документах <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/security-and-data.md">«Данные и&nbsp;безопасность»</a> и&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/threat-model.md">«Модель угроз»</a>.</p>
+    <p class="small" style="margin-top:16px">В&nbsp;реестре российского ПО продукта пока нет. Относится&nbsp;ли ваш контур к&nbsp;значимым объектам КИИ и&nbsp;какие документы для этого нужны, решаем на&nbsp;этапе 0. Подробно&nbsp;— в&nbsp;документах <a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/security-and-data.md">«Данные и&nbsp;безопасность»</a> и&nbsp;<a href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/threat-model.md">«Модель угроз»</a>.</p>
   </div>
 </section>
 
@@ -718,6 +718,9 @@ SynAPS-ProgramPlan doctor --demo out/demo</pre>
     <h2 id="docs-h">Документация на&nbsp;русском, рядом с&nbsp;кодом</h2>
     <p class="intro">Каждый документ открывается на&nbsp;GitHub и&nbsp;меняется вместе с&nbsp;кодом.</p>
     <div class="grid g3 docs">
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/customer-value.md"><h3>Что получает ОДК</h3><p>Боли запроса и&nbsp;ответы на&nbsp;них, что нужно каждой роли, мировая практика и&nbsp;реальные кейсы.</p></a>
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/pilot-and-roadmap.md"><h3>План пилота</h3><p>Этапы, критерии приёмки, запрос данных и&nbsp;формулы эффекта.</p></a>
+      <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/security-and-data.md"><h3>Данные и&nbsp;безопасность</h3><p>Обезличивание с&nbsp;ключом, закрытый контур, правила для языковой модели.</p></a>
       <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/user-guide.md"><h3>Руководство планировщика</h3><p>Импорт, конфликты, варианты, риск, рабочее место и&nbsp;выгрузка.</p></a>
       <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/methodology.md"><h3>Методология</h3><p>Модель программы, цели вариантов, оценка риска и&nbsp;готовность критических элементов.</p></a>
       <a class="card" href="https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/architecture.md"><h3>Архитектура</h3><p>Модули, поток данных и&nbsp;место независимой проверки.</p></a>
@@ -735,7 +738,7 @@ SynAPS-ProgramPlan doctor --demo out/demo</pre>
   <div class="wrap">
     <p class="kicker">Команда</p>
     <h2 id="team-h">Авторы системы ведут пилот лично</h2>
-    <p class="intro">Команда AeroBIM. Ядро <a href="https://github.com/KonkovDV/SynAPS">SynAPS</a>&nbsp;— наша разработка, на&nbsp;нём&nbsp;же построены планировщики ремонта узлов и&nbsp;агрегатов, ТОиР электросетей и&nbsp;программы дорожных знаков. Цифры на&nbsp;этой странице подкреплены тестом, замером или файлом в&nbsp;открытом репозитории.</p>
+    <p class="intro">Команда AeroBIM. Ядро <a href="https://github.com/KonkovDV/SynAPS">SynAPS</a>&nbsp;— наша разработка, на&nbsp;нём&nbsp;же построены планировщики ремонта узлов и&nbsp;агрегатов, ТОиР электросетей и&nbsp;программы дорожных знаков, пока на&nbsp;лабораторном уровне и&nbsp;учебных данных. Цифры на&nbsp;этой странице подкреплены тестом, замером или файлом в&nbsp;открытом репозитории.</p>
     <div class="grid g2">
       <div class="card person">
         <img src="img/team-dmitrij.jpg" alt="Коньков Дмитрий Викторович" width="120" height="120" loading="lazy">

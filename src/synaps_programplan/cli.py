@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from synaps_programplan.checker import check_plan
 from synaps_programplan.conflicts import analyze
 from synaps_programplan.copilot import ask, facts_of, yandex_complete, yandex_settings
+from synaps_programplan.dcma import assess, format_assessment
 from synaps_programplan.diffing import diff_programs
 from synaps_programplan.disrupt import Disruption, apply_disruption, roll_forward
 from synaps_programplan.edits import check_moves, repair_with_moves
@@ -238,8 +239,18 @@ def cmd_analyze(args: argparse.Namespace) -> int:
             "milestone_risk": analysis.milestone_risk,
             "conflicts": [c.as_dict() for c in analysis.conflicts],
             "quality": [q.as_dict() for q in analysis.quality],
+            "dcma": assess(program).as_dict(),
         }
     )
+    return 0
+
+
+def cmd_dcma(args: argparse.Namespace) -> int:
+    assessment = assess(load_program(args.program))
+    if args.json:
+        _print(assessment.as_dict())
+    else:
+        sys.stdout.write(format_assessment(assessment))
     return 0
 
 
@@ -753,6 +764,11 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=text)
         p.add_argument("program", type=Path)
         p.set_defaults(func=func)
+
+    p = sub.add_parser("dcma", help="14 проверок графика DCMA: по программе и по каждой ОКР")
+    p.add_argument("program", type=Path)
+    p.add_argument("--json", action="store_true", help="вывести JSON вместо таблицы")
+    p.set_defaults(func=cmd_dcma)
 
     p = sub.add_parser("solve", help="построить сводный план")
     p.add_argument("program", type=Path)
