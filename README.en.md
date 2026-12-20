@@ -58,7 +58,7 @@ The scheduler has been measured on the public sets used by research groups and s
 | RCPSP/max j10, j20, j30 | 810 | Start-to-start links, minimum and maximum lags. Every instance known to be infeasible is proved infeasible. Known optima match on every instance except one |
 | Study programmes | 3 sizes | Load test of 18.12.2026 with people named. CP-SAT accepts a plan for 16 and 32 projects (784 and 1,568 activities, 3.5 and 4.9 min); for 64 projects (3,136 activities) it finds none within the limit. The greedy dispatcher builds no plan on these programmes |
 
-Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 503.
+Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 520.
 
 ## What the programme manager gets
 
@@ -100,7 +100,7 @@ Every verdict and every violation code is in [`docs/reference-codes.md`](docs/re
 
 ## Try it
 
-Python 3.11 or newer. The commands below are for 3.12 and newer. On 3.11 (the system Python of Astra Linux SE 1.8 and RED OS 8; on RED OS 7.3 the `python3.11` package) install from a clone with `pip install --ignore-requires-python -c constraints-py311.txt -e ".[api]"`, or offline from the wheelhouse. Why the flag is needed and how to install in a closed network is in the [administrator's guide](docs/admin-guide.md#python-на-astra-linux-и-ред-ос) (Russian).
+Python 3.11 or newer. The commands below are for 3.12 and newer. On 3.11 (the system Python of Astra Linux SE 1.8 and RED OS 8; on RED OS 7.3 the `python3.11` package) install from a clone with `pip install --ignore-requires-python -c constraints-py311.txt -e ".[api]"`, or offline from the wheelhouse. Why the flag is needed and how to install in a closed network is in the [administrator's guide](docs/admin-guide.md#python-на-astra-linux-и-ред-ос) (Russian). The offline install is checked on Astra Linux SE 1.8.7, RED OS 8.0.3 and 7.3.7 in containers from the vendors' base images ([record](benchmarks/os_install.json)); a container image on Astra Linux SE 1.8 and systemd units come with the delivery.
 
 ```text
 pip install "SynAPS-ProgramPlan[api] @ git+https://github.com/KonkovDV/SynAPS-ProgramPlan.git"
@@ -191,7 +191,7 @@ The guides below are in Russian.
 | [What UEC gets](docs/customer-value.md) | The request through the customer's eyes: roles, world practice (GAO, DCMA, NASA, GOST), real cases, what the system does not do (Russian) |
 | [Pilot](docs/pilot-and-roadmap.md) | The customer, request no. 1, the pilot stages, acceptance criteria |
 | [The customer's environment](docs/customer-landscape.md) | UEC vacancies on hh.ru, the IT landscape, the Lyulka planning method, questions for stage 0 |
-| [Administrator's guide](docs/admin-guide.md) | Offline install from hashed wheels, Python 3.11 on Astra Linux and RED OS, TLS, sign-in through a corporate proxy, the journal |
+| [Administrator's guide](docs/admin-guide.md) | Offline install from hashed wheels, Python 3.11 on Astra Linux and RED OS, the container image, systemd units, TLS, sign-in through a corporate proxy, the journal |
 | [Acceptance](docs/acceptance/pmi.md) | Test procedure, specification, protocol template, demonstration script, [hostile review panel](docs/acceptance/murder-board.md) |
 | [Audit, December 2026](docs/audit-2026-12.md) | Code audit, red team, fact-check of external claims: what was found, fixed and left open |
 | [Demonstration stand](docs/acceptance/demo-stand.md) | Installing on the customer's machine, the `doctor` check, what to do if something fails |
@@ -207,10 +207,13 @@ pip install -e ".[dev,api]"
 python -m pytest tests -q
 python scripts/build_evidence.py --check
 python scripts/lint_claims.py
+python scripts/check_links.py
 ruff check src tests scripts
 ruff format --check src tests scripts
 mypy src
 ```
+
+The same in one command: `make check`; `make hooks` runs the document checks before every `git push`. The delivery path is checked by `make wheelhouse os-check image image-smoke` (Docker needed). Rules for contributors and agents are in [`AGENTS.md`](AGENTS.md).
 
 The SynAPS kernel is pinned to commit `d4837ab395170f786fae40791ceda9fc4c9b191d`. The same commit is recorded in `src/synaps_programplan/versions.py`, `pyproject.toml` and `CLAIMS_REGISTRY.md`. `tests/test_pin.py` checks that they agree.
 

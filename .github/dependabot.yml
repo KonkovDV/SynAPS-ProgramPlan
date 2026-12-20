@@ -1,0 +1,20 @@
+version: 2
+updates:
+  # Every action is pinned by a full commit SHA; one weekly PR moves them all. The codeql-action
+  # steps (init, analyze, upload-sarif) must share one version, so they are never split.
+  #
+  # Python packages are not here on purpose: requirements.lock, requirements-hashed.txt and
+  # sbom.cdx.json are written by scripts/write_delivery.py and scripts/fetch_wheelhouse.py, and
+  # tests/test_pin.py keeps them in step. Vulnerable packages are reported weekly by pip-audit
+  # (workflow security) against the shipped lock. The Astra Linux base image of the Dockerfile is
+  # pinned by digest in an ARG, which Dependabot does not read: it is moved together with
+  # scripts/check_os_install.py and a new run of make os-check.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - "*"

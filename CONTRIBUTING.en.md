@@ -11,12 +11,16 @@ python -m pip install -e ".[dev,mpp]"   # mpp reads MPP files through MPXJ and n
 ## <a id="before-a-pull-request"></a>Before a pull request
 
 ```bash
+make check   # or one by one:
 python -m pytest tests -q
 python scripts/build_evidence.py --check
 python scripts/lint_claims.py
+python scripts/check_links.py
 ruff check src tests scripts && ruff format --check src tests scripts
 mypy src
 ```
+
+`make hooks` runs the number, banned-phrase and link checks before every `git push`. Changes to the delivery (`Dockerfile`, `deploy/`, `requirements*`) are also checked with `make wheelhouse os-check image image-smoke` on a machine with Docker. The short rules of the repository are in [`AGENTS.md`](AGENTS.md).
 
 ## <a id="conventions"></a>Conventions
 

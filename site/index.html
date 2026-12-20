@@ -561,7 +561,7 @@ footer a { color: #fff; }
       <div class="fact"><b>1&nbsp;560</b><span>задач PSPLIB j30, j60 и&nbsp;j120: все планы прошли проверку</span></div>
       <div class="fact"><b>810</b><span>задач RCPSP/max: все заведомо невыполнимые распознаны с&nbsp;доказательством</span></div>
       <div class="fact"><b class="green">0</b><span>пропущенных нарушений на&nbsp;150 случайных правках готового плана</span></div>
-      <div class="fact"><b>503</b><span>автоматических теста в&nbsp;репозитории</span></div>
+      <div class="fact"><b>520</b><span>автоматических тестов в&nbsp;репозитории</span></div>
     </div>
     <div class="table stack">
       <table>
@@ -708,9 +708,9 @@ SynAPS-ProgramPlan doctor --demo out/demo</pre>
     <h2 id="security-h">Данные ОДК не&nbsp;покидают контур</h2>
     <p class="intro">Поставка работает без интернета, её можно отдать на&nbsp;проверку вашей службе безопасности.</p>
     <div class="grid g3">
-      <div class="card"><h3>Без интернета</h3><p>Установка из пакетов с&nbsp;контрольными суммами для Linux и&nbsp;Windows, без сети проверена на&nbsp;Linux с&nbsp;Python 3.11 и&nbsp;3.12. Отчёт открывается в&nbsp;браузере без сервера.</p></div>
+      <div class="card"><h3>Без интернета</h3><p>Установка из пакетов с&nbsp;контрольными суммами для Linux и&nbsp;Windows. Без сети проверена в&nbsp;контейнерах Astra Linux SE&nbsp;1.8.7, РЕД&nbsp;ОС&nbsp;8.0.3 и&nbsp;7.3.7. Отчёт открывается в&nbsp;браузере без сервера.</p></div>
       <div class="card"><h3>Обезличивание у&nbsp;вас</h3><p>Скрипт заменяет имена кодами и&nbsp;сдвигает даты до&nbsp;расчёта. Ключ к&nbsp;кодам хранится у&nbsp;вас, отдельно от&nbsp;копии: по&nbsp;нему ваш эксперт видит настоящие названия.</p></div>
-      <div class="card"><h3>Astra Linux и&nbsp;РЕД&nbsp;ОС</h3><p>Python 3.11 из репозитория ОС. Прогон на&nbsp;этих ОС&nbsp;— первая работа этапа 0.</p></div>
+      <div class="card"><h3>Astra Linux и&nbsp;РЕД&nbsp;ОС</h3><p>Python 3.11 и&nbsp;Java 17 из&nbsp;репозитория ОС. Есть образ контейнера на&nbsp;Astra Linux и&nbsp;службы systemd. Прогон на&nbsp;системе вашего контура&nbsp;— первая работа этапа 0.</p></div>
       <div class="card"><h3>Открытый стек</h3><p>Python, OR-Tools, Pydantic, FastAPI. Состав компонентов с&nbsp;лицензиями лежит в&nbsp;репозитории, лицензия MIT.</p></div>
       <div class="card"><h3>Языковая модель выключена</h3><p>Без ключа API выключена и&nbsp;в&nbsp;сеть не&nbsp;обращается, план не&nbsp;меняет. В&nbsp;закрытом контуре её не&nbsp;включают.</p></div>
       <div class="card"><h3>Роли, TLS и&nbsp;журнал</h3><p>Планировщик, руководитель, наблюдатель. Подмену журнала выдают хеш-цепочка и&nbsp;внешний якорь.</p></div>

@@ -1,0 +1,5 @@
+# The image is installed from the offline wheelhouse only: nothing else enters the build context.
+*
+!wheelhouse/
+!requirements-hashed.txt
+!requirements-pip.txt

@@ -85,3 +85,29 @@ def test_the_sbom_lists_the_locked_versions_and_the_kernel_commit() -> None:
     for name, version in _lock().items():
         assert listed[name]["version"] == version, name
     assert listed["synaps"]["purl"] == f"pkg:github/KonkovDV/SynAPS@{SYNAPS_COMMIT}"
+
+
+def test_the_installer_is_a_pip_that_reads_every_wheel_tag_of_the_wheelhouse() -> None:
+    # pip 20.3 is the first to read manylinux_2_24 and newer tags (PEP 600); venv on RED OS 7.3
+    # brings 20.2.2, so the offline install replaces it from the wheelhouse first.
+    text = Path("requirements-pip.txt").read_text(encoding="utf-8").replace("\\\n", " ")
+    pins = [line for line in text.splitlines() if line.strip() and not line.startswith("#")]
+    assert len(pins) == 1
+    match = re.fullmatch(r"pip==(\d+)\.(\d+)(?:\.\d+)? +--hash=sha256:[0-9a-f]{64}", pins[0].strip())
+    assert match, pins[0]
+    assert (int(match[1]), int(match[2])) >= (20, 3)
+
+
+def test_the_version_has_one_source_and_the_package_says_it_is_typed() -> None:
+    import tomllib
+
+    from synaps_programplan.versions import VERSION
+
+    project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+    assert "version" not in project["project"] and project["project"]["dynamic"] == ["version"]
+    assert project["tool"]["hatch"]["version"]["path"] == "src/synaps_programplan/versions.py"
+    assert importlib.metadata.version("SynAPS-ProgramPlan") == VERSION
+    citation = Path("CITATION.cff").read_text(encoding="utf-8")
+    assert re.search(rf'^version: "{re.escape(VERSION)}"$', citation, re.M)
+    assert "Typing :: Typed" in project["project"]["classifiers"]
+    assert Path("src/synaps_programplan/py.typed").is_file()

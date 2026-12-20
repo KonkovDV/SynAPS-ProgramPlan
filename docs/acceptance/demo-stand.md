@@ -6,7 +6,7 @@
 
 | Что | Требование | Как проверить |
 |---|---|---|
-| ОС | Windows 10/11 или Linux x86-64. Проверено на Windows и на Ubuntu в CI | `python -c "import platform; print(platform.platform())"` |
+| ОС | Windows 10/11 или Linux x86-64. Проверено на Windows и на Ubuntu в CI; установка без сети — на Astra Linux SE 1.8.7, РЕД ОС 8.0.3 и 7.3.7 в контейнерах | `python -c "import platform; print(platform.platform())"` |
 | Python | 3.11 или новее. На 3.11 установка идёт с ключом `--ignore-requires-python` (см. ниже) | `python --version` |
 | Память и процессор | Память показа отдельно не мерили. Программа небольшая: четыре ОКР | — |
 | Браузер | Любой современный: Chromium, Firefox, Edge, Яндекс Браузер. Отчёт работает без сети | Открыть `report.html` |
@@ -14,7 +14,7 @@
 | Права | Запись в каталог репозитория. Администратор не нужен | — |
 | Java | Не нужна. Только для чтения MPP и MPX | — |
 
-Astra Linux и РЕД ОС на показе не заявляются: установка на них проверяется на самой системе и заносится в протокол отдельно.
+Установка без сети на Astra Linux SE 1.8.7, РЕД ОС 8.0.3 и РЕД ОС 7.3.7 проверена 20.12.2026 в контейнерах из базовых образов производителей, с Python из репозитория каждой системы: показ собрался, и все его планы совпали по хешам с `evidence.json` ([руководство администратора](../admin-guide.md#1-что-ставится), запись `benchmarks/os_install.json`). Установка на саму машину стенда заносится в протокол отдельно.
 
 ## Три способа поставить
 
@@ -33,14 +33,15 @@ python -m pip install --ignore-requires-python -c constraints-py311.txt -e ".[ap
 python scripts/fetch_wheelhouse.py
 ```
 
-Скрипт собирает колёса ядра и продукта, скачивает колёса всех пакетов для Linux и Windows x86-64 с Python 3.11 и 3.12 и пишет `requirements-hashed.txt` и `wheelhouse/SHA256SUMS`. Ядро он собирает из git по коммиту из `requirements.lock`; без доступа к GitHub — из каталога `SYNAPS_SOURCE` с тем же коммитом. Каталог `wheelhouse` и файл `requirements-hashed.txt` переносятся на стенд. На стенде:
+Скрипт собирает колёса ядра и продукта, скачивает колёса всех пакетов для Linux и Windows x86-64 с Python 3.11 и 3.12, кладёт в набор закреплённый pip и пишет `requirements-hashed.txt`, `requirements-pip.txt` и `wheelhouse/SHA256SUMS`. Ядро он собирает из git по коммиту из `requirements.lock`; без доступа к GitHub — из каталога `SYNAPS_SOURCE` с тем же коммитом. Каталог `wheelhouse` и файлы `requirements-pip.txt` и `requirements-hashed.txt` переносятся на стенд. На стенде, в отдельном окружении (`python -m venv`):
 
 ```text
+python -m pip install --no-index --find-links wheelhouse --require-hashes -r requirements-pip.txt
 python -m pip install --no-index --find-links wheelhouse -r requirements-hashed.txt
 python -m pip install --no-index --no-deps wheelhouse/synaps_programplan-0.1.0-py3-none-any.whl
 ```
 
-На Python 3.11 к первой команде добавляют `--ignore-requires-python`. pip сверяет каждое колесо с хешем и останавливается при расхождении. Установка из исходников без сети не получится: ей нужен `hatchling`. На Linux колёсам нужна glibc 2.27 или новее (`ldd --version`).
+Первая команда меняет pip окружения на закреплённый: pip старше 20.3 не находит колёс набора, а на РЕД ОС 7.3 `venv` приносит 20.2.2. На Python 3.11 ко второй команде добавляют `--ignore-requires-python`. pip сверяет каждое колесо с хешем и останавливается при расхождении. Установка из исходников без сети не получится: ей нужен `hatchling`. На Linux колёсам нужна glibc 2.27 или новее (`ldd --version`): у Astra Linux SE 1.8 и РЕД ОС 8 — 2.36, у РЕД ОС 7.3 — 2.28.
 
 **Без установки.** Если ставить нельзя совсем, показ идёт по уже собранным файлам: `report.html` и `report_infeasible.html` открываются в браузере как файлы. Данные лежат внутри HTML, сервер и Python не нужны. Выгрузку в MS Project и рабочее место в этом случае не показывают.
 

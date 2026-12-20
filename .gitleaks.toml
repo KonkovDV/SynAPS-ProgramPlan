@@ -1,0 +1,14 @@
+# Поиск секретов по всей истории git (workflow security, задача secrets).
+# Правила по умолчанию gitleaks плюс исключения ниже; у каждого исключения есть причина.
+title = "SynAPS-ProgramPlan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Тестовые значения ключа подписи плана в CI и Makefile: проверяют, что все пути работают с подписанными планами, секретом не являются"
+regexTarget = "match"
+regexes = [
+  '''ci-signing-check''',
+  '''make-signing-check''',
+]

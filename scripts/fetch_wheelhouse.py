@@ -14,8 +14,18 @@ hash can be checked by building it again. The product wheel changes with every
 commit and stays out of the hashed file; SHA256SUMS covers every file in the
 wheelhouse, the product wheel included, for the copy into the closed network.
 
+With ``--check`` the committed requirements-hashed.txt is left as it is: every wheel
+fetched or built for the chosen targets must already carry a hash listed there, so CI
+sees a kernel wheel that no longer builds byte for byte, or a file PyPI changed.
+
+The wheelhouse also holds one pinned pip, the installer: the venv that python3.11
+makes on RED OS 7.3 brings pip 20.2.2, which reads no manylinux_2_24 or newer tag
+(PEP 600) and finds no wheel of NumPy, OR-Tools or HiGHS. Its hash goes to
+requirements-pip.txt, and the venv's pip is replaced from the wheelhouse first.
+
 The wheelhouse is not committed. In the closed network::
 
+    python -m pip install --no-index --find-links wheelhouse --require-hashes -r requirements-pip.txt
     python -m pip install --no-index --find-links wheelhouse -r requirements-hashed.txt
     python -m pip install --no-index --no-deps wheelhouse/synaps_programplan-<version>-py3-none-any.whl
 
@@ -48,6 +58,9 @@ except ImportError:  # a bare Python: pip carries its own copy
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "requirements.lock"
 HASHED = ROOT / "requirements-hashed.txt"
+INSTALLER_FILE = ROOT / "requirements-pip.txt"
+# pip 20.3 is the first to read PEP 600 tags; this one is recent and needs Python 3.10 or newer.
+INSTALLER = "pip==26.3.1"
 _VERSIONS = runpy.run_path(str(ROOT / "src" / "synaps_programplan" / "versions.py"))
 SYNAPS_COMMIT: str = _VERSIONS["SYNAPS_COMMIT"]
 VERSION: str = _VERSIONS["VERSION"]
@@ -79,6 +92,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--target", action="append", choices=sorted(TARGETS), help="default: all four")
     parser.add_argument("--wheelhouse", type=Path, default=ROOT / "wheelhouse")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="keep requirements-hashed.txt and fail if a wheel's hash is not listed in it",
+    )
     args = parser.parse_args(argv)
     targets = args.target or list(TARGETS)
     wheelhouse: Path = args.wheelhouse
@@ -91,6 +109,7 @@ def main(argv: list[str] | None = None) -> int:
         scratch = Path(scratch_name)
         kernel = _kernel_wheel(scratch / "kernel")
         product = _product_wheel(scratch / "product")
+        installer = _installer_wheel(scratch / "installer")
         for target in targets:
             into = scratch / target
             download = _download_command(target, into)
@@ -103,8 +122,28 @@ def main(argv: list[str] | None = None) -> int:
                 shutil.copy2(path, wheelhouse / path.name)
         files.setdefault(_pin(kernel.name), {})[kernel.name] = _sha256(kernel)
         needed_by.setdefault(_pin(kernel.name), set()).update(targets)
-        for built in (kernel, product):
+        for built in (kernel, product, installer):
             shutil.copy2(built, wheelhouse / built.name)
+        installer_hash = _sha256(installer)
+    sums = [f"{_sha256(path)}  {path.name}" for path in sorted(wheelhouse.iterdir()) if path.is_file()]
+    sums = [line for line in sums if not line.endswith("  SHA256SUMS")]
+    (wheelhouse / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
+    if args.check:
+        return _check_hashes(files, targets) or _check_installer(installer_hash)
+    INSTALLER_FILE.write_text(
+        "\n".join(
+            [
+                "# The installer of the offline install. Written by scripts/fetch_wheelhouse.py.",
+                "# venv on RED OS 7.3 brings pip 20.2.2: it reads no manylinux_2_24 or newer tag (PEP 600).",
+                "#   python -m pip install --no-index --find-links wheelhouse"
+                " --require-hashes -r requirements-pip.txt",
+                f"{INSTALLER} \\",
+                f"    --hash=sha256:{installer_hash}",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     lines = [
         "# Hashed wheels for an offline install. Written by scripts/fetch_wheelhouse.py; do not edit.",
         f"# SynAPS-ProgramPlan {VERSION}. SynAPS commit {SYNAPS_COMMIT}.",
@@ -117,11 +156,54 @@ def main(argv: list[str] | None = None) -> int:
         hashes = " \\\n    ".join(f"--hash=sha256:{digest}" for digest in sorted(set(files[pin].values())))
         lines.append(f"{pin}{marker} \\\n    {hashes}")
     HASHED.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    sums = [f"{_sha256(path)}  {path.name}" for path in sorted(wheelhouse.iterdir()) if path.is_file()]
-    sums = [line for line in sums if not line.endswith("  SHA256SUMS")]
-    (wheelhouse / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
-    print(f"{len(files)} packages for {', '.join(targets)}; {HASHED.name} and SHA256SUMS written")
+    written = f"{HASHED.name}, {INSTALLER_FILE.name} and SHA256SUMS written"
+    print(f"{len(files)} packages for {', '.join(targets)}; {written}")
     return 0
+
+
+def committed_hashes(text: str) -> dict[str, set[str]]:
+    """``name==version`` -> the sha256 digests requirements-hashed.txt lists for it."""
+    found: dict[str, set[str]] = {}
+    for entry in text.replace("\\\n", " ").splitlines():
+        if not entry.strip() or entry.startswith("#"):
+            continue
+        pin = entry.split(";", 1)[0].split()[0]
+        found.setdefault(pin, set()).update(re.findall(r"--hash=sha256:([0-9a-f]{64})", entry))
+    return found
+
+
+def _check_hashes(files: dict[str, dict[str, str]], targets: list[str]) -> int:
+    listed = committed_hashes(HASHED.read_text(encoding="utf-8"))
+    missing = [
+        f"{pin}: {name} sha256:{digest}"
+        for pin in sorted(files)
+        for name, digest in sorted(files[pin].items())
+        if digest not in listed.get(pin, set())
+    ]
+    if missing:
+        sys.stderr.write(f"not in {HASHED.name}:\n" + "\n".join(missing) + "\n")
+        return 1
+    print(
+        f"{len(files)} packages for {', '.join(targets)}: every hash is in {HASHED.name}; SHA256SUMS written"
+    )
+    return 0
+
+
+def _installer_wheel(into: Path) -> Path:
+    """The pinned pip as a wheel for any platform: it replaces the pip that venv brings."""
+    command = [sys.executable, "-m", "pip", "download", "--no-deps", "--only-binary=:all:", "-d", str(into)]
+    subprocess.check_call([*command, INSTALLER])
+    built = sorted(into.glob("pip-*-py3-none-any.whl"))
+    if len(built) != 1:
+        raise SystemExit(f"expected one pip wheel, found {[path.name for path in built]}")
+    return built[0]
+
+
+def _check_installer(digest: str) -> int:
+    if digest in committed_hashes(INSTALLER_FILE.read_text(encoding="utf-8")).get(INSTALLER, set()):
+        return 0
+    sys.stderr.write(f"{INSTALLER} sha256:{digest} is not in {INSTALLER_FILE.name}\n")
+    return 1
 
 
 def _download_command(target: str, into: Path) -> list[str]:

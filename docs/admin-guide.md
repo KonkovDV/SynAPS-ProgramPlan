@@ -4,22 +4,27 @@
 
 ## 1. Что ставится
 
-- Python 3.11 или новее. Проверено на 3.11 и 3.12.
+- Python 3.11 или новее. Проверено на 3.11, 3.12 и 3.13.
 - Пакеты из `requirements.lock` в корне репозитория: полный состав для работы вместе с рабочим местом и файлами MPP, с точными версиями. Файл пишет команда `python scripts/write_delivery.py` на машине, где продукт уже установлен; она же пишет `sbom.cdx.json` и отказывается работать, если установлено ядро не с того коммита.
 - Ядро SynAPS ставится по коммиту из `requirements.lock`, не по ветке.
+- Установщик — закреплённый pip из `requirements-pip.txt`. Он заменяет pip, который приносит `venv`: на РЕД ОС 7.3 тот слишком стар для колёс набора (раздел «Python на Astra Linux и РЕД ОС»).
 - Для рабочего места — дополнительные пакеты `fastapi`, `uvicorn`, `httpx` (дополнительные зависимости `api`).
 - Для файлов MPP и MPX — Java 17 и пакеты `mpxj`, `JPype1` (дополнительные зависимости `mpp`). Библиотека MPXJ распространяется по LGPL; условия — в файле `NOTICE`. Без этой дополнительной зависимости Java не нужна.
 - Состав библиотек — `sbom.cdx.json` (CycloneDX 1.5): версии, лицензии и граф зависимостей.
 
-Что проверено. CI на Ubuntu прогоняет все тесты на Python 3.12 и отдельной сборкой на 3.11. Установка из набора колёс (раздел 2) проверена на Linux x86_64 в чистых окружениях Python 3.11 и 3.12 без доступа к сети: `pip check` без ошибок, `doctor` вернул код 0, показ собрался, и все семь его планов совпали по хешам с `evidence.json`. Колёса для Windows в набор входят, но установка с них без сети не проверялась. На Astra Linux и РЕД ОС установка ещё не проходила: это первая работа этапа 0, её результат заносится в протокол контура.
+Что проверено. CI на Ubuntu прогоняет все тесты на Python 3.12, 3.11 и 3.13, собирает образ контейнера на Astra Linux SE 1.8 (раздел 6) и в нём, без сети и с корнем только для чтения, собирает показ и сверяет его с `evidence.json`.
+
+Установка из набора колёс по разделу 2 проверена 20.12.2026 на Astra Linux SE 1.8.7, РЕД ОС 8.0.3 и РЕД ОС 7.3.7 — в контейнерах из базовых образов производителей ОС, с Python и OpenJDK 17 из репозиториев этих систем, без доступа к сети. На каждой системе `pip check` чист, `doctor` вернул код 0, показ собрался за 47–48 с, все семь его планов совпали по хешам с `evidence.json`, а MS Project XML показа прочитан через MPXJ и Java этой системы. Запись — `benchmarks/os_install.json`, повтор — `python scripts/check_os_install.py` на машине с Docker. Контейнер работает на ядре хоста: проверено пользовательское окружение системы (glibc, Python, Java и pip из её репозитория), а не ядро и не мандатный контроль доступа Astra Linux SE. Установка на саму систему в контуре заказчика остаётся первой работой этапа 0, её результат заносится в протокол контура. Колёса для Windows в набор входят, установка с них без сети не проверялась.
 
 ### Python на Astra Linux и РЕД ОС
 
-| Система | Python в репозитории ОС | Что делать |
-|---|---|---|
-| Astra Linux SE 1.8 | `python3` — 3.11 | окружение создают системным `python3` |
-| РЕД ОС 8 | `python3` — 3.11 | окружение создают системным `python3` |
-| РЕД ОС 7.3 | `python3` — 3.8, отдельный пакет `python3.11` | ставят пакет `python3.11` из репозитория ОС и создают окружение им |
+| Система | Python в репозитории ОС | glibc | pip в новом `venv` | Что делать |
+|---|---|---|---|---|
+| Astra Linux SE 1.8.7 | `python3` — 3.11.2, `python3-venv` | 2.36 | 23.0.1 | окружение создают системным `python3` |
+| РЕД ОС 8.0.3 | `python3` — 3.11.17; есть и `python3.12` — 3.12.16 | 2.36 | 25.1.1 (3.11), 25.0.1 (3.12) | окружение создают системным `python3` или `python3.12` |
+| РЕД ОС 7.3.7 | `python3` — 3.8, отдельный пакет `python3.11` — 3.11.18 | 2.28 | 20.2.2 | ставят пакет `python3.11` из репозитория ОС и создают окружение им |
+
+Версии — по проверке 20.12.2026 (`benchmarks/os_install.json`); на другой сборке системы они могут отличаться в последней цифре. OpenJDK 17 для файлов MPP есть в репозиториях всех трёх систем: `openjdk-17-jre-headless` на Astra Linux, `java-17-openjdk-headless` на РЕД ОС.
 
 Системный Python не меняют: продукт ставится в отдельное виртуальное окружение, например `python3.11 -m venv /opt/synaps-programplan`.
 
@@ -31,7 +36,9 @@ pip install --ignore-requires-python -c constraints-py311.txt -e ".[api]"
 
 Метаданные ядра правятся в репозитории SynAPS; до этого ключ остаётся частью инструкции ([реестр разрывов](gap-register.md)).
 
-**glibc.** Колёсам OR-Tools и NumPy из набора нужна glibc 2.27 или новее (метка `manylinux_2_27`). Версию показывает `ldd --version`. Для РЕД ОС 7.3 версию glibc по открытым источникам мы не установили. Если она ниже 2.27, колёса не встанут; тогда остаются РЕД ОС 8, Astra Linux SE 1.8 или контейнер. На этапе 0 это проверяется первым.
+**glibc.** Колёсам OR-Tools и NumPy из набора нужна glibc 2.27 или новее (метка `manylinux_2_27`). Версию показывает `ldd --version`. На всех трёх системах она новее: 2.36 на Astra Linux SE 1.8 и РЕД ОС 8, 2.28 на РЕД ОС 7.3.
+
+**pip.** Новое окружение получает pip из пакета Python своей системы. На РЕД ОС 7.3 это pip 20.2.2: он не читает меток колёс `manylinux_2_24` и новее (PEP 600, pip 20.3) и не находит в наборе ни NumPy, ни OR-Tools, ни HiGHS — установка останавливается на «No matching distribution found». Поэтому первым шагом раздела 2 pip окружения заменяется закреплённым pip из набора, по хешу из `requirements-pip.txt`. На Astra Linux и РЕД ОС 8 этот шаг не обязателен, но команды одни для всех систем.
 
 Если в репозитории ОС нет Python 3.11 или новее, его ставят рядом с системным, в отдельный каталог. Выбор способа за службой безопасности заказчика:
 
@@ -53,20 +60,22 @@ python scripts/fetch_wheelhouse.py --target linux-cp311
 1. собирает колесо ядра SynAPS из git по коммиту из `requirements.lock`. Без доступа к GitHub каталог ядра указывают в переменной `SYNAPS_SOURCE`: скрипт проверит, что там тот же коммит и нет незафиксированных правок, и иначе остановится;
 2. собирает колесо самого продукта;
 3. для каждой цели скачивает колёса всех пакетов из `requirements.lock` и по их метаданным проверяет, что зависимости каждого пакета для этой цели тоже есть в наборе и подходят по версии;
-4. записывает `requirements-hashed.txt` — у каждого пакета хеши SHA-256 всех его колёс, у ядра хеш собранного колеса — и `wheelhouse/SHA256SUMS` со всеми файлами набора.
+4. кладёт в набор закреплённый pip — установщик, который читает все метки колёс набора;
+5. записывает `requirements-hashed.txt` — у каждого пакета хеши SHA-256 всех его колёс, у ядра хеш собранного колеса, — `requirements-pip.txt` с хешем установщика и `wheelhouse/SHA256SUMS` со всеми файлами набора.
 
-Каталог `wheelhouse` в репозиторий не входит. Колесо продукта меняется с каждым коммитом, поэтому его хеш есть только в `SHA256SUMS`.
+Каталог `wheelhouse` в репозиторий не входит. Колесо продукта меняется с каждым коммитом, поэтому его хеш есть только в `SHA256SUMS`. С ключом `--check` скрипт собирает набор, но `requirements-hashed.txt` и `requirements-pip.txt` не переписывает: каждый хеш скачанного и собранного колеса должен уже быть в них. Так CI проверяет, что колесо ядра по-прежнему собирается байт в байт, а колёса PyPI не подменены.
 
-Каталог `wheelhouse` и `requirements-hashed.txt` переносятся в контур на съёмном носителе. В контуре на Linux:
+Каталог `wheelhouse`, `requirements-pip.txt` и `requirements-hashed.txt` переносятся в контур на съёмном носителе. В контуре на Linux:
 
 ```text
 (cd wheelhouse && sha256sum -c SHA256SUMS)
 python3.11 -m venv /opt/synaps-programplan
+/opt/synaps-programplan/bin/python -m pip install --no-index --find-links wheelhouse --require-hashes -r requirements-pip.txt
 /opt/synaps-programplan/bin/python -m pip install --no-index --find-links wheelhouse --ignore-requires-python -r requirements-hashed.txt
 /opt/synaps-programplan/bin/python -m pip install --no-index --no-deps wheelhouse/synaps_programplan-0.1.0-py3-none-any.whl
 ```
 
-На Python 3.12 ключ `--ignore-requires-python` не нужен. pip сам сверяет каждое колесо с хешем из `requirements-hashed.txt` и останавливается при расхождении. Последняя команда нужна потому, что установка из исходников (`pip install -e .`) без сети не соберётся: ей нужен пакет сборки `hatchling`.
+Третья команда меняет pip окружения на закреплённый: без неё на РЕД ОС 7.3 установка не найдёт колёс. На Python 3.12 ключ `--ignore-requires-python` не нужен. pip сам сверяет каждое колесо с хешем из `requirements-pip.txt` и `requirements-hashed.txt` и останавливается при расхождении. Последняя команда нужна потому, что установка из исходников (`pip install -e .`) без сети не соберётся: ей нужен пакет сборки `hatchling`.
 
 Проверка стенда — одна команда:
 
@@ -74,7 +83,17 @@ python3.11 -m venv /opt/synaps-programplan
 SynAPS-ProgramPlan doctor
 ```
 
-Она проверяет версию Python, коммит ядра SynAPS, версию OR-Tools, обязательные библиотеки и то, что переменные Yandex Cloud не заданы. Ядро с другим коммитом — блокирующий отказ. При установке из колеса установщик коммит не записывает; тогда `doctor` пишет замечание без отказа, а ядро удостоверяет хеш его колеса в `requirements-hashed.txt`. Код 0 — стенд готов, код 1 — в списке есть блокирующий отказ. С ключом `--demo out/demo` она дополнительно проверяет собранный каталог показа: каждый план сверяется с программой по хешам, отчёт — с планом. Команда ничего не считает и в сеть не ходит. Команды `demo`, `solve`, `serve` после установки тоже не обращаются к внешним адресам. Прогон на Astra Linux и РЕД ОС делается на самой этой системе и в протокол контура заносится отдельно. Порядок для показа — [Запуск на стенде заказчика](acceptance/demo-stand.md).
+Она проверяет версию Python, коммит ядра SynAPS, версию OR-Tools, обязательные библиотеки и то, что переменные Yandex Cloud не заданы. Ядро с другим коммитом — блокирующий отказ. При установке из колеса установщик коммит не записывает; тогда `doctor` пишет замечание без отказа, а ядро удостоверяет хеш его колеса в `requirements-hashed.txt`. Код 0 — стенд готов, код 1 — в списке есть блокирующий отказ. С ключом `--demo out/demo` она дополнительно проверяет собранный каталог показа: каждый план сверяется с программой по хешам, отчёт — с планом. Команда ничего не считает и в сеть не ходит. Команды `demo`, `solve`, `serve` после установки тоже не обращаются к внешним адресам. Прогон на самой системе в контуре заказчика заносится в протокол контура отдельно. Порядок для показа — [Запуск на стенде заказчика](acceptance/demo-stand.md).
+
+Ту же установку на Astra Linux SE 1.8, РЕД ОС 8 и РЕД ОС 7.3 повторяет одна команда на машине сборки с Docker. Она собирает для каждой системы образ из базового образа производителя (закреплён по дайджесту) с Python и OpenJDK 17 из репозитория системы, затем без сети ставит набор этими командами, запускает `doctor`, собирает показ и сверяет его с `evidence.json`:
+
+```text
+python scripts/fetch_wheelhouse.py --target linux-cp311 --target linux-cp312
+python scripts/check_os_install.py --out benchmarks/os_install.json
+python scripts/check_os_install.py --system redos-7.3 --proxy http://proxy:3128 --ca-file ca.pem
+```
+
+Ключи `--proxy` и `--ca-file` нужны, если машина сборки ходит в репозитории ОС через прокси со своим сертификатом: они попадают только в менеджер пакетов на время сборки образа. `--ca-file` — полный набор доверенных сертификатов: на этот шаг он заменяет системный. Реестр и репозитории РЕД ОС подписаны сертификатом Минцифры (Russian Trusted Root CA): Docker и менеджеру пакетов на машине сборки он нужен в списке доверенных.
 
 ## 3. Рабочее место
 
@@ -135,7 +154,69 @@ SynAPS-ProgramPlan journal decisions.jsonl --anchor <хеш> --key-file /etc/syn
 
 1. закрепить коммит ядра в `src/synaps_programplan/versions.py` и `pyproject.toml`, поставить продукт заново;
 2. `python scripts/write_delivery.py` — новые `requirements.lock` и `sbom.cdx.json`;
-3. `python scripts/fetch_wheelhouse.py` — новый набор колёс, `requirements-hashed.txt` и `SHA256SUMS`;
-4. полный прогон `python -m pytest tests`, `python scripts/lint_claims.py` и `python scripts/build_evidence.py --check`. Тест `tests/test_pin.py` не пропустит поставку, в которой коммит ядра или версии пакетов в этих файлах расходятся.
+3. `python scripts/fetch_wheelhouse.py` — новый набор колёс, `requirements-hashed.txt`, `requirements-pip.txt` и `SHA256SUMS`;
+4. `python scripts/check_os_install.py --out benchmarks/os_install.json` — установка нового набора на Astra Linux SE 1.8 и РЕД ОС без сети;
+5. полный прогон `python -m pytest tests`, `python scripts/lint_claims.py` и `python scripts/build_evidence.py --check`. Тест `tests/test_pin.py` не пропустит поставку, в которой коммит ядра или версии пакетов в этих файлах расходятся, а `tests/test_delivery.py` — запись `benchmarks/os_install.json`, сделанную на других хешах.
+
+Те же шаги собраны в `Makefile`: `make delivery wheelhouse os-check check`.
 
 На контуре ставят только собранный набор колёс.
+
+## 6. Контейнер
+
+Если в контуре разрешены Docker или Podman, продукт ставится образом. `Dockerfile` в корне репозитория собирает его на машине сборки:
+
+- база — образ Astra Linux SE 1.8.7 от производителя (`registry.astralinux.ru/library/astra/ubi18`), закреплённый по дайджесту;
+- Python 3.11 и OpenJDK 17 — из замороженного репозитория Astra Linux 1.8.7, в контуре — из его зеркала;
+- продукт — из того же набора колёс и тех же `requirements-pip.txt` и `requirements-hashed.txt`, что уходят в контур (раздел 2): сеть при этой установке не нужна, набор подключается к сборке и в слоях образа не остаётся;
+- процесс работает от пользователя с номером 10001 без оболочки и домашнего каталога, данные — в томе `/work`.
+
+```text
+python scripts/fetch_wheelhouse.py --target linux-cp311
+docker build --tag synaps-programplan:0.1.0 .
+docker save synaps-programplan:0.1.0 | gzip > synaps-programplan-0.1.0.tar.gz
+```
+
+Архив образа переносится в контур вместе с его контрольной суммой и загружается командой `docker load`. Запуск — без сети, с корнем только для чтения и без привилегий:
+
+```text
+docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges \
+    -v /srv/programplan:/work synaps-programplan:0.1.0 doctor
+```
+
+Рабочее место в контейнере слушает адрес петли хоста: `--network host` и `serve … --host 127.0.0.1`, перед ним — обратный прокси контура с TLS, как в разделе 3. Сеть хоста тут нужна только для того, чтобы прокси достучался до порта. Чтобы рабочее место слушало адрес контейнера, ему нужны роли и пара `--tls-cert` / `--tls-key` (раздел 3).
+
+`make image-smoke` проверяет образ так же, как CI: `doctor`, показ без сети с корнем только для чтения и сверка показа с `evidence.json` внутри образа. Контейнер работает на ядре хоста, поэтому мандатный контроль доступа Astra Linux SE (PARSEC) действует на хосте, а не в образе: systemd из образа Astra Linux SE на ядре без PARSEC не запускается.
+
+## 7. Служба systemd
+
+Рабочее место и вычислительный сервис запускаются службами systemd. Файлы — в `deploy/systemd/`:
+
+| Файл | Куда | Права |
+|---|---|---|
+| `synaps-programplan-workbench.service` | `/etc/systemd/system/` | 0644 |
+| `synaps-programplan-api.service` | `/etc/systemd/system/` | 0644 |
+| `workbench.conf` — программа, планы, журнал, адрес | `/etc/synaps-programplan/` | 0644 |
+| `secrets.env.example` → `secrets.env` — токены, секрет прокси, ключи журнала и плана | `/etc/synaps-programplan/` | 0600, владелец root |
+
+```text
+useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin synaps-programplan
+install -m 0644 deploy/systemd/synaps-programplan-*.service /etc/systemd/system/
+install -d -m 0755 /etc/synaps-programplan
+install -m 0644 deploy/systemd/workbench.conf /etc/synaps-programplan/
+install -m 0600 deploy/systemd/secrets.env.example /etc/synaps-programplan/secrets.env
+install -d -o synaps-programplan -g synaps-programplan -m 0750 /var/lib/synaps-programplan /var/lib/synaps-programplan/journal
+systemctl daemon-reload
+systemctl enable --now synaps-programplan-workbench
+```
+
+Программа и планы кладутся в `/var/lib/synaps-programplan`, пути к ним — в `workbench.conf`. Служба слушает только адрес петли и пишет только свой каталог состояния: журнал, его печать и сохранённые варианты. Остальная файловая система для неё только для чтения, домашние каталоги и устройства скрыты, привилегий и новых прав нет, системные вызовы ограничены набором `@system-service`, сетевые адреса — адресом петли. Вычислительному сервису оставлены вызовы группы `@resources`: каждый расчёт сам ограничивает свою память в дочернем процессе. Журнал службы — `journalctl -u synaps-programplan-workbench`.
+
+Проверка файлов служб на целевой системе:
+
+```text
+systemd-analyze verify /etc/systemd/system/synaps-programplan-workbench.service
+systemd-analyze security synaps-programplan-workbench.service
+```
+
+20.12.2026 файлы служб проверены так. На systemd 252 из Astra Linux SE 1.8.7 `systemd-analyze verify` прошёл для обеих, оценка `systemd-analyze security` — 0.9 у рабочего места и 1.0 у вычислительного сервиса по шкале от 0 до 10, где меньше — защищённее. Под systemd 253 РЕД ОС 8.0.3 в контейнере обе службы запущены с этими ограничениями: рабочее место открыло отчёт, проверило правку, пересчитало вариант с CP-SAT и записало решение в журнал с печатью, вычислительный сервис рассчитал план CP-SAT в отдельном процессе с потолком памяти. Предупреждений в журнале служб не было. На Astra Linux SE такой запуск в контейнере невозможен, см. раздел 6; на самой системе его повторяют на этапе 0.
