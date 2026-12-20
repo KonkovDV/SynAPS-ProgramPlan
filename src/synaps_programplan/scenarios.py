@@ -26,7 +26,7 @@ from datetime import date
 
 from synaps_programplan.compiler import compile_program, reference_index
 from synaps_programplan.model import OKRProgram, TaskStatus
-from synaps_programplan.planner import Adjustments, SolveConfig, plan
+from synaps_programplan.planner import Adjustments, SolveConfig, _stability_targets, plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import PlanResult
 
@@ -286,14 +286,32 @@ def run_scenarios(
         if base.outcome.ok and base.tasks:
             finish = max(row.end_index for row in base.tasks if row.task_id in _active(program))
             cap = int(finish * (1 + epsilon)) + 1
+            caps = dict.fromkeys(_active(program), cap)
             balanced = plan(
                 program,
                 stable_config,
                 scenario_id="D",
                 label=f"D · Баланс (срок ≤ A+{round(100 * epsilon)}%, мин. отклонений)",
-                adjustments=Adjustments(extra_hi=dict.fromkeys(_active(program), cap)),
+                adjustments=Adjustments(extra_hi=caps),
                 warm_start=base,
             )
+            if not balanced.outcome.ok:
+                # The stability objective also keeps every task no earlier than its approved start.
+                # With the finish cap that has no plan when approved dates run past A + eps, though
+                # A itself meets the cap: D then minimises the delay against the approved finishes only.
+                first = balanced.outcome.claim.value
+                balanced = plan(
+                    program,
+                    stable_config,
+                    scenario_id="D",
+                    label=(
+                        f"D · Баланс (срок ≤ A+{round(100 * epsilon)}%, мин. опозданий; "
+                        "раньше утверждённого — можно)"
+                    ),
+                    adjustments=Adjustments(extra_hi=caps, due_override=_stability_targets(program, {})),
+                    warm_start=base,
+                )
+                balanced.metadata["balance_fallback"] = {"approved_starts_held": False, "first_claim": first}
             balanced.metadata["finish_cap_index"] = cap
             plans.append(balanced)
 

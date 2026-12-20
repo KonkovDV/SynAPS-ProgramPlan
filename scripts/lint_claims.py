@@ -31,9 +31,18 @@ def deck_text(path: Path) -> str:
     return "\n".join(lines)
 
 
+# The customer's own condition, quoted word for word. The card asks for TRL 6+; saying so is the
+# opposite of claiming it, so exactly these quotations are taken out before the banned phrases
+# are searched. Any other «TRL 6» still fails.
+QUOTES = ("Условие карточки — TRL 6+", "условие карточки — TRL 6+", "The request card asks for TRL 6+")
+
+
 def text_of(path: Path) -> str:
     text = deck_text(path) if path.suffix == ".pptx" else path.read_text(encoding="utf-8", errors="ignore")
-    return text.replace("&nbsp;", " ").replace("\u00a0", " ")
+    text = text.replace("&nbsp;", " ").replace("\u00a0", " ")
+    for quote in QUOTES:
+        text = text.replace(quote, "")
+    return text
 
 
 def main() -> int:

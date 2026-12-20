@@ -78,3 +78,16 @@ def test_template_has_no_data_rows(tmp_path: Path) -> None:
         assert "Program" in str(exc)
     else:
         raise AssertionError("comment row was imported as data")
+
+
+def test_the_template_command_reports_the_sheets_it_writes(tmp_path: Path, capsys) -> None:
+    import json
+
+    import openpyxl
+
+    from synaps_programplan.cli import main
+
+    out = tmp_path / "program.xlsx"
+    assert main(["template", "--out", str(out)]) == 0
+    reported = json.loads(capsys.readouterr().out)["sheets"]
+    assert reported == len(openpyxl.load_workbook(out).sheetnames) == 13

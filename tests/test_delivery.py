@@ -196,3 +196,17 @@ def test_the_admin_guide_quotes_the_record() -> None:
 def _ru_date(iso: str) -> str:
     year, month, day = iso.split("-")
     return f"{day}.{month}.{year}"
+
+
+def test_the_service_units_pass_systemd_analyze_on_astra_linux() -> None:
+    record = json.loads(RECORD.read_text(encoding="utf-8"))
+    astra = next(row for row in record["systems"] if row["key"] == "astra-se-1.8")
+    units = astra["systemd"]
+    assert units["available"] and units["verify_exit"] == 0 and units["verify_messages"] == []
+    exposure = units["exposure"]
+    assert all(level is not None and float(level) <= 1.0 for level in exposure.values()), exposure
+    guide = (ROOT / "docs" / "admin-guide.md").read_text(encoding="utf-8")
+    workbench = exposure["synaps-programplan-workbench.service"]
+    api = exposure["synaps-programplan-api.service"]
+    assert f"systemd {units['version']}" in guide
+    assert f"{workbench} у рабочего места и {api} у вычислительного сервиса" in guide

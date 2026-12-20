@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
+from datetime import date
 from typing import Any, Literal
 from uuid import UUID
 
@@ -24,6 +25,7 @@ from synaps_programplan.compiler import (
     EdgeMode,
     anchor_is_end_dst,
     anchor_is_end_src,
+    changeover_leads,
     compile_program,
     program_calendar,
     reference_index,
@@ -101,6 +103,23 @@ def adjustments_of(result: PlanResult) -> Adjustments:
     )
 
 
+def plan_levers(program: OKRProgram, result: PlanResult) -> Adjustments:
+    """The levers ``result`` was solved under, the way ``solve_positions`` applies them.
+
+    The stored ones, and for the stability objective without stored targets the
+    approved starts it holds every task to (``_stability_targets``). Windows the
+    windows edge mode raised between passes are not stored and are not here.
+    """
+    levers = adjustments_of(result)
+    config = result.evidence.get("config")
+    solve = config.get("solve") if isinstance(config, dict) else None
+    if levers.due_override is None and isinstance(solve, dict) and solve.get("objective") == "stability":
+        extra_lo = dict(levers.extra_lo)
+        _stability_targets(program, extra_lo)
+        levers.extra_lo = extra_lo
+    return levers
+
+
 @dataclass
 class SolveRun:
     compiled: Compiled
@@ -120,7 +139,15 @@ def plan(
     adjustments: Adjustments | None = None,
     warm_start: PlanResult | None = None,
 ) -> PlanResult:
-    """``warm_start``: an accepted plan whose dates seed CP-SAT (a hint, not a constraint)."""
+    """``warm_start``: an accepted plan whose dates seed CP-SAT (a hint, not a constraint).
+
+    Raises ``ValueError`` when every task is finished: there is no decision left
+    to make, so there is no plan to verify or to call optimal.
+    """
+    if all(task.status is TaskStatus.DONE for task in program.tasks):
+        raise ValueError(
+            "every task of the program is finished by the status date: there is nothing left to plan"
+        )
     config = config or SolveConfig()
     adjustments = adjustments or Adjustments()
     hint = None
@@ -410,9 +437,12 @@ def left_shift(
             max_lag_tasks.update((edge.src_task_id, edge.dst_task_id))
     free, demand = _kernel_capacity(compiled)
     pos = dict(positions)
+    # The kernel books a job's resources over its changeover as well (``changeover_leads``). A job
+    # never passes the job before it on its stand, so each lead stays the same while tasks move.
+    leads = changeover_leads(compiled, pos)
     for task_id, (start, end) in pos.items():
         for aux_id, units in demand.get(task_id, {}).items():
-            for day in range(start, end):
+            for day in range(max(0, start - leads.get(task_id, 0)), end):
                 free[aux_id][day] -= units
     for _ in range(6):
         moved = False
@@ -431,12 +461,13 @@ def left_shift(
             if lower >= start:
                 continue
             needs = demand.get(task_id, {})
+            lead = leads.get(task_id, 0)
             for aux_id, units in needs.items():
-                for day in range(start, end):
+                for day in range(max(0, start - lead), end):
                     free[aux_id][day] += units
-            target = _earliest_fit(free, needs, lower, start, duration)
+            target = _earliest_fit(free, needs, lower, start, duration, lead)
             for aux_id, units in needs.items():
-                for day in range(target, target + duration):
+                for day in range(max(0, target - lead), target + duration):
                     free[aux_id][day] -= units
             if target < start:
                 pos[task_id] = (target, target + duration)
@@ -465,20 +496,26 @@ def _changeover_lower(compiled: Compiled, pos: dict[str, tuple[int, int]], task_
 
 
 def _earliest_fit(
-    free: dict[UUID, list[int]], needs: dict[UUID, int], lower: int, current: int, duration: int
+    free: dict[UUID, list[int]],
+    needs: dict[UUID, int],
+    lower: int,
+    current: int,
+    duration: int,
+    lead: int = 0,
 ) -> int:
+    """Earliest start from ``lower`` whose ``[start - lead, start + duration)`` has the units free."""
     candidate = lower
     while candidate < current:
         blocked = -1
         for aux_id, units in needs.items():
             row = free[aux_id]
-            for day in range(candidate, candidate + duration):
+            for day in range(max(0, candidate - lead), candidate + duration):
                 if row[day] < units:
                     blocked = max(blocked, day)
                     break
         if blocked < 0:
             return candidate
-        candidate = blocked + 1
+        candidate = blocked + lead + 1
     return current
 
 
@@ -541,8 +578,16 @@ def finish_plan(
     violations = plan_violations(program, compiled, rows, check_plan(program, rows) if solved else [])
     hard = [v for v in violations if v.severity is Severity.HARD]
     ok = solved and kernel_ok and not hard
-    claim = _claim(status, ok, config, solved, proof=not run.restricted)
+    # More than one pass means the windows edge mode raised start windows between solves: the
+    # last solve is optimal only for those raised windows, so it proves no optimum.
+    lifted = run.iterations > 1
+    claim = _claim(status, ok, config, solved, proof=not run.restricted, exact=not lifted)
     detail = run.solver_error or ("; ".join(kernel_kinds) if solved and not kernel_ok else "")
+    if ok and lifted and status is SolverStatus.OPTIMAL:
+        detail = (
+            f"windows edge mode raised start windows over {run.iterations} passes: "
+            "the last solve is optimal for those windows only, so optimality is not proven"
+        )
     if status is SolverStatus.TIMEOUT and not solved and not detail:
         detail = "no plan found within the solver time limit"
         if run.restricted:
@@ -673,7 +718,9 @@ def plan_hash(result: PlanResult) -> str:
     return fingerprint(result.model_dump(mode="json", include={"tasks", "violations", "outcome"}))
 
 
-def _claim(status: SolverStatus, ok: bool, config: SolveConfig, solved: bool, *, proof: bool) -> Claim:
+def _claim(
+    status: SolverStatus, ok: bool, config: SolveConfig, solved: bool, *, proof: bool, exact: bool = True
+) -> Claim:
     if status is SolverStatus.INFEASIBLE:
         # Only exact CP-SAT on the unrestricted model proves infeasibility.
         return Claim.INFEASIBLE if proof and config.solver == "cpsat" else Claim.ERROR
@@ -684,8 +731,9 @@ def _claim(status: SolverStatus, ok: bool, config: SolveConfig, solved: bool, *,
     if config.solver == "greedy":
         return Claim.HEURISTIC_FEASIBLE
     # OPTIMAL refers to the kernel objective on the compiled problem; the
-    # left-shift can only improve it, so the claim survives compaction.
-    return Claim.OPTIMAL if status is SolverStatus.OPTIMAL else Claim.FEASIBLE
+    # left-shift can only improve it, so the claim survives compaction. Windows
+    # raised between passes (``exact`` false) restrict that problem heuristically.
+    return Claim.OPTIMAL if status is SolverStatus.OPTIMAL and exact else Claim.FEASIBLE
 
 
 def _gap(result: ScheduleResult) -> float | None:
@@ -759,6 +807,13 @@ def _mark_critical(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]
     durations = {task_id: row.end_index - row.start_index for task_id, row in by_id.items()}
     arcs: list[tuple[str, str, int]] = []
     for edge in _active_edges(program, compiled):
+        # The compiler's rule for started work: a link into its start is history, and a link
+        # from its actual start is a bound already in the successor's window, not an arc from
+        # the row (which starts at index 0 of the axis, not at the actual start).
+        if edge.dst_task_id in compiled.fixed_anchor and not anchor_is_end_dst(edge.type):
+            continue
+        if edge.src_task_id in compiled.fixed_anchor and not anchor_is_end_src(edge.type):
+            continue
         d_src, d_dst = durations[edge.src_task_id], durations[edge.dst_task_id]
         base = {"FS": d_src, "SS": 0, "FF": d_src - d_dst, "SF": -d_dst}[edge.type.value]
         arcs.append((edge.src_task_id, edge.dst_task_id, base + edge.lag_wd))
@@ -820,6 +875,31 @@ def _changeover_links(compiled: Compiled, rows: dict[str, TaskPlan]) -> list[tup
     return links
 
 
+def lateness_targets(program: OKRProgram) -> dict[str, tuple[date | None, bool]]:
+    """Per task: the date lateness is counted from, and whether it is a directive (hard) one.
+
+    The planned (due) date of the task when it has one: an accepted plan never
+    misses a deadline, so with both dates only the due date can show lateness.
+    A task no hard link leaves is a terminal task of its OKR and takes the OKR's
+    planned date, as the solver's objective gives it (``compiler._soft_due``).
+    Otherwise the tightest hard finish of the task (deadline or "finish no later than").
+    """
+    leaves = {task.id for task in program.tasks} - {
+        edge.src_task_id for edge in program.dependencies if edge.hard
+    }
+    project_due = {project.id: project.due_date for project in program.projects}
+    out: dict[str, tuple[date | None, bool]] = {}
+    for task in program.tasks:
+        okr_due = project_due.get(task.project_id) if task.id in leaves else None
+        if task.due_date is not None:
+            out[task.id] = (task.due_date, False)
+        elif okr_due is not None:
+            out[task.id] = (okr_due, False)
+        else:
+            out[task.id] = (task.hard_finish, task.hard_finish is not None)
+    return out
+
+
 def compute_kpi(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]) -> KPI:
     by_id = {row.task_id: row for row in rows}
     project_finish: dict[str, Any] = {}
@@ -833,8 +913,9 @@ def compute_kpi(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]) -
     # Working days counted the way the checker counts them, also before the
     # status date: a target missed in the past is not clipped at the axis.
     counter = DayCounter(program_calendar(program))
+    targets = lateness_targets(program)
     for task in program.tasks:
-        target = task.hard_finish or task.due_date
+        target, hard = targets[task.id]
         if task.duration_wd != 0 and target is None:
             continue
         row = by_id[task.id]
@@ -850,7 +931,7 @@ def compute_kpi(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]) -
                 name=task.name,
                 date=row.finish,
                 target=target,
-                hard=task.hard_finish is not None,
+                hard=hard,
                 lateness_wd=lateness,
             )
         )

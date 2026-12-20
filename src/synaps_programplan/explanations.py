@@ -22,7 +22,7 @@ from typing import Any
 
 from synaps_programplan.compiler import Compiled, anchor_is_end_dst, anchor_is_end_src, compile_program
 from synaps_programplan.evidence import fingerprint
-from synaps_programplan.model import OKRProgram, ResourceKind, TaskStatus, required_changeover
+from synaps_programplan.model import DependencyType, OKRProgram, ResourceKind, TaskStatus, required_changeover
 from synaps_programplan.planner import Adjustments, SolveConfig, adjustments_of, plan, plan_hash
 from synaps_programplan.result import CauseKind, Claim, Explanation, ExplanationFact, PlanResult, TaskPlan
 from synaps_programplan.wording import LINK_WORDS, fte_share, joined, plural
@@ -321,16 +321,28 @@ def _edge_bounds(ctx: _Ctx, task_id: str) -> list[tuple[int, str, str]]:
     for edge in ctx.program.dependencies:
         if edge.dst_task_id != task_id or not edge.hard or edge.src_task_id not in ctx.rows:
             continue
-        src = ctx.rows[edge.src_task_id]
-        if src.status is TaskStatus.DONE:
-            anchor = ctx.compiled.fixed_anchor[edge.src_task_id]
-            value = (anchor[1] if anchor_is_end_src(edge.type) else anchor[0]) or 0
-        else:
-            value = src.end_index if anchor_is_end_src(edge.type) else src.start_index
+        value = _source_anchor(ctx, edge.src_task_id, edge.type)
         bound = value + edge.lag_wd - (duration if anchor_is_end_dst(edge.type) else 0)
         lag = f" с лагом {edge.lag_wd:+d} р.д." if edge.lag_wd else ""
         out.append((bound, edge.src_task_id, f"«{LINK_WORDS[edge.type.value]}»{lag}"))
     return out
+
+
+def _source_anchor(ctx: _Ctx, src: str, kind: DependencyType) -> int:
+    """Axis index of the end or start of ``src`` that a link of type ``kind`` counts from.
+
+    Finished work and the start of started work are fixed anchors before the
+    status date, as the compiler reads them (``Compiled.fixed_anchor``); the row
+    of started work starts at index 0 of the axis, not at its actual start.
+    """
+    end = anchor_is_end_src(kind)
+    anchor = ctx.compiled.fixed_anchor.get(src)
+    if anchor is not None:
+        fixed = anchor[1] if end else anchor[0]
+        if fixed is not None:
+            return fixed
+    row = ctx.rows[src]
+    return row.end_index if end else row.start_index
 
 
 def _window_cause(reason: str) -> _Cause:
@@ -344,15 +356,10 @@ def _window_cause(reason: str) -> _Cause:
 
 def _max_lag_holds(ctx: _Ctx, task_id: str, src: str, start: int) -> bool:
     duration = ctx.compiled.windows[task_id].duration
-    src_row = ctx.rows[src]
     for edge in ctx.program.dependencies:
         if edge.dst_task_id != task_id or edge.src_task_id != src or not edge.hard or edge.max_lag_wd is None:
             continue
-        if src_row.status is TaskStatus.DONE:
-            anchor = ctx.compiled.fixed_anchor[src]
-            value = (anchor[1] if anchor_is_end_src(edge.type) else anchor[0]) or 0
-        else:
-            value = src_row.end_index if anchor_is_end_src(edge.type) else src_row.start_index
+        value = _source_anchor(ctx, src, edge.type)
         bound = value + edge.max_lag_wd - (duration if anchor_is_end_dst(edge.type) else 0)
         if bound == start:
             return True
@@ -576,14 +583,28 @@ def _chain(ctx: _Ctx, task_id: str, depth: int = 40) -> list[str]:
 def counterfactual(
     program: OKRProgram, result: PlanResult, task_id: str, config: SolveConfig | None = None
 ) -> dict[str, Any]:
-    """Re-solve with ``task_id`` kept at its approved start; report KPI deltas."""
-    config = config or SolveConfig(time_limit_s=10)
+    """Re-solve with ``task_id`` kept at its approved start; report KPI deltas.
+
+    The re-solve is the plan's own: its objective and solver settings (with a
+    10 s limit unless ``config`` is given) and its scenario levers, so the
+    difference comes from keeping the task, not from a change of objective,
+    capacity reserve or finish caps.
+    """
+    config = config or _stored_config(result)
     row = result.task(task_id)
     compiled = compile_program(program)
     if row.shift_wd is None or task_id not in compiled.windows:
         return {"task_id": task_id, "applicable": False}
     ref = row.start_index - row.shift_wd
-    keep = Adjustments(extra_lo={task_id: ref}, extra_hi={task_id: ref + compiled.windows[task_id].duration})
+    levers = adjustments_of(result)
+    end = ref + compiled.windows[task_id].duration
+    keep = Adjustments(
+        extra_lo={**levers.extra_lo, task_id: max(ref, levers.extra_lo.get(task_id, ref))},
+        extra_hi={**levers.extra_hi, task_id: min(end, levers.extra_hi.get(task_id, end))},
+        capacity_scale=dict(levers.capacity_scale),
+        due_override=levers.due_override,
+        ignore_due_projects=levers.ignore_due_projects,
+    )
     alt = plan(program, config, scenario_id=f"cf:{task_id}", label="контрфакт", adjustments=keep)
     out: dict[str, Any] = {
         "task_id": task_id,
@@ -617,6 +638,19 @@ def counterfactual(
             "(невыполнимость не доказана)"
         )
     return out
+
+
+def _stored_config(result: PlanResult) -> SolveConfig:
+    """The solver settings stored with ``result``, with the 10 s counterfactual limit."""
+    config = result.evidence.get("config")
+    solve = config.get("solve") if isinstance(config, dict) else None
+    if not isinstance(solve, dict):
+        return SolveConfig(time_limit_s=10)
+    known = {name for name in SolveConfig.__dataclass_fields__ if name != "time_limit_s"}
+    try:
+        return SolveConfig(time_limit_s=10, **{key: value for key, value in solve.items() if key in known})
+    except (TypeError, ValueError):
+        return SolveConfig(time_limit_s=10)
 
 
 def attach_counterfactuals(
@@ -854,17 +888,44 @@ def _witness_text(witness: list[dict[str, Any]], *, minimal: bool = True) -> str
     return ". ".join(part for part in parts if part)
 
 
+def _earliest_finish(program: OKRProgram, task_id: str, config: SolveConfig) -> date | None:
+    """The earliest finish of ``task_id`` the solver finds when that finish is the whole objective.
+
+    Every soft date is dropped and the task gets a due date at the status date,
+    so the kernel's tardiness is the task's own finish; hard constraints stay.
+    The earliest possible finish when the solve is OPTIMAL, otherwise a date
+    the solver reached. ``None`` without an accepted plan.
+    """
+    data = program.model_dump()
+    for row in data["tasks"]:
+        row["due_date"] = None
+    for row in data["projects"]:
+        row["due_date"] = None
+    bare = OKRProgram.model_validate(data)
+    found = plan(
+        bare,
+        SolveConfig(time_limit_s=config.time_limit_s, objective="due"),
+        adjustments=Adjustments(due_override={task_id: 0}),
+    )
+    return found.task(task_id).finish if found.outcome.ok else None
+
+
 def _needed_relaxation(program: OKRProgram, item: Requirement, config: SolveConfig) -> dict[str, Any]:
     out: dict[str, Any] = {"kind": item.kind, "ref": item.ref, "text": item.text}
     if item.kind not in ("deadline", "project_deadline"):
         return out
-    relaxed = plan(relax(program, [item]), SolveConfig(time_limit_s=config.time_limit_s, objective="due"))
+    without = relax(program, [item])
+    relaxed = plan(without, SolveConfig(time_limit_s=config.time_limit_s, objective="due"))
     if not relaxed.outcome.ok:
         out["alone_sufficient"] = False if relaxed.outcome.claim.value == "INFEASIBLE" else None
         return out
     if item.kind == "deadline":
         task_id = item.ref.removesuffix(_LATEST_SUFFIX)
         finish: date = relaxed.task(task_id).finish
+        # That plan weighs every other date, not this task's: ask for the task's own earliest finish.
+        earliest = _earliest_finish(without, task_id, config)
+        if earliest is not None and earliest < finish:
+            finish = earliest
         bound = program.task(task_id)
         target = bound.latest_finish if item.ref.endswith(_LATEST_SUFFIX) else bound.deadline
     else:

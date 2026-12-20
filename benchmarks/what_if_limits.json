@@ -1,0 +1,74 @@
+{
+ "measured_on": "2026-12-20",
+ "kernel_commit": "d4837ab395170f786fae40791ceda9fc4c9b191d",
+ "program": "out/demo/program.json",
+ "seed": 7,
+ "what_if": {
+  "label": "второй стенд TS-1",
+  "add_capacity": {
+   "stand-1": 1
+  }
+ },
+ "rows": [
+  {
+   "scenario": "A",
+   "time_limit_s": 8,
+   "claim": "OPTIMAL",
+   "ok": true,
+   "program_finish": "2028-11-01",
+   "tardiness_wd": 142,
+   "moved_tasks": 78,
+   "seconds": 12.4
+  },
+  {
+   "scenario": "E1",
+   "time_limit_s": 8,
+   "claim": "FEASIBLE",
+   "ok": true,
+   "program_finish": "2028-12-21",
+   "tardiness_wd": 113,
+   "moved_tasks": 74,
+   "seconds": 6.0
+  },
+  {
+   "scenario": "A",
+   "time_limit_s": 60,
+   "claim": "OPTIMAL",
+   "ok": true,
+   "program_finish": "2028-11-01",
+   "tardiness_wd": 142,
+   "moved_tasks": 78,
+   "seconds": 20.4
+  },
+  {
+   "scenario": "E1",
+   "time_limit_s": 60,
+   "claim": "OPTIMAL",
+   "ok": true,
+   "program_finish": "2028-12-21",
+   "tardiness_wd": 89,
+   "moved_tasks": 81,
+   "seconds": 20.7
+  },
+  {
+   "scenario": "A",
+   "time_limit_s": 300,
+   "claim": "OPTIMAL",
+   "ok": true,
+   "program_finish": "2028-11-01",
+   "tardiness_wd": 142,
+   "moved_tasks": 78,
+   "seconds": 20.4
+  },
+  {
+   "scenario": "E1",
+   "time_limit_s": 300,
+   "claim": "OPTIMAL",
+   "ok": true,
+   "program_finish": "2028-12-21",
+   "tardiness_wd": 89,
+   "moved_tasks": 81,
+   "seconds": 20.7
+  }
+ ]
+}

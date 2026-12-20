@@ -31,7 +31,7 @@ from synaps_programplan.edits import check_moves, repair_with_moves
 from synaps_programplan.evidence import fingerprint
 from synaps_programplan.explanations import attach_counterfactuals, explain, infeasibility_witness
 from synaps_programplan.io import file_sha256, load_plan, load_program, save_plan, save_program
-from synaps_programplan.io.excel import read_excel, write_template
+from synaps_programplan.io.excel import TEMPLATE_SHEETS, read_excel, write_template
 from synaps_programplan.io.mpp import read_mpp
 from synaps_programplan.io.mspdi import ImportReport, read_mspdi, write_plan_mspdi
 from synaps_programplan.io.plan_excel import write_plan_excel
@@ -41,7 +41,7 @@ from synaps_programplan.merge import merge_projects, read_aliases_csv, read_link
 from synaps_programplan.model import OKRProgram, Provenance, ProvenanceKind
 from synaps_programplan.montecarlo import DEFAULT_RUNS, RiskResult, simulate
 from synaps_programplan.planner import SolveConfig, plan
-from synaps_programplan.publish import attestation_error, require_attestation
+from synaps_programplan.publish import attestation_error
 from synaps_programplan.report import build_report
 from synaps_programplan.result import PlanResult, Severity
 from synaps_programplan.scenarios import WhatIf, compare, program_for_plan, run_scenarios
@@ -220,7 +220,7 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 def cmd_template(args: argparse.Namespace) -> int:
     write_template(args.out)
-    _print({"out": str(args.out), "sheets": 10})
+    _print({"out": str(args.out), "sheets": len(TEMPLATE_SHEETS)})
     return 0
 
 
@@ -300,6 +300,12 @@ def cmd_check(args: argparse.Namespace) -> int:
 def cmd_replan(args: argparse.Namespace) -> int:
     program = load_program(args.program)
     base = load_plan(args.plan)
+    # The edited plan keeps the dates of this one: like check and export, a plan the gate refuses is
+    # "no accepted plan" (1), whatever the outcome stored in it says.
+    rejected = attestation_error(program, base)
+    if rejected:
+        _print({"error": rejected})
+        return 1
     moves = _moves(args.moves)
     unknown = sorted(set(moves) - {row.task_id for row in base.tasks})
     if unknown:
@@ -563,6 +569,12 @@ def cmd_export(args: argparse.Namespace) -> int:
 def cmd_repair(args: argparse.Namespace) -> int:
     program = load_program(args.program)
     previous = load_plan(args.plan)
+    # Its dates become the actual dates and the baseline of the new program: a plan the gate refuses
+    # (edited, unsigned where plans are signed, or of another program) must not become history.
+    rejected = attestation_error(program, previous)
+    if rejected:
+        _print({"error": rejected})
+        return 1
     rolled = roll_forward(program, previous, args.status_date, freeze_wd=args.freeze_wd)
     disruption = Disruption(
         delay_wd=dict(_pair(item) for item in args.delay),
@@ -593,7 +605,11 @@ def _unavailable(text: str) -> tuple[str, date, date]:
 def cmd_risk(args: argparse.Namespace) -> int:
     program = load_program(args.program)
     accepted = load_plan(args.plan)
-    require_attestation(program, accepted)
+    # Like check and export: a plan the gate refuses is "no accepted plan" (1), not an input error (2).
+    rejected = attestation_error(program, accepted)
+    if rejected:
+        _print({"error": rejected})
+        return 1
     report = simulate(program, accepted, runs=args.runs, seed=args.seed)
     payload = report.as_dict()
     if args.out:

@@ -16,6 +16,7 @@ records its hash in requirements-hashed.txt.
 
 from __future__ import annotations
 
+import argparse
 import importlib.metadata as metadata
 import json
 import platform
@@ -61,7 +62,12 @@ def runtime_closure(root: str, extras: tuple[str, ...]) -> dict[str, tuple[metad
     return found
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    # No options: the parser only answers --help instead of rewriting the delivery files.
+    argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        epilog="Writes requirements.lock and sbom.cdx.json in the repository root.",
+    ).parse_args(argv)
     closure = runtime_closure(PRODUCT, EXTRAS)
     installed_kernel = closure.get(KERNEL)
     if installed_kernel is None:

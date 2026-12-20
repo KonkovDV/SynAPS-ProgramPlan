@@ -266,6 +266,7 @@ def cpm_inputs(program: OKRProgram, axis: WorkdayAxis) -> CpmInputs:
         # days ago, ``left`` of them still to go (not its full duration from today).
         lower[task_id] = -elapsed
         durations[task_id] = elapsed + left
+    _finished_link_bounds(program, tasks, lower, set(started))
     constraints = start_constraints(program, tasks, durations, set(started))
     upper: dict[str, int] = {}
     projects = {project.id: project for project in program.projects}
@@ -343,6 +344,34 @@ def _deadline_risk(
     finish = axis.event_date(min(result.finish, len(axis))) if tasks else None
     critical = sorted(t for t in result.critical if durations[t] > 0)
     return out, finish, critical, risk
+
+
+def _finished_link_bounds(
+    program: OKRProgram, tasks: dict[str, Task], lower: dict[str, int], started: set[str]
+) -> None:
+    """Links from finished work raise the earliest start of open work, as in the compiler.
+
+    The finished task is not in the network any more, so its end (or start) is a
+    fixed point before the status date and a link from it is a lower bound on
+    its successor (``compiler._apply_fixed_bound``). Work already started keeps
+    its actual start, so a link into its start is history.
+    """
+    counter = DayCounter(program_calendar(program))
+    base = counter.ordinal_on_or_after(program.program.planning_start)
+    finished = {task.id: task for task in program.tasks if task.status is TaskStatus.DONE}
+    for edge in program.dependencies:
+        source = finished.get(edge.src_task_id)
+        target = tasks.get(edge.dst_task_id)
+        if not edge.hard or source is None or target is None or edge.dst_task_id in started:
+            continue
+        assert source.actual_start is not None and source.actual_finish is not None
+        end = counter.boundary_after(source.actual_finish) - base
+        start = end if source.duration_wd == 0 else counter.ordinal_on_or_after(source.actual_start) - base
+        value = end if edge.type in (DependencyType.FS, DependencyType.FF) else start
+        bound = value + edge.lag_wd
+        if edge.type in (DependencyType.FF, DependencyType.SF):
+            bound -= target.duration_wd
+        lower[target.id] = max(lower[target.id], bound)
 
 
 def _started_spans(program: OKRProgram, tasks: dict[str, Task]) -> dict[str, tuple[int, int]]:

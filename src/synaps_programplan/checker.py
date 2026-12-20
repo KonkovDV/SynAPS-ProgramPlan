@@ -37,6 +37,8 @@ class _Ctx:
         self.planning_start = program.program.planning_start
         self.base = self.counter.ordinal_on_or_after(self.planning_start)
         self.refs = program.reference_dates()
+        # Tasks no hard link leaves: the terminal work of an OKR, which its planned date applies to.
+        self.leaves = set(self.tasks) - {edge.src_task_id for edge in program.dependencies if edge.hard}
 
     def start_anchor(self, task: Task, row: TaskPlan) -> int:
         if task.duration_wd == 0:
@@ -54,9 +56,9 @@ def check_plan(program: OKRProgram, plan: list[TaskPlan]) -> list[Violation]:
     for task_id, row in rows.items():
         _check_task(ctx, ctx.tasks[task_id], row, violations)
     _check_dependencies(ctx, rows, violations)
-    _check_changeover(ctx, rows, violations)
-    _check_capacity(ctx, rows, violations)
-    _check_skills(ctx, rows, violations)
+    leads = _check_changeover(ctx, rows, violations)
+    _check_capacity(ctx, rows, violations, leads)
+    _check_skills(ctx, rows, violations, leads)
     _check_readiness(ctx, rows, violations)
     return violations
 
@@ -162,7 +164,10 @@ def _check_task(ctx: _Ctx, task: Task, row: TaskPlan, out: list[Violation]) -> N
                 task_ids=ids,
             )
         )
-    if task.duration_wd > 0 and not ctx.calendar.is_workday(row.start):
+    # The start of started work is its actual start: history, held to it above. Work begun on a
+    # weekend or a holiday (a working day in the source plan's calendar) is not a broken calendar.
+    started = task.status is TaskStatus.IN_PROGRESS
+    if task.duration_wd > 0 and not started and not ctx.calendar.is_workday(row.start):
         out.append(
             Violation(
                 code="CALENDAR_BROKEN",
@@ -288,6 +293,17 @@ def _check_task(ctx: _Ctx, task: Task, row: TaskPlan, out: list[Violation]) -> N
                 details={"late_wd": late},
             )
         )
+    elif project.due_date is not None and task.id in ctx.leaves and row.finish > project.due_date:
+        late = ctx.counter.boundary_after(row.finish) - ctx.counter.boundary_after(project.due_date)
+        out.append(
+            Violation(
+                code="DUE_MISSED",
+                severity=Severity.KPI,
+                message=f"task {task.id} is {late} wd past the due date {project.due_date} of its OKR",
+                task_ids=ids,
+                details={"late_wd": late, "project_id": project.id},
+            )
+        )
 
 
 def _start_date(task: Task, row: TaskPlan) -> date:
@@ -383,16 +399,23 @@ def _occupancy(ctx: _Ctx, task: Task, row: TaskPlan) -> tuple[int, int] | None:
     return (start, end) if end > start else None
 
 
-def _check_changeover(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) -> None:
+def _check_changeover(
+    ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]
+) -> dict[str, tuple[int, int]]:
     """A stand with a changeover matrix runs one job at a time, as the kernel runs it.
 
     Each job starts after the job that ends last before it, plus the changeover
     from that job's state to its own (none for the same state); that gap is not
     work. Two jobs at once are a gap below zero, whatever the capacity of the
     stand and whatever their states.
+
+    Returns the changeover of each job that has one, ``[start - changeover, start)``
+    in working-day ordinals: the kernel books every resource of the job over it
+    (the stand, its people), so the capacity checks count it as well.
     """
+    leads: dict[str, tuple[int, int]] = {}
     if not ctx.program.changeovers:
-        return
+        return leads
     states = {row.id: row for row in ctx.program.stand_states}
     stands = {row.resource_id for row in ctx.program.changeovers}
     groups: dict[str, list[tuple[Task, int, int]]] = defaultdict(list)
@@ -410,6 +433,8 @@ def _check_changeover(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]
             required = required_changeover(
                 ctx.program, resource_id, last.stand_state_id or "", task.stand_state_id or ""
             )
+            if required > 0 and task.status is not TaskStatus.IN_PROGRESS:
+                leads[task.id] = (start - required, start)
             if start - last_end < required:
                 out.append(
                     Violation(
@@ -445,9 +470,12 @@ def _check_changeover(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]
                     )
             if end >= last_end:
                 last, last_end = task, end
+    return leads
 
 
-def _check_capacity(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) -> None:
+def _check_capacity(
+    ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation], leads: dict[str, tuple[int, int]]
+) -> None:
     loads: dict[str, list[Load]] = defaultdict(list)
     hi = ctx.base
     for task_id, row in rows.items():
@@ -456,11 +484,13 @@ def _check_capacity(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) 
         if span is None:
             continue
         hi = max(hi, span[1])
+        spans = [span, leads[task_id]] if task_id in leads else [span]
         for demand in task.demands_for(row.mode_code):
             resource_id = demand.resource_id or row.bound.get(demand.skill_id or "")
             if resource_id is None:
                 continue
-            loads[resource_id].append(Load(start=span[0], end=span[1], units=demand.units, ref=task_id))
+            for start, end in spans:
+                loads[resource_id].append(Load(start=start, end=end, units=demand.units, ref=task_id))
     resources = {resource.id: resource for resource in ctx.program.resources}
     for resource_id, rows_for in loads.items():
         resource = resources.get(resource_id)
@@ -501,7 +531,9 @@ def _availability(ctx: _Ctx, resource_id: str, lo: int, hi: int) -> list[int]:
     return out
 
 
-def _check_skills(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) -> None:
+def _check_skills(
+    ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation], leads: dict[str, tuple[int, int]]
+) -> None:
     """Every skill demand of planned work names one person who has the skill and the capacity.
 
     A department pool that holds the demand is not enough: three 0.6-FTE jobs
@@ -510,7 +542,7 @@ def _check_skills(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) ->
     """
     resources = {resource.id: resource for resource in ctx.program.resources}
     if not skill_pool_conflicts(ctx.program):
-        _check_skill_pools(ctx, rows, out)
+        _check_skill_pools(ctx, rows, out, leads)
     for task_id, row in rows.items():
         task = ctx.tasks[task_id]
         if task.status is TaskStatus.DONE or task.duration_wd == 0:
@@ -542,7 +574,9 @@ def _check_skills(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) ->
                 )
 
 
-def _check_skill_pools(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) -> None:
+def _check_skill_pools(
+    ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation], leads: dict[str, tuple[int, int]]
+) -> None:
     """Exact pools: all demands of a skill fit the summed daily availability of its members."""
     members: dict[str, list[str]] = defaultdict(list)
     for resource in ctx.program.resources:
@@ -556,11 +590,11 @@ def _check_skill_pools(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation
         if span is None:
             continue
         hi = max(hi, span[1])
+        spans = [span, leads[task_id]] if task_id in leads else [span]
         for demand in task.demands_for(row.mode_code):
             if demand.skill_id is not None:
-                loads[demand.skill_id].append(
-                    Load(start=span[0], end=span[1], units=demand.units, ref=task_id)
-                )
+                for start, end in spans:
+                    loads[demand.skill_id].append(Load(start=start, end=end, units=demand.units, ref=task_id))
     for skill_id, skill_loads in loads.items():
         profiles = [_availability(ctx, rid, ctx.base, hi) for rid in members.get(skill_id, [])]
         available = [sum(day) for day in zip(*profiles, strict=True)] if profiles else [0] * (hi - ctx.base)

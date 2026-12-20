@@ -204,6 +204,15 @@ class Task(_Strict):
                 raise ValueError(f"task {self.id} duration_wd must be the shortest mode ({shortest})")
         if self.status is TaskStatus.DONE and (self.actual_start is None or self.actual_finish is None):
             raise ValueError(f"DONE task {self.id} needs actual_start and actual_finish")
+        if (
+            self.actual_start is not None
+            and self.actual_finish is not None
+            and self.actual_finish < self.actual_start
+        ):
+            raise ValueError(
+                f"task {self.id} has actual_finish {self.actual_finish} "
+                f"before actual_start {self.actual_start}"
+            )
         if self.status is TaskStatus.IN_PROGRESS and self.actual_start is None:
             raise ValueError(f"IN_PROGRESS task {self.id} needs actual_start")
         if self.percent_complete is not None:
@@ -571,6 +580,7 @@ class OKRProgram(_Strict):
                     issues.append(f"risk driver {driver.id} references unknown task {task_id}")
         _identity_issues(issues, self, projects, tasks, resources)
         _stand_issues(issues, self, resources)
+        _actual_date_issues(issues, self)
         if issues:
             raise ValueError("; ".join(issues))
         issues.extend(_graph_issues(self))
@@ -747,6 +757,29 @@ def _identity_issues(
             issues.append(
                 f"task {task.id} names test article {named.id} "
                 f"but does not occupy resource {named.resource_id}"
+            )
+
+
+def _actual_date_issues(issues: list[str], program: OKRProgram) -> None:
+    """Actual dates are the past: work cannot have started or finished after the status date.
+
+    The plan holds started work to its actual start and runs the rest from the
+    status date, so a start after that date would print a task that ends before
+    it starts; finished work is not booked on any resource, so a finish after it
+    would hide a busy stand or person from the check.
+    """
+    status = program.program.planning_start
+    for task in program.tasks:
+        if task.status is TaskStatus.PLANNED:
+            continue
+        if task.actual_start is not None and task.actual_start > status:
+            issues.append(
+                f"task {task.id} ({task.status.value}) has actual_start {task.actual_start} "
+                f"after the status date {status}"
+            )
+        if task.status is TaskStatus.DONE and task.actual_finish is not None and task.actual_finish > status:
+            issues.append(
+                f"task {task.id} (DONE) has actual_finish {task.actual_finish} after the status date {status}"
             )
 
 

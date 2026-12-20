@@ -4,7 +4,8 @@
 #   install -m 0644 synaps-programplan-workbench.service /etc/systemd/system/
 #   install -d -m 0755 /etc/synaps-programplan
 #   install -m 0644 workbench.conf /etc/synaps-programplan/
-#   install -m 0600 secrets.env.example /etc/synaps-programplan/secrets.env   # и заполнить
+#   install -m 0600 secrets.env.example /etc/synaps-programplan/secrets.env   # и заполнить: без
+#   токенов или секрета прокси служба не запускается
 #   systemctl daemon-reload && systemctl enable --now synaps-programplan-workbench
 #
 # Служба слушает только адрес петли; TLS и корпоративный вход делает обратный прокси контура.
@@ -20,7 +21,10 @@ User=synaps-programplan
 Group=synaps-programplan
 # Paths and the address (0644), then the tokens, the proxy secret and the keys (0600, root only).
 EnvironmentFile=/etc/synaps-programplan/workbench.conf
-EnvironmentFile=-/etc/synaps-programplan/secrets.env
+EnvironmentFile=/etc/synaps-programplan/secrets.env
+# Without tokens or the proxy secret every request from loopback is the local planner, and behind
+# a proxy on this host every request comes from loopback: the service does not start that way.
+ExecStartPre=/bin/sh -c 'test -n "$${SYNAPS_PROGRAMPLAN_TOKENS}$${SYNAPS_PROGRAMPLAN_PROXY_SECRET}" || { echo "secrets.env sets neither SYNAPS_PROGRAMPLAN_TOKENS nor SYNAPS_PROGRAMPLAN_PROXY_SECRET" >&2; exit 1; }'
 StateDirectory=synaps-programplan
 StateDirectoryMode=0750
 WorkingDirectory=/var/lib/synaps-programplan

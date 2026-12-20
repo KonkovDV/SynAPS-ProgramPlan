@@ -1,6 +1,7 @@
 # Вычислительный HTTP SynAPS-ProgramPlan (/analyze, /solve, /check, /risk) как служба systemd.
 # Ничего не хранит. Установка — как у рабочего места, docs/admin-guide.md, раздел «Служба systemd».
 # Каждый расчёт идёт в отдельном процессе с потолком памяти SYNAPS_PROGRAMPLAN_MEMORY_MB.
+# Токены — в своём файле api-secrets.env: ключей подписи плана и журнала у сервиса нет, план он не подписывает.
 
 [Unit]
 Description=SynAPS-ProgramPlan computation service: analyze, solve, check, risk
@@ -11,7 +12,11 @@ After=network.target
 Type=exec
 User=synaps-programplan
 Group=synaps-programplan
-EnvironmentFile=-/etc/synaps-programplan/secrets.env
+# Its own tokens (0600, root only). The signing keys stay with the workbench at the planner's desk.
+EnvironmentFile=/etc/synaps-programplan/api-secrets.env
+# A proxy on this host that adds no forwarding header and passes Host 127.0.0.1 looks local:
+# without tokens every request through it would be answered, so the service does not start that way.
+ExecStartPre=/bin/sh -c 'test -n "$${SYNAPS_PROGRAMPLAN_TOKENS}" || { echo "api-secrets.env does not set SYNAPS_PROGRAMPLAN_TOKENS" >&2; exit 1; }'
 Environment=SYNAPS_PROGRAMPLAN_MEMORY_MB=4096
 Environment=SYNAPS_PROGRAMPLAN_MAX_JOBS=2
 Environment=SYNAPS_PROGRAMPLAN_RATE_PER_MIN=60

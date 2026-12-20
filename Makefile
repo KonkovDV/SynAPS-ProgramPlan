@@ -3,13 +3,14 @@ IMAGE ?= synaps-programplan:0.1.0
 DEMO_DIR ?= out/demo
 
 .PHONY: help install check lint types test test-signed evidence claims links site site-check \
-	demo demo-check wheelhouse delivery os-check image image-smoke hooks clean
+	demo demo-check wheelhouse hashes delivery os-check image image-smoke hooks clean
 
 help:
 	@echo "make install       the product with the dev, api and mpp extras (Java 17 for MPP)"
 	@echo "make check         everything the ci workflow checks, in the same order"
 	@echo "make demo          the demonstration in $(DEMO_DIR), then demo-check against evidence.json"
-	@echo "make wheelhouse    the offline wheelhouse for Linux, Python 3.11 and 3.12"
+	@echo "make wheelhouse    the offline wheelhouse for Linux, Python 3.11 and 3.12, hashes checked"
+	@echo "make hashes        a new delivery: requirements-hashed.txt for Linux and Windows, 3.11 and 3.12"
 	@echo "make os-check      offline install on Astra Linux SE 1.8 and RED OS (Docker, wheelhouse)"
 	@echo "make image         the container image on Astra Linux SE 1.8 (wheelhouse)"
 	@echo "make image-smoke   the image without network, read-only: doctor and the demonstration"
@@ -59,8 +60,14 @@ demo-check:
 	SynAPS-ProgramPlan doctor --demo $(DEMO_DIR)
 	$(PYTHON) scripts/build_evidence.py --check --demo-dir $(DEMO_DIR)
 
+# The offline wheelhouse for Linux, Python 3.11 and 3.12: every wheel must carry a hash already in
+# requirements-hashed.txt and requirements-pip.txt, which stay as they are.
 wheelhouse:
-	$(PYTHON) scripts/fetch_wheelhouse.py --target linux-cp311 --target linux-cp312
+	$(PYTHON) scripts/fetch_wheelhouse.py --target linux-cp311 --target linux-cp312 --check
+
+# A new delivery: rewrite requirements-hashed.txt and requirements-pip.txt for all four targets.
+hashes:
+	$(PYTHON) scripts/fetch_wheelhouse.py
 
 # requirements.lock and sbom.cdx.json from the installed product (docs/admin-guide.md, section 5).
 delivery:

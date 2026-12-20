@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 from pathlib import Path
 
 from synaps_programplan.model import OKRProgram
@@ -44,4 +45,10 @@ def load_plan(path: Path) -> PlanResult:
 
 
 def save_plan(plan: PlanResult, path: Path) -> None:
-    path.write_text(sealed_json(plan, indent=1), encoding="utf-8")
+    """Write the plan whole or not at all: a save cut short leaves the previous file."""
+    temporary = path.with_name(f".{path.name}.tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        handle.write(sealed_json(plan, indent=1))
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)

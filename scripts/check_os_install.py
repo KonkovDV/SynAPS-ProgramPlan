@@ -21,7 +21,9 @@ For each system the script:
    infeasible date must match; a FEASIBLE plan found within the 8 s limit, and the
    risk figures computed from plan A, may differ on another machine and are notes;
 4. reads the exported MS Project XML of the demonstration through MPXJ, writes it as
-   MPX and imports that file, so Java, JPype and MPXJ are exercised on the system.
+   MPX and imports that file, so Java, JPype and MPXJ are exercised on the system;
+5. checks the units of deploy/systemd with the system's own systemd: ``systemd-analyze
+   verify`` and, where the version has it, ``systemd-analyze security --offline``.
 
 A container shares the kernel of the host: what it checks is the user space of
 the system (glibc, the Python and Java packages of its repository), not the kernel
@@ -72,7 +74,7 @@ SYSTEMS: tuple[System, ...] = (
         "registry.astralinux.ru/library/astra/ubi18"
         "@sha256:786169c9a41bfd3de0f5096f7c9e392abc0514284f780f15f6d2192658fa917a",
         "apt",
-        ("python3", "python3-venv", "openjdk-17-jre-headless"),
+        ("python3", "python3-venv", "openjdk-17-jre-headless", "systemd"),
         "python3",
     ),
     System(
@@ -80,7 +82,7 @@ SYSTEMS: tuple[System, ...] = (
         "RED OS 8",
         "registry.red-soft.ru/ubi8/ubi@sha256:971b22365e041cb977021bcf4dd8cde749c7b125b6e24dad8a6066f7203e7974",
         "dnf",
-        ("python3", "java-17-openjdk-headless"),
+        ("python3", "java-17-openjdk-headless", "systemd"),
         "python3",
     ),
     System(
@@ -88,7 +90,7 @@ SYSTEMS: tuple[System, ...] = (
         "RED OS 8, python3.12",
         "registry.red-soft.ru/ubi8/ubi@sha256:971b22365e041cb977021bcf4dd8cde749c7b125b6e24dad8a6066f7203e7974",
         "dnf",
-        ("python3.12", "java-17-openjdk-headless"),
+        ("python3.12", "java-17-openjdk-headless", "systemd"),
         "python3.12",
     ),
     System(
@@ -96,7 +98,7 @@ SYSTEMS: tuple[System, ...] = (
         "RED OS 7.3",
         "registry.red-soft.ru/ubi7/ubi@sha256:0f3dab0b27ec4b4f8b23fbe083792eb9672c2359cb6df4179fe9eb3b63dd18e3",
         "dnf",
-        ("python3.11", "java-17-openjdk-headless"),
+        ("python3.11", "java-17-openjdk-headless", "systemd"),
         "python3.11",
     ),
 )
@@ -256,6 +258,58 @@ print(jpype.java.lang.System.getProperty("java.version"))
 """
 
 
+UNITS = ("synaps-programplan-workbench.service", "synaps-programplan-api.service")
+
+
+def _systemd_units() -> dict[str, Any]:
+    """The units of deploy/systemd as the system's systemd reads them (no systemd needs to run)."""
+    analyze = shutil.which("systemd-analyze")
+    if analyze is None:
+        return {"available": False}
+    version = subprocess.run(["systemctl", "--version"], capture_output=True, text=True).stdout.split()
+    nologin = "/usr/sbin/nologin" if Path("/usr/sbin/nologin").exists() else "/sbin/nologin"
+    subprocess.run(
+        [
+            "useradd",
+            "--system",
+            "--no-create-home",
+            "--home-dir",
+            "/nonexistent",
+            "--shell",
+            nologin,
+            "synaps-programplan",
+        ],
+        capture_output=True,
+    )
+    Path("/etc/synaps-programplan").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile("/src/deploy/systemd/workbench.conf", "/etc/synaps-programplan/workbench.conf")
+    paths = []
+    for unit in UNITS:
+        target = Path("/etc/systemd/system") / unit
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f"/src/deploy/systemd/{unit}", target)
+        paths.append(str(target))
+    verify = subprocess.run([analyze, "verify", *paths], capture_output=True, text=True)
+    ours = [line for line in verify.stderr.splitlines() if "synaps-programplan" in line]
+    result: dict[str, Any] = {
+        "available": True,
+        "version": version[1] if len(version) > 1 else None,
+        "verify_exit": verify.returncode,
+        "verify_messages": ours,
+        "exposure": {},
+    }
+    for unit, path in zip(UNITS, paths, strict=True):
+        security = subprocess.run(
+            [analyze, "security", "--offline=yes", path], capture_output=True, text=True
+        )
+        level = None
+        for line in (security.stdout + security.stderr).splitlines():
+            if "Overall exposure level" in line:
+                level = line.split(":", 1)[1].split()[0]
+        result["exposure"][unit] = level if security.returncode == 0 else None
+    return result
+
+
 def inside() -> int:
     out = Path("/out")
     record: dict[str, Any] = {"steps": [], "failures": [], "notes": []}
@@ -315,6 +369,7 @@ def inside() -> int:
         if name == "venv_pip_version":
             record["venv_pip"] = proc.stdout.split()[1]
     record["pip"] = _step(record, "pip_version", [*pip, "--version"]).stdout.split()[1]
+    record["systemd"] = _systemd_units()
     doctor = _step(record, "doctor", [cli, "doctor"])
     record["doctor_ready"] = doctor.returncode == 0 and bool(json.loads(doctor.stdout or "{}").get("ready"))
     evidence = json.loads(Path("/src/evidence.json").read_text(encoding="utf-8"))

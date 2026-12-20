@@ -34,10 +34,11 @@ from synaps_programplan.signing import signature_error
 
 # Solver settings -> the solver configuration the planner runs for them.
 _SOLVER_CONFIG = {"cpsat": "CPSAT-30", "greedy": "GREED"}
-# Accepted claim -> the kernel statuses the planner gives it for.
+# Accepted claim -> the kernel statuses the planner gives it for. FEASIBLE also follows an
+# optimal status: the windows edge mode solves raised windows, which prove no optimum.
 _CLAIM_STATUS = {
     Claim.OPTIMAL: ("cpsat", {"optimal"}),
-    Claim.FEASIBLE: ("cpsat", {"feasible"}),
+    Claim.FEASIBLE: ("cpsat", {"feasible", "optimal"}),
     Claim.HEURISTIC_FEASIBLE: ("greedy", {"feasible", "optimal"}),
 }
 

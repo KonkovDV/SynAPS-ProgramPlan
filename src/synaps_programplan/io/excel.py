@@ -113,6 +113,9 @@ _SHEETS: dict[str, list[str]] = {
 }
 
 
+TEMPLATE_SHEETS: tuple[str, ...] = tuple(_SHEETS)
+
+
 def write_template(path: Path) -> None:
     """Header row plus one commented example, so a planner sees every column."""
     book = Workbook()
