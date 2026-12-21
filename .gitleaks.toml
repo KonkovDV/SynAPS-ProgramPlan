@@ -12,3 +12,12 @@ regexes = [
   '''ci-signing-check''',
   '''make-signing-check''',
 ]
+
+[[allowlists]]
+description = "Ключи систем в записи проверки установки без сети (redos-8-py3.12, astra-se-1.8): имена систем, секретом не являются"
+condition = "AND"
+paths = ['''^benchmarks/os_install\.json$''']
+regexTarget = "match"
+regexes = [
+  '''key": "(astra-se|redos)-[0-9][0-9a-z.-]*"''',
+]
