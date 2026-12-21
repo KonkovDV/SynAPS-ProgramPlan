@@ -49,6 +49,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.routing import Match, Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from synaps_programplan.auth import LOCAL, Principal, TokenStore
@@ -240,12 +241,23 @@ def _authenticate(request: Request) -> tuple[Principal | None, JSONResponse | No
     return LOCAL, None
 
 
-def _forbidden(principal: Principal, scope: Scope) -> JSONResponse | None:
-    """403 when the caller's role may not run the computation of this path."""
-    action = _PATH_ACTIONS.get(scope["path"]) if scope["method"] == "POST" else None
-    if action is None or principal.may(action):
+def _computation(scope: Scope) -> str | None:
+    """Path of the computation this request starts, None when it starts none.
+
+    The router itself is asked. It strips ``root_path`` (``uvicorn --root-path``) before it picks an
+    endpoint, so the raw path of the request may differ from the path of the endpoint that answers.
+    """
+    for route in app.routes:
+        if isinstance(route, Route) and route.matches(scope)[0] is Match.FULL:
+            return route.path if route.path in _PATH_ACTIONS else None
+    return None
+
+
+def _forbidden(principal: Principal, computation: str | None) -> JSONResponse | None:
+    """403 when the caller's role may not run this computation."""
+    if computation is None or principal.may(_PATH_ACTIONS[computation]):
         return None
-    detail = f"role {principal.role.value} may not call {scope['path']}: a plan is made by the planner"
+    detail = f"role {principal.role.value} may not call {computation}: a plan is made by the planner"
     return JSONResponse(status_code=403, content={"detail": detail})
 
 
@@ -303,15 +315,16 @@ class _RequestGate:
         principal, refusal = _authenticate(request)
         # A refused request is counted against its peer address, an accepted one against its user.
         refusal = _too_many_requests(request, principal.user if principal else None) or refusal
+        computation = _computation(scope)
         if refusal is None and principal is not None:
-            refusal = _forbidden(principal, scope)
+            refusal = _forbidden(principal, computation)
         if refusal is None:
             refusal = _declared_body_too_large(request) or _not_json(request)
         if refusal is not None:
             await refusal(scope, receive, send)
             return
         assert principal is not None  # every refusal above returned
-        if scope["method"] != "POST" or scope["path"] not in _PATH_ACTIONS:
+        if computation is None:
             await self.app(scope, _capped(receive), send)
             return
         # The slot is held until the answer is sent: a client that hangs up does not stop the

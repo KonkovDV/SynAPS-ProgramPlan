@@ -12,7 +12,7 @@ from __future__ import annotations
 import csv
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -133,16 +133,16 @@ def merge_projects(
         dependencies.append(link)
 
     starts = [p.start for p in projects if p.start] or [date.today()]
+    status = _status_date(projects, status_date, min(starts), report)
     finishes = [p.finish for p in projects if p.finish] or [max(starts)]
-    statuses = [p.status_date for p in projects if p.status_date]
-    status = status_date or (max(statuses) if statuses else min(starts))
-    horizon = horizon_end or date(max(finishes).year + 3, 12, 28)
+    horizon = horizon_end or date(max(*finishes, status).year + 3, 12, 28)
     program = OKRProgram(
         program=Program(
             id=program_id,
             name=name,
             calendar_id="ru",
-            horizon_start=min(starts),
+            # Plans are often merged before the first of them starts.
+            horizon_start=min(*starts, status),
             horizon_end=horizon,
             status_date=status,
         ),
@@ -155,6 +155,49 @@ def merge_projects(
         provenance=provenance or Provenance(kind=ProvenanceKind.EXPERIMENT, source="mspdi merge"),
     )
     return program, report
+
+
+def _status_date(
+    projects: list[ImportedProject], given: date | None, first: date, report: MergeReport
+) -> date:
+    """The day the remaining work is planned from.
+
+    It is the date given on the command line, else the latest status date the files
+    carry. An actual date after it means that one of the two is wrong (check 9 of
+    DCMA), so neither is moved: the message names the tasks and the option. MS
+    Project writes no status date unless the planner sets one. Then planning starts
+    on the day after the last actual finish, and the report says so.
+    """
+    facts = [
+        (day, f"{task.id} {verb} {day:%d.%m.%Y}")
+        for project in projects
+        for task in project.tasks
+        for day, verb in ((task.actual_start, "начата"), (task.actual_finish, "закончена"))
+        if day is not None
+    ]
+    stated = given or max((p.status_date for p in projects if p.status_date), default=None)
+    if stated is not None:
+        late = sorted(fact for fact in facts if fact[0] > stated)
+        if late:
+            shown = ", ".join(text for _, text in late[:3]) + (f" и ещё {len(late) - 3}" if late[3:] else "")
+            raise ValueError(
+                f"факт позже даты статуса {stated:%d.%m.%Y}: {shown}. Задайте --status-date не раньше "
+                f"{late[-1][0]:%d.%m.%Y} или исправьте факт в исходном плане"
+            )
+        return stated
+    if not facts:
+        return first
+    finished = [task.actual_finish for project in projects for task in project.tasks if task.actual_finish]
+    status = max(first, max(facts)[0], *(day + timedelta(days=1) for day in finished))
+    message = (
+        f"дата статуса в файлах не указана: по последнему факту ({max(facts)[1]}) взята {status:%d.%m.%Y}; "
+        "другую задаёт ключ --status-date"
+    )
+    report.notes.append(message)
+    report.losses.append(
+        ImportLoss(code="STATUS_DATE_ASSUMED", object_id="program", action="approximated", message=message)
+    )
+    return status
 
 
 def _note_similar_names(shared: dict[str, Resource], report: MergeReport) -> None:

@@ -634,10 +634,10 @@ def cmd_demo(args: argparse.Namespace) -> int:
     save_program(program, out / "program.json")
     analysis = analyze(program)
     config = SolveConfig(time_limit_s=args.time_limit, seed=args.seed)
-    what_ifs = [
-        WhatIf(label="второй стенд TS-1", add_capacity={"stand-1": 1}),
-        WhatIf(label=f"без {program.projects[-1].code}", drop_projects=[program.projects[-1].id]),
-    ]
+    what_ifs = [WhatIf(label="второй стенд TS-1", add_capacity={"stand-1": 1})]
+    if len(program.projects) > 1:
+        last = program.projects[-1]
+        what_ifs.append(WhatIf(label=f"без {last.code}", drop_projects=[last.id]))
     scenario_set = run_scenarios(program, config, what_ifs=what_ifs)
     for result in scenario_set.plans:
         if result.outcome.ok:

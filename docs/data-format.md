@@ -249,6 +249,7 @@ XML разбирается безопасным парсером (`defusedxml`):
 | `ASSIGNMENT_CLAMPED` | `clamped` | Назначение больше ёмкости ресурса; значение урезано до неё (в MS Project — до `MaxUnits`) |
 | `UNITS_ROUNDED` | `approximated` | Мощность или назначение не кратны 0,1 ставки и округлены |
 | `CONSTRAINT_APPROXIMATED` | `approximated` | «Окончание на дату» приближено окончанием «не позже»: Primavera `CS_MEO`, `CS_MANDFIN`; MS Project `FINISH_ON` и `MustFinishOn` (код 3) |
+| `STATUS_DATE_ASSUMED` | `approximated` | В файлах есть факт, но нет даты статуса, и ключ `--status-date` не задан: планирование начинается на следующий день после последнего фактического окончания |
 | `BASELINE_NOT_IN_FILE` | `info` | Primavera: базового плана в файле нет, эталоном служат даты текущего плана |
 | `ALIAS_APPLIED` | `info` | Ресурсы сведены по таблице соответствий `--aliases` |
 | `SIMILAR_RESOURCE` | `info` | Похожие имена без строки в таблице соответствий; ресурсы не сведены |

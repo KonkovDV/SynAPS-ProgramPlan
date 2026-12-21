@@ -26,7 +26,14 @@ from datetime import date
 
 from synaps_programplan.compiler import compile_program, reference_index
 from synaps_programplan.model import OKRProgram, TaskStatus, okr_ends
-from synaps_programplan.planner import Adjustments, SolveConfig, _stability_targets, plan
+from synaps_programplan.planner import (
+    Adjustments,
+    NothingToPlan,
+    SolveConfig,
+    _stability_targets,
+    plan,
+    without_plan,
+)
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import Claim, PlanResult
 
@@ -247,6 +254,8 @@ def run_scenarios(
     reserve: float = 0.8,
 ) -> ScenarioSet:
     config = config or SolveConfig()
+    # A change that names what the program lacks is refused here, before the minutes of solving.
+    changed = [(what_if, apply_what_if(program, what_if)) for what_if in what_ifs or []]
     plans: list[PlanResult] = []
     base = plan(program, config, scenario_id="A", label="A · Сроки")
     plans.append(base)
@@ -329,15 +338,13 @@ def run_scenarios(
     if prioritised is not None:
         plans.append(prioritised)
 
-    for index, what_if in enumerate(what_ifs or []):
-        modified = apply_what_if(program, what_if)
-        result = plan(
-            modified,
-            config,
-            scenario_id=f"E{index + 1}",
-            label=f"E{index + 1} · {what_if.label}",
-            warm_start=base,
-        )
+    for index, (what_if, modified) in enumerate(changed, start=1):
+        scenario_id, label = f"E{index}", f"E{index} · {what_if.label}"
+        try:
+            result = plan(modified, config, scenario_id=scenario_id, label=label, warm_start=base)
+        except NothingToPlan as exc:
+            # The change drops all the work that is left. The other variants stand.
+            result = without_plan(modified, config, scenario_id=scenario_id, label=label, reason=str(exc))
         result.metadata["what_if"] = {
             "add_capacity": what_if.add_capacity,
             "move_deadline": {k: v.isoformat() for k, v in what_if.move_deadline.items()},

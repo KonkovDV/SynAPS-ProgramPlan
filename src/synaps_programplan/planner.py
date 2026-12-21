@@ -142,6 +142,15 @@ class SolveRun:
     restricted: bool = False
 
 
+class NothingToPlan(ValueError):
+    """Every task of the program is finished: no decision is left, so no plan to verify or to call optimal."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "every task of the program is finished by the status date: there is nothing left to plan"
+        )
+
+
 def plan(
     program: OKRProgram,
     config: SolveConfig | None = None,
@@ -154,14 +163,10 @@ def plan(
 ) -> PlanResult:
     """``warm_start``: an accepted plan whose dates seed CP-SAT (a hint, not a constraint).
     ``unproven``: what the levers rest on that no solve proved (``finish_plan``).
-
-    Raises ``ValueError`` when every task is finished: there is no decision left
-    to make, so there is no plan to verify or to call optimal.
+    Raises ``NothingToPlan`` when every task is finished.
     """
     if all(task.status is TaskStatus.DONE for task in program.tasks):
-        raise ValueError(
-            "every task of the program is finished by the status date: there is nothing left to plan"
-        )
+        raise NothingToPlan
     config = config or SolveConfig()
     adjustments = adjustments or Adjustments()
     hint = None
@@ -234,6 +239,34 @@ def plan(
     )
     result.metadata["skill_binding"] = how
     result.metadata["binding_overload_units"] = binding.overload_units
+    return result
+
+
+def without_plan(
+    program: OKRProgram, config: SolveConfig, *, scenario_id: str, label: str, reason: str
+) -> PlanResult:
+    """The entry of a variant that was not solved at all, with the reason in place of the solver's."""
+    result = PlanResult(
+        scenario_id=scenario_id,
+        label=label,
+        tasks=[],
+        violations=[],
+        outcome=Outcome(
+            ok=False,
+            claim=Claim.ERROR,
+            solver_status=SolverStatus.ERROR.value,
+            solver_config=config.solver_config(),
+            kernel_verified=False,
+            domain_hard_violations=0,
+            detail=reason,
+        ),
+    )
+    result.evidence = evidence_stamp(
+        input_hash=fingerprint(program),
+        config={"solve": asdict(config), "adjustments": asdict(Adjustments())},
+        data_provenance=program.provenance.kind.value,
+        extra={"plan_hash": plan_hash(result)},
+    )
     return result
 
 

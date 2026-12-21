@@ -406,6 +406,27 @@ def test_only_the_planner_makes_a_plan_and_every_role_may_check(monkeypatch: pyt
         assert remote.post("/risk", json=risk, headers=headers).status_code == 200
 
 
+@pytest.mark.parametrize("prefix", ["", "/plan"])
+@pytest.mark.parametrize("path", ["/solve", "/solve/", "/%73olve", "//solve", "/solve%0A", "/SOLVE"])
+def test_no_spelling_of_the_path_gets_a_plan_for_another_role(
+    monkeypatch: pytest.MonkeyPatch, prefix: str, path: str
+) -> None:
+    """Behind ``uvicorn --root-path /plan`` the raw path is ``/plan/solve``, the endpoint is ``/solve``."""
+    monkeypatch.setenv("SYNAPS_PROGRAMPLAN_TOKENS", "alpha=planner:ivanov,beta=observer:petrov")
+    remote = TestClient(app, client=("203.0.113.8", 9), base_url="https://compute.example", root_path=prefix)
+    solve = {"program": _body(program([task("a", 2)])), "solver": "greedy"}
+    refused = remote.post(prefix + path, json=solve, headers=_bearer("beta"))
+    assert refused.status_code in (403, 404)
+    assert remote.post(prefix + "/solve", json=solve, headers=_bearer("alpha")).status_code == 200
+
+
+@pytest.mark.parametrize("prefix", ["", "/plan"])
+def test_the_slot_of_a_user_holds_under_a_url_prefix(monkeypatch: pytest.MonkeyPatch, prefix: str) -> None:
+    monkeypatch.setattr(api, "_BUSY_USERS", {"local"})
+    local = TestClient(app, client=("127.0.0.1", 9), base_url="http://127.0.0.1", root_path=prefix)
+    assert local.post(prefix + "/analyze", json=_body(program([task("a", 1)]))).status_code == 429
+
+
 def test_a_user_runs_one_computation_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SYNAPS_PROGRAMPLAN_TOKENS", "alpha=planner:ivanov,beta=observer:petrov")
     remote = TestClient(app, client=("203.0.113.8", 9), base_url="https://compute.example")
