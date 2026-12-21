@@ -16,10 +16,13 @@ from synaps_programplan.model import (
     Product,
     ProductConfiguration,
     StandState,
+    Task,
+    TaskKind,
 )
+from synaps_programplan.montecarlo import _model, _schedule
 from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.result import CauseKind, Claim
-from tests.conftest import program, stand, task, uses
+from tests.conftest import dep, program, stand, task, uses
 
 START = date(2026, 10, 5)
 
@@ -93,6 +96,53 @@ def test_a_missing_changeover_and_an_overlap_are_rejected() -> None:
     codes = {item.code for item in check_plan(prog, forged)}
     assert "CHANGEOVER_SHORT" in codes
     assert "CHANGEOVER_OVERLAP" in codes
+
+
+def _same_state_bench(**extra):
+    """Two jobs in one state on a stand that is armed again, 3 working days, before the next job."""
+    approved = {"planned_start": START, "planned_finish": date(2026, 10, 9)}
+    jobs = [
+        task(name, 5, demands=uses("st"), stand_state_id="alpha", **approved, **extra) for name in ("a", "b")
+    ]
+    cells = [Changeover(resource_id="st", from_state_id="alpha", to_state_id="alpha", duration_wd=3)]
+    return program(jobs, resources=[stand()], stand_states=_states(), changeovers=[*cells, *_matrix()])
+
+
+def test_a_cell_from_a_state_to_itself_holds_everywhere() -> None:
+    prog = _same_state_bench()
+    result = plan(prog, SolveConfig(time_limit_s=10))
+    assert result.outcome.claim is Claim.OPTIMAL
+    first, second = sorted(result.tasks, key=lambda row: row.start_index)
+    assert (first.end_index, second.start_index, second.end_index) == (5, 8, 13)
+    # The check refuses the same two jobs back to back, as the solver does.
+    early = second.model_copy(update={"start": date(2026, 10, 12), "finish": date(2026, 10, 16)})
+    assert "CHANGEOVER_SHORT" in {item.code for item in check_plan(prog, [first, early])}
+    assert plan(_same_state_bench(deadline=date(2026, 10, 20))).outcome.claim is Claim.INFEASIBLE
+    # So does the risk scheme, and the reason of the later job names the changeover.
+    model, _ = _model(prog, result)
+    assert _schedule(model, model.base) == {first.task_id: 0, second.task_id: 8}
+    told = {item.task_id: item for item in explain(prog, result)}[second.task_id]
+    assert told.fact is not None and told.fact.kind is CauseKind.SETUP_TRANSITION
+
+
+def test_a_task_of_zero_duration_takes_no_stand() -> None:
+    """It names a state of the stand but occupies no working day, so nobody waits for a changeover."""
+    event = Task(
+        id="z",
+        project_id="p1",
+        name="z",
+        duration_wd=0,
+        kind=TaskKind.WORK,
+        demands=uses("st"),
+        stand_state_id="beta",
+    )
+    jobs = [_job("a", "alpha"), event, _job("c", "alpha")]
+    links = [dep("a", "z"), dep("z", "c")]
+    prog = program(jobs, links, resources=[stand()], stand_states=_states(), changeovers=_matrix())
+    result = plan(prog, SolveConfig(time_limit_s=10))
+    assert result.outcome.claim is Claim.OPTIMAL, result.outcome.detail
+    spans = {row.task_id: (row.start_index, row.end_index) for row in result.tasks}
+    assert spans == {"a": (0, 2), "z": (2, 2), "c": (2, 4)}
 
 
 def test_an_incompatible_configuration_is_refused() -> None:

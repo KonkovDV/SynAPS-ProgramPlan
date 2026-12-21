@@ -25,7 +25,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 
 from synaps_programplan.compiler import compile_program, reference_index
-from synaps_programplan.model import OKRProgram, TaskStatus
+from synaps_programplan.model import OKRProgram, TaskStatus, okr_ends
 from synaps_programplan.planner import Adjustments, SolveConfig, _stability_targets, plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import Claim, PlanResult
@@ -355,7 +355,7 @@ def priority_plan(
 
     Level by level (highest ``Project.priority`` first) the kernel optimises
     only the OKRs planned so far - lower levels are scheduled, but their soft
-    due dates are ignored. The milestones and terminal tasks of those OKRs
+    due dates are ignored. The milestones and the last work of those OKRs
     then get the dates they reached as upper bounds, and the next level is
     added. Each step starts from the previous plan, which already meets every
     bound, so the bounds never make the next step infeasible. ``None`` when the
@@ -408,8 +408,8 @@ def priority_plan(
 
 
 def _targets(program: OKRProgram) -> set[str]:
-    """Tasks whose dates carry an OKR's result: milestones, dated tasks, terminal tasks."""
-    has_successor = {d.src_task_id for d in program.dependencies if d.hard}
+    """Tasks whose dates carry an OKR's result: milestones, dated tasks, the work it ends with."""
+    ends = okr_ends(program)
     return {
         t.id
         for t in program.tasks
@@ -419,7 +419,7 @@ def _targets(program: OKRProgram) -> set[str]:
             or t.due_date is not None
             or t.deadline is not None
             or t.latest_finish is not None
-            or t.id not in has_successor
+            or t.id in ends
         )
     }
 

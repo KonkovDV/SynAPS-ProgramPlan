@@ -36,7 +36,7 @@ from synaps_programplan.compiler import (
 )
 from synaps_programplan.cpm import cpm
 from synaps_programplan.evidence import evidence_stamp, fingerprint
-from synaps_programplan.model import Demand, Dependency, OKRProgram, TaskStatus
+from synaps_programplan.model import Demand, Dependency, OKRProgram, TaskStatus, okr_ends
 from synaps_programplan.result import (
     KPI,
     Claim,
@@ -376,7 +376,7 @@ def solve_positions(
             extra_hi=adjustments.extra_hi,
             last_start=adjustments.last_start,
             capacity_scale=adjustments.capacity_scale,
-            zero_due_sinks=config.objective == "finish",
+            zero_due_ends=config.objective == "finish",
             due_override=due_override,
             ignore_due_projects=adjustments.ignore_due_projects,
             staffing=staffing,
@@ -1083,17 +1083,15 @@ def lateness_targets(program: OKRProgram) -> dict[str, tuple[date | None, bool]]
 
     The planned (due) date of the task when it has one: an accepted plan never
     misses a deadline, so with both dates only the due date can show lateness.
-    A task no hard link leaves is a terminal task of its OKR and takes the OKR's
-    planned date, as the solver's objective gives it (``compiler._soft_due``).
+    A task its OKR ends with (``model.okr_ends``) takes the planned date of the OKR,
+    as the solver's objective gives it (``compiler._soft_due``).
     Otherwise the tightest hard finish of the task (deadline or "finish no later than").
     """
-    leaves = {task.id for task in program.tasks} - {
-        edge.src_task_id for edge in program.dependencies if edge.hard
-    }
+    ends = okr_ends(program)
     project_due = {project.id: project.due_date for project in program.projects}
     out: dict[str, tuple[date | None, bool]] = {}
     for task in program.tasks:
-        okr_due = project_due.get(task.project_id) if task.id in leaves else None
+        okr_due = project_due.get(task.project_id) if task.id in ends else None
         if task.due_date is not None:
             out[task.id] = (task.due_date, False)
         elif okr_due is not None:

@@ -60,6 +60,7 @@ from synaps_programplan.model import (
     Project,
     Task,
     TaskStatus,
+    okr_ends,
 )
 
 EdgeMode = Literal["native", "windows"]
@@ -213,7 +214,7 @@ def compile_program(
     extra_hi: dict[str, int] | None = None,
     last_start: dict[str, int] | None = None,
     capacity_scale: dict[str, float] | None = None,
-    zero_due_sinks: bool = False,
+    zero_due_ends: bool = False,
     due_override: dict[str, int] | None = None,
     ignore_due_projects: frozenset[str] = frozenset(),
     staffing: dict[str, list[StaffedMode]] | None = None,
@@ -221,9 +222,10 @@ def compile_program(
     """Build the kernel problem. ``extra_*`` and ``last_start`` tighten windows (scenarios, repair):
     the first start, the last end and the last start of a task, in any of its execution modes.
 
-    ``zero_due_sinks`` gives every terminal task without its own due date a due
-    date at the status date, so kernel tardiness becomes the sum of project
-    completion times (the kernel makespan also counts fixed calendar blocks).
+    ``zero_due_ends`` gives every task an OKR ends with (``model.okr_ends``) that
+    has no planned date a due date at the status date, so kernel tardiness becomes
+    the sum of their completion times (the kernel makespan also counts fixed
+    calendar blocks).
     ``due_override`` (task -> end boundary) gives tasks their own soft due date;
     such tasks are never merged into chains, so the kernel sees each one.
     ``ignore_due_projects``: soft due dates of these projects are dropped, so
@@ -322,9 +324,8 @@ def compile_program(
         active=active,
         segments=segments,
         kernel_edges=rest,
-        all_edges=native,
         capacity_scale=capacity_scale or {},
-        zero_due_sinks=zero_due_sinks,
+        zero_due_ends=zero_due_ends,
         due_override=due_override or {},
         ignore_due_projects=ignore_due_projects,
         staffing=staffing or {},
@@ -555,8 +556,9 @@ def _segments(
     for edge in native:
         succ[edge.src_task_id].append(edge)
         pred[edge.dst_task_id].append(edge)
+    ends = okr_ends(program)
     has_due = forced_due | {
-        task_id for task_id in active if _soft_due(tasks[task_id], projects, succ) is not None
+        task_id for task_id in active if _soft_due(tasks[task_id], projects, ends) is not None
     }
     chain_next: dict[str, str] = {}
     chain_edges: set[int] = set()
@@ -588,13 +590,11 @@ def _segments(
     return segments, rest
 
 
-def _soft_due(task: Task, projects: dict[str, Project], succ: dict[str, list[Dependency]]) -> date | None:
+def _soft_due(task: Task, projects: dict[str, Project], ends: frozenset[str]) -> date | None:
+    """The planned date of the task: its own, else the date of the OKR for the work the OKR ends with."""
     if task.due_date is not None:
         return task.due_date
-    project_due = projects[task.project_id].due_date
-    if project_due is not None and not succ.get(task.id):
-        return project_due  # project sinks carry the project due date
-    return None
+    return projects[task.project_id].due_date if task.id in ends else None
 
 
 def _build_kernel(
@@ -608,9 +608,8 @@ def _build_kernel(
     active: list[str],
     segments: list[list[str]],
     kernel_edges: list[Dependency],
-    all_edges: list[Dependency],
     capacity_scale: dict[str, float],
-    zero_due_sinks: bool,
+    zero_due_ends: bool,
     due_override: dict[str, int],
     ignore_due_projects: frozenset[str],
     staffing: dict[str, list[StaffedMode]],
@@ -624,9 +623,7 @@ def _build_kernel(
     horizon_end = origin + timedelta(minutes=horizon + (1 if has_milestone else 0))
     state = State(id=sid("state", "work"), code="work")
     placement, matrix = _stand_layout(program, tasks, active)
-    succ_all: dict[str, list[Dependency]] = defaultdict(list)
-    for edge in all_edges:
-        succ_all[edge.src_task_id].append(edge)
+    ends = okr_ends(program)
 
     task_op = {task_id: sid("op", task_id) for task_id in active}
     orders: list[Order] = []
@@ -637,10 +634,10 @@ def _build_kernel(
         order_id = sid("order", head)
         wc_id = sid("wc", head)
         tail = 1 if windows[chain[-1]].duration == 0 else 0
-        due = _soft_due(tasks[chain[-1]], projects, succ_all)
+        due = _soft_due(tasks[chain[-1]], projects, ends)
         if due is not None:
             due_dt = origin + timedelta(minutes=axis.boundary_after(due) + tail)
-        elif zero_due_sinks and not succ_all.get(chain[-1]):
+        elif zero_due_ends and chain[-1] in ends:
             due_dt = origin + timedelta(minutes=tail)
         else:
             due_dt = horizon_end
@@ -1012,8 +1009,8 @@ def _stand_layout(
     placement: dict[str, tuple[str, str]] = {}
     for task_id in active:
         task = tasks[task_id]
-        if task.stand_state_id is None:
-            continue
+        if task.stand_state_id is None or task.duration_wd == 0:
+            continue  # a task of zero duration takes no stand
         state = named.get(task.stand_state_id)
         if state is None or state.resource_id not in stands:
             continue
@@ -1029,8 +1026,8 @@ def changeover_leads(compiled: Compiled, positions: dict[str, tuple[int, int]]) 
 
     The kernel runs such a stand as one machine and books every resource of a
     job over ``[start - changeover, end)``: the changeover from the state of the
-    job before it on that stand. A job with no job before it, or after one in the
-    same state, has none and is left out.
+    job before it on that stand. A job with no job before it, or after one that
+    needs no changeover, has none and is left out.
     """
     jobs: dict[str, list[tuple[int, str]]] = defaultdict(list)
     for task_id, (resource_id, _state) in compiled.stand_task.items():
@@ -1042,7 +1039,7 @@ def changeover_leads(compiled: Compiled, positions: dict[str, tuple[int, int]]) 
         sequence.sort()
         for (_start, previous), (_next, task_id) in zip(sequence, sequence[1:], strict=False):
             states = (compiled.stand_task[previous][1], compiled.stand_task[task_id][1])
-            gap = 0 if states[0] == states[1] else compiled.changeover_wd.get((resource_id, *states), 0)
+            gap = compiled.changeover_wd.get((resource_id, *states), 0)
             if gap > 0:
                 leads[task_id] = gap
     return leads

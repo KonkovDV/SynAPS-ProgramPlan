@@ -812,9 +812,11 @@ def _actual_date_issues(issues: list[str], program: OKRProgram) -> None:
 
 
 def required_changeover(program: OKRProgram, resource_id: str, from_state: str, to_state: str) -> int:
-    """Working days to switch a stand. The same state takes none; a missing cell takes none."""
-    if from_state == to_state:
-        return 0
+    """Working days to switch a stand; a missing cell takes none.
+
+    A cell from a state to itself is work the stand needs before a second job in the
+    same state (it is armed again, say) and holds like any other cell.
+    """
     for row in program.changeovers:
         if row.resource_id == resource_id and row.from_state_id == from_state and row.to_state_id == to_state:
             return row.duration_wd
@@ -896,6 +898,58 @@ def skill_pool_conflicts(program: OKRProgram) -> list[str]:
     return out
 
 
+def okr_ends(program: OKRProgram) -> frozenset[str]:
+    """Tasks an OKR can end with: its finish is always the finish of one of them.
+
+    An open task is inside its OKR when a hard link holds another open task of the
+    same OKR to finish no earlier than it does, in every execution mode of the two.
+    A link that says less leaves the task an end of the OKR: one into another OKR
+    (its own OKR still ends with this task), one into finished or started work that
+    no longer binds, a start-to-start link from a long task to a short one. The
+    links are acyclic, so following them from the open task that finishes last
+    leads to an end of the same OKR with the same finish.
+
+    A finished OKR ends with the work it finished last. In an OKR with open work
+    finished tasks are never last: they ended by the status date.
+    """
+    tasks = {task.id: task for task in program.tasks}
+    inside: set[str] = set()
+    for edge in program.dependencies:
+        src, dst = tasks[edge.src_task_id], tasks[edge.dst_task_id]
+        if edge.hard and src.project_id == dst.project_id and _ends_no_earlier(edge, src, dst):
+            inside.add(src.id)
+    open_okrs = {task.project_id for task in program.tasks if task.status is not TaskStatus.DONE}
+    closed: dict[str, date] = {}
+    for task in program.tasks:
+        if task.project_id not in open_okrs and task.actual_finish is not None:
+            closed[task.project_id] = max(closed.get(task.project_id, task.actual_finish), task.actual_finish)
+    return frozenset(
+        task.id
+        for task in program.tasks
+        if (
+            task.actual_finish == closed.get(task.project_id)
+            if task.status is TaskStatus.DONE
+            else task.id not in inside
+        )
+    )
+
+
+def _ends_no_earlier(edge: Dependency, src: Task, dst: Task) -> bool:
+    """Does the link hold ``dst`` to finish no earlier than ``src``, whatever their modes?"""
+    from_start = edge.type in (DependencyType.SS, DependencyType.SF)
+    into_start = edge.type in (DependencyType.FS, DependencyType.SS)
+    if TaskStatus.DONE in (src.status, dst.status) or (into_start and dst.status is TaskStatus.IN_PROGRESS):
+        return False  # history: the link binds nothing
+    if from_start and src.status is TaskStatus.IN_PROGRESS:
+        return False  # it counts from the actual start, and the work left is another length
+    after_src = edge.lag_wd - (_longest_mode(src) if from_start else 0)
+    return after_src + (dst.duration_wd if into_start else 0) >= 0
+
+
+def _longest_mode(task: Task) -> int:
+    return max((mode.duration_wd for mode in task.modes), default=task.duration_wd)
+
+
 def difference_constraints(program: OKRProgram) -> list[tuple[str, str, int]]:
     """Dependencies as ``start(dst) - start(src) >= w`` triples (working days).
 
@@ -903,10 +957,7 @@ def difference_constraints(program: OKRProgram) -> list[tuple[str, str, int]]:
     least of it, so a contradiction found here holds whatever modes are chosen.
     """
     short = {task.id: task.duration_wd for task in program.tasks}
-    long = {
-        task.id: max((mode.duration_wd for mode in task.modes), default=task.duration_wd)
-        for task in program.tasks
-    }
+    long = {task.id: _longest_mode(task) for task in program.tasks}
     out: list[tuple[str, str, int]] = []
     for edge in program.dependencies:
         if not edge.hard:

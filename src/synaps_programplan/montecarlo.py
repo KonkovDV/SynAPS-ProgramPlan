@@ -1136,7 +1136,7 @@ def _neighbours(
 
 
 def _lead(model: _Model, resource_id: str, from_state: str, to_state: str) -> int:
-    return 0 if from_state == to_state else model.setup.get((resource_id, from_state, to_state), 0)
+    return model.setup.get((resource_id, from_state, to_state), 0)
 
 
 def _changeover_hold(

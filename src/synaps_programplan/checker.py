@@ -18,6 +18,7 @@ from synaps_programplan.model import (
     OKRProgram,
     Task,
     TaskStatus,
+    okr_ends,
     required_changeover,
     skill_pool_conflicts,
 )
@@ -37,8 +38,7 @@ class _Ctx:
         self.planning_start = program.program.planning_start
         self.base = self.counter.ordinal_on_or_after(self.planning_start)
         self.refs = program.reference_dates()
-        # Tasks no hard link leaves: the terminal work of an OKR, which its planned date applies to.
-        self.leaves = set(self.tasks) - {edge.src_task_id for edge in program.dependencies if edge.hard}
+        self.ends = okr_ends(program)  # the planned date of an OKR applies to the work it ends with
 
     def start_anchor(self, task: Task, row: TaskPlan) -> int:
         if task.duration_wd == 0:
@@ -293,7 +293,7 @@ def _check_task(ctx: _Ctx, task: Task, row: TaskPlan, out: list[Violation]) -> N
                 details={"late_wd": late},
             )
         )
-    elif project.due_date is not None and task.id in ctx.leaves and row.finish > project.due_date:
+    elif project.due_date is not None and task.id in ctx.ends and row.finish > project.due_date:
         late = ctx.counter.boundary_after(row.finish) - ctx.counter.boundary_after(project.due_date)
         out.append(
             Violation(
@@ -405,9 +405,9 @@ def _check_changeover(
     """A stand with a changeover matrix runs one job at a time, as the kernel runs it.
 
     Each job starts after the job that ends last before it, plus the changeover
-    from that job's state to its own (none for the same state); that gap is not
-    work. Two jobs at once are a gap below zero, whatever the capacity of the
-    stand and whatever their states.
+    from that job's state to its own; that gap is not work. Two jobs at once are
+    a gap below zero, whatever the capacity of the stand and whatever their
+    states. A task of zero duration takes no stand and stands in nobody's way.
 
     Returns the changeover of each job that has one, ``[start - changeover, start)``
     in working-day ordinals: the kernel books every resource of the job over it
@@ -423,6 +423,8 @@ def _check_changeover(
         task = ctx.tasks[task_id]
         named = states.get(task.stand_state_id or "")
         if named is None or named.resource_id not in stands or task.status is TaskStatus.DONE:
+            continue
+        if task.duration_wd == 0:
             continue
         groups[named.resource_id].append((task, ctx.start_anchor(task, row), ctx.end_anchor(row)))
     for resource_id, items in groups.items():
