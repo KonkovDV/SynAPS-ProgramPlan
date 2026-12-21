@@ -8,6 +8,7 @@ from hypothesis import strategies as st
 from pydantic import ValidationError
 
 from synaps_programplan.model import Demand, TaskStatus, positive_cycle, skill_pool_conflicts
+from synaps_programplan.planner import SolveConfig, plan
 from tests.conftest import dep, needs, person, program, stand, task, uses
 
 
@@ -52,6 +53,20 @@ def test_each_link_type_rejects_a_proven_positive_cycle() -> None:
             [task("a", 5), task("b", 2)],
             [dep("a", "b", "FS", 0), dep("a", "b", "SF", 0, max_lag_wd=1)],
         )
+
+
+def test_plans_of_finished_work_that_contradict_its_links_do_not_stop_the_program() -> None:
+    # Planned, b starts five days after a at the earliest and one day after it at the latest. Both
+    # are done, a in one day: what the plans of finished work say about each other binds nothing.
+    links = [dep("a", "b", "FS", 0), dep("a", "b", "SS", 0, max_lag_wd=1), dep("b", "c")]
+    dates = [(date(2026, 9, 21), date(2026, 9, 21)), (date(2026, 9, 22), date(2026, 9, 23))]
+    done = [
+        task(name, days, status=TaskStatus.DONE, actual_start=start, actual_finish=finish)
+        for (name, days), (start, finish) in zip([("a", 5), ("b", 2)], dates, strict=True)
+    ]
+    prog = program([*done, task("c", 1)], links)
+    assert positive_cycle(prog) == []
+    assert plan(prog, SolveConfig(time_limit_s=5)).outcome.ok
 
 
 def test_a_compensated_cycle_is_a_cycle_and_not_a_positive_one() -> None:

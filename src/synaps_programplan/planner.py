@@ -60,7 +60,7 @@ from synaps_programplan.result import (
     TaskPlan,
     Violation,
 )
-from synaps_programplan.second_model import Schedule, SecondLook, second_look
+from synaps_programplan.second_model import LOOKS_CLOCK, Schedule, SecondLook, second_look
 from synaps_programplan.signing import made_here
 
 Objective = Literal["due", "finish", "stability"]
@@ -70,6 +70,9 @@ Objective = Literal["due", "finish", "stability"]
 MAX_SEED = 2**31 - 1
 # Below this limit (seconds) the kernel does not spend time on a greedy plan to start CP-SAT from.
 _GREEDY_START_FROM_S = 5
+# The most solves of the kernel in one plan: for the groups, for the people named, for every choice
+# of people, for the people that one chose. Each runs up to this many time limits by the clock.
+_KERNEL_SOLVES, _KERNEL_CLOCK = 4, 2
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,20 @@ class SolveConfig:
     edge_mode: EdgeMode = "native"
     max_fixpoint_iter: int = 30
     compact: bool = True
+
+    @property
+    def longest_s(self) -> int:
+        """Seconds by the clock after which a plan of these settings is stuck, not slow.
+
+        ``time_limit_s`` limits the work of one solve, and a plan can take several (``_solve``, then
+        the second model). Each stops by the clock at the latest: this is the sum of those stops,
+        with a minute for the work between them. A plan usually takes a small part of it.
+        """
+        passes = self.max_fixpoint_iter if self.edge_mode == "windows" else 1
+        kernel = _KERNEL_SOLVES * passes * _KERNEL_CLOCK * self.time_limit_s + _bind_limit(self)
+        # The stability objective plans once more when the approved starts leave no plan.
+        rounds = 2 if self.objective == "stability" else 1
+        return math.ceil(rounds * (kernel + LOOKS_CLOCK * self.time_limit_s)) + 60
 
     def solver_config(self) -> str:
         return "GREED" if self.solver == "greedy" else "CPSAT-30"

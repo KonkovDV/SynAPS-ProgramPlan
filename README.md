@@ -149,7 +149,7 @@ P80 окончания программы по принятому плану —
 | 11. Новая дата статуса | `SynAPS-ProgramPlan repair program.json out/plan_A.json --status-date 2027-03-01 --freeze-wd 10 --out plan2.json --out-program program2.json` | План от новой даты, ближайшие 10 рабочих дней не трогаются |
 | 12. Журнал | `SynAPS-ProgramPlan journal decisions.jsonl --tail 5` | Последние решения и проверка, что журнал не изменён |
 
-Две версии файла сравнивает `SynAPS-ProgramPlan diff before.json after.json`: работы, связи, ресурсы и даты. Файл без `schema_version` читается как текущая схема. Неизвестная версия — код 2.
+Две версии файла сравнивает `SynAPS-ProgramPlan diff before.json after.json`: каждое поле программы — работы, связи, ресурсы и отпуска, календарь, сроки, дату статуса. Файл без `schema_version` читается как текущая схема. Неизвестная версия — код 2.
 
 Каждый шаг с примерами разобран в [`docs/user-guide.md`](docs/user-guide.md).
 

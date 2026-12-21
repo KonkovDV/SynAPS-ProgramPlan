@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date
 
 import pytest
@@ -12,6 +12,7 @@ from synaps_programplan import api
 from synaps_programplan.api import app
 from synaps_programplan.isolate import ComputeFailed, ComputeTimeout
 from synaps_programplan.model import MAX_RESOURCE_DAYS, OKRProgram, planning_workdays, resource_days
+from synaps_programplan.planner import SolveConfig
 from synaps_programplan.synthetic import SyntheticSpec, generate
 from tests.conftest import dep, program, stand, task
 
@@ -347,10 +348,33 @@ def test_a_child_past_the_memory_cap_is_answered_503(monkeypatch: pytest.MonkeyP
     assert client.post("/analyze", json=_body(program([task("a", 1)]))).status_code == 500
 
 
+def test_a_solve_in_a_child_gets_the_time_its_steps_can_take(monkeypatch: pytest.MonkeyPatch) -> None:
+    given: list[float] = []
+    asked: list[float] = []
+
+    def child(job: Callable[[bytes], bytes], payload: bytes, *, memory_mb: int, timeout_s: float) -> bytes:
+        given.append(timeout_s)
+        return job(payload)
+
+    monkeypatch.setattr(api, "run_isolated", child)
+    monkeypatch.setattr(api, "limit_time", asked.append)
+    monkeypatch.setenv("SYNAPS_PROGRAMPLAN_MEMORY_MB", "1024")
+    prog = _body(program([task("a", 2)]))
+    solve = {"program": prog, "time_limit_s": 5}
+    # A plan takes several solves of five seconds, not one: the old limit of 35 s cut them short.
+    assert client.post("/solve", json=solve).status_code == 200
+    assert client.post("/analyze", json=prog).status_code == 200
+    assert (given, asked) == ([api.SOLVE_TIMEOUT_S, 150], [SolveConfig(time_limit_s=5).longest_s])
+    assert asked[0] == 4 * 2 * 5 + 10 + 6 * 5 + 60
+    monkeypatch.setenv("SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S", "40")
+    assert client.post("/solve", json=solve).status_code == 200
+    assert given[-1] == 40
+
+
 @pytest.mark.parametrize(
     ("failure", "status", "says"),
     [
-        (ComputeTimeout(38), 504, "лимит решателя"),
+        (ComputeTimeout(38), 504, "самый долгий расчёт с этим time_limit_s"),
         (ComputeTimeout(150), 504, "SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S"),
         (MemoryError("compute process exceeded 512 MiB"), 503, "512 МиБ"),
         (RuntimeError("compute process exited with code -9"), 500, "code -9"),

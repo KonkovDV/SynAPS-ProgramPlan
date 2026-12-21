@@ -95,7 +95,7 @@ def plan_isolated(
         _solve,
         payload,
         memory_mb=memory_mb,
-        timeout_s=timeout_s if timeout_s is not None else config.time_limit_s + 30,
+        timeout_s=timeout_s if timeout_s is not None else config.longest_s,
     )
     # Our own child process made it: trusted like a plan made here.
     return made_here(PlanResult.model_validate_json(raw))

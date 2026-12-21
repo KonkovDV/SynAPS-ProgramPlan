@@ -302,8 +302,6 @@ def _task(
         report.rounded(exact_duration, duration, label="длительность", object_id=task_id)
     if milestone:
         duration = 0
-    if milestone:
-        duration = 0
     status_code = row.get("status_code", "TK_NotStart")
     act_start, act_end = _date(row.get("act_start_date")), _date(row.get("act_end_date"))
     status = TaskStatus.PLANNED

@@ -23,9 +23,9 @@ times passes times model size (``MAX_RISK_WORK``). At most
 ``SYNAPS_PROGRAMPLAN_MAX_JOBS`` computations run at once and the next one gets
 503. With ``SYNAPS_PROGRAMPLAN_MEMORY_MB`` every computation, the parsing of
 its body included, runs in a child process (``isolate.py``) under that memory
-cap and the time limit ``SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S`` (``/solve``: its
-solver limit plus 30 s, when that is shorter); this process then holds only
-the raw request and response bytes.
+cap and a time limit: ``SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S``, and for ``/solve``
+the longest its solver limit can take (``SolveConfig.longest_s``) when that is
+shorter. This process then holds only the raw request and response bytes.
 """
 
 from __future__ import annotations
@@ -95,9 +95,12 @@ _BUSY_USERS: set[str] = set()
 
 # Computations at once (SYNAPS_PROGRAMPLAN_MAX_JOBS); the next request gets 503.
 MAX_JOBS = 2
-# Time limit of one computation in its child process (SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S):
-# the largest solver limit a request may ask for, 120 s, plus 30 s.
+# The largest solver limit a request may ask for, seconds.
+MAX_TIME_LIMIT_S = 120
+# Time limit of one computation in its child process, unless SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S sets
+# one for all of them. A plan takes several solves, so its limit follows from the solver limit.
 JOB_TIMEOUT_S = 150
+SOLVE_TIMEOUT_S = SolveConfig(time_limit_s=MAX_TIME_LIMIT_S).longest_s
 # Runs x passes x model size of one /risk request (SYNAPS_PROGRAMPLAN_MAX_RISK_WORK).
 MAX_RISK_WORK = 10_000_000
 _running = 0
@@ -352,7 +355,7 @@ class SolveRequest(BaseModel):
     # The command line's solver: the greedy dispatcher proves nothing, refuses modes and builds no
     # plan on the larger study programmes. The limit stays short: the answer waits for the solve.
     solver: str = "cpsat"
-    time_limit_s: int = Field(default=8, ge=1, le=120)
+    time_limit_s: int = Field(default=8, ge=1, le=MAX_TIME_LIMIT_S)
     seed: int = Field(default=42, ge=0, le=MAX_SEED)
 
 
@@ -459,13 +462,12 @@ def analyze_program(body: bytes) -> dict[str, object]:
 
 def solve_program(body: bytes) -> dict[str, Any]:
     request = _parse(SolveRequest, body)
-    # A solve in the child process keeps its own time limit: the solver limit plus 30 s.
-    limit_time(request.time_limit_s + 30)
     if request.solver not in {"cpsat", "greedy"}:
         raise HTTPException(status_code=422, detail="solver must be cpsat or greedy")
-    program = _program(request.program)
     solver_name: Literal["cpsat", "greedy"] = "greedy" if request.solver == "greedy" else "cpsat"
     config = SolveConfig(solver=solver_name, time_limit_s=request.time_limit_s, seed=request.seed)
+    limit_time(config.longest_s)
+    program = _program(request.program)
     try:
         result = plan(program, config)
     except ValueError as exc:
@@ -615,7 +617,9 @@ def _dispatch(job: str, body: bytes) -> Response:
     if memory_mb is not None and memory_mb < 1:
         return _answer(500, "SYNAPS_PROGRAMPLAN_MEMORY_MB must be a positive integer")
     slots = _limit("SYNAPS_PROGRAMPLAN_MAX_JOBS", MAX_JOBS)
-    timeout_s = _limit("SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S", JOB_TIMEOUT_S)
+    timeout_s = _limit(
+        "SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S", SOLVE_TIMEOUT_S if job == "solve" else JOB_TIMEOUT_S
+    )
     with _job_slot(slots) as admitted:
         if not admitted:
             return _answer(
@@ -641,7 +645,7 @@ def _dispatch(job: str, body: bytes) -> Response:
                 source = (
                     "SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S"
                     if exc.limit_s >= timeout_s
-                    else "лимит решателя time_limit_s + 30 с"
+                    else "самый долгий расчёт с этим time_limit_s"
                 )
                 return _answer(504, f"Расчёт остановлен: процесс не уложился в {exc.limit_s:g} с ({source}).")
             except (ComputeFailed, ValueError) as exc:

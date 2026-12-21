@@ -641,8 +641,11 @@ def _ratio(count: int, total: int) -> str:
 
 
 def _decimal(value: float) -> str:
-    """Two decimals rounded down, so an index under its floor never reads as the floor itself."""
-    return f"{math.floor(value * 100) / 100:.2f}".replace(".", ",")
+    """Two decimals rounded down, so an index under its floor never reads as the floor itself.
+
+    1.15 * 100 is 114.99999999999999: the noise of the product is rounded off first.
+    """
+    return f"{math.floor(round(value * 100, 6)) / 100:.2f}".replace(".", ",")
 
 
 def format_assessment(assessment: DcmaAssessment) -> str:

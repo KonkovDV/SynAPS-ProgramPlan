@@ -131,7 +131,8 @@ def quality_issues(
         out.append(
             QualityIssue(
                 "HARD_CONSTRAINTS",
-                f"{_works(len(hard))} с жёсткими датами при пороге {hard_limit}",
+                f"{_works(len(hard))} с датой, заданной вручную («не раньше», «не позже», "
+                f"директивный срок), при пороге {hard_limit}",
                 hard[:50],
             )
         )

@@ -227,7 +227,7 @@ def test_people_by_groups_bound_the_plan_and_one_by_one_give_it(monkeypatch: pyt
 
 
 def test_a_look_the_clock_stopped_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(second_model, "_CLOCK", 0.0)
+    monkeypatch.setattr(second_model, "LOOKS_CLOCK", 0.0)
     prog = generate(SyntheticSpec(projects=3, seed=7))
     result = plan(prog, SolveConfig(time_limit_s=1))
     assert result.metadata["determinism_violated"] is True

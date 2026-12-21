@@ -10,7 +10,7 @@ import pytest
 
 from synaps_programplan.api import analyze_program
 from synaps_programplan.cli import main
-from synaps_programplan.dcma import CRITICAL_DELAY_WD, Verdict, assess
+from synaps_programplan.dcma import CRITICAL_DELAY_WD, Verdict, _decimal, assess
 from synaps_programplan.model import OKRProgram, TaskStatus
 from synaps_programplan.synthetic import SyntheticSpec, generate
 from tests.conftest import dep, program, stand, task, uses
@@ -194,6 +194,8 @@ def test_the_demo_program_shows_which_okr_plans_to_fix_first() -> None:
     assert found.scope("okr3").check(13).value.startswith("0,79: работы по связям на 313 р.д.")
     # 283 / 299 is under the floor of 0,95 and must not read as 0,95.
     assert found.scope("okr4").check(13).value.startswith("0,94")
+    # Rounding down takes off what is measured, not the noise of a product: 1.15 * 100 < 115.
+    assert [_decimal(value) for value in (1.15, 0.29, 283 / 299, 0.9999)] == ["1,15", "0,29", "0,94", "0,99"]
 
 
 def test_the_command_line_prints_a_table_and_json(tmp_path, capsys) -> None:

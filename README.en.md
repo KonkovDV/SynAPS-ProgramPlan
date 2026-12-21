@@ -149,7 +149,7 @@ The P80 of the programme finish under the accepted plan is 14 June 2029; the 95%
 | 11. A new status date | `SynAPS-ProgramPlan repair program.json out/plan_A.json --status-date 2027-03-01 --freeze-wd 10 --out plan2.json --out-program program2.json` | A plan from the new date. The next 10 working days stay put |
 | 12. Journal | `SynAPS-ProgramPlan journal decisions.jsonl --tail 5` | The latest decisions, and a check that the journal has not been altered |
 
-`SynAPS-ProgramPlan diff before.json after.json` lists the tasks, links, resources and dates that differ. A file with no `schema_version` is read as the current schema. An unknown version exits with code 2.
+`SynAPS-ProgramPlan diff before.json after.json` compares every field of the programme: tasks, links, resources and their leave, the calendar, deadlines and the status date. A file with no `schema_version` is read as the current schema. An unknown version exits with code 2.
 
 Each step is worked through with examples in [`docs/user-guide.md`](docs/user-guide.md).
 

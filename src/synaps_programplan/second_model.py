@@ -42,7 +42,7 @@ from synaps_programplan.model import (
 # The clock limit of all looks together, in time limits. They take one or two on four cores and up
 # to four on one core; only a much slower machine meets it, and then the answer depends on the
 # machine (``SecondLook.on_clock``).
-_CLOCK = 6.0
+LOOKS_CLOCK = 6.0
 # Past this many pairs "task, person who could do it" people are not placed one by one.
 _MOST_CHOICES = 100_000
 
@@ -566,7 +566,7 @@ def second_look(
     depend on the speed of the machine.
     """
     rules = _Rules(program, levers, objective)
-    stop_at = time.monotonic() + _CLOCK * limit_s
+    stop_at = time.monotonic() + LOOKS_CLOCK * limit_s
     out, best = SecondLook(), plan
     for look in _LOOKS:
         worth = None if best is None else rules.score(best)

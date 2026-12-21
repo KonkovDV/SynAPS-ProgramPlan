@@ -116,7 +116,10 @@ class Workbench:
     risk: RiskResult | None = None
     tokens: TokenStore = field(default_factory=TokenStore.from_env)
     _analysis: Analysis | None = None
+    # Held while the variants or the journal change, never while a plan is being solved.
     _lock: threading.Lock = field(default_factory=threading.Lock)
+    # Held by the one re-plan at a time: the others are told to come back, not kept waiting.
+    _solving: threading.Lock = field(default_factory=threading.Lock)
     _edits: int = 0
     restored: list[str] = field(default_factory=list)
 
@@ -438,28 +441,36 @@ def create_app(bench: Workbench) -> FastAPI:
         _allowed(who, "repair")
         if not body.moves:
             raise HTTPException(status_code=422, detail="no edits to re-plan with")
+        base = bench.accepted(body.scenario)
+        unknown = sorted(set(body.moves) - {row.task_id for row in base.tasks})
+        if unknown:
+            raise HTTPException(status_code=422, detail=f"unknown tasks in moves: {unknown[:5]}")
+        if not bench._solving.acquire(blocking=False):
+            raise HTTPException(
+                status_code=503,
+                detail="сейчас пересчитывается другой вариант: дождитесь его и повторите",
+                headers={"Retry-After": "10"},
+            )
+        try:
+            with bench._lock:
+                bench._edits += 1
+                scenario_id = f"R{bench._edits}"
+            result = repair_with_moves(
+                bench.program,
+                base,
+                body.moves,
+                bench.config,
+                scenario_id=scenario_id,
+                label=f"{scenario_id} · правка {base.scenario_id}: закреплено {len(body.moves)}",
+                mode=body.mode,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        finally:
+            bench._solving.release()
+        replan = result.metadata.get("replan", {})
+        error = attestation_error(bench.program, result)
         with bench._lock:
-            base = bench.accepted(body.scenario)
-            unknown = sorted(set(body.moves) - {row.task_id for row in base.tasks})
-            if unknown:
-                raise HTTPException(status_code=422, detail=f"unknown tasks in moves: {unknown[:5]}")
-            bench._edits += 1
-            scenario_id = f"R{bench._edits}"
-            label = f"{scenario_id} · правка {base.scenario_id}: закреплено {len(body.moves)}"
-            try:
-                result = repair_with_moves(
-                    bench.program,
-                    base,
-                    body.moves,
-                    bench.config,
-                    scenario_id=scenario_id,
-                    label=label,
-                    mode=body.mode,
-                )
-            except ValueError as exc:
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
-            replan = result.metadata.get("replan", {})
-            error = attestation_error(bench.program, result)
             # The journal comes first: a variant it refuses to record is not published.
             _journal(
                 bench,

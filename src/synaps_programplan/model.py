@@ -1074,9 +1074,14 @@ def _graph_issues(program: OKRProgram) -> list[str]:
 
 
 def positive_cycle(program: OKRProgram) -> list[str]:
-    """Bellman-Ford on the difference-constraint graph; non-empty when infeasible."""
-    nodes = [task.id for task in program.tasks]
-    constraints = difference_constraints(program)
+    """Bellman-Ford on the difference-constraint graph; non-empty when infeasible.
+
+    Links of finished and started work are left out: its dates are facts, and what is left of it
+    is not its planned duration, so a contradiction between plans says nothing about it.
+    """
+    nodes = [task.id for task in program.tasks if task.status is TaskStatus.PLANNED]
+    known = set(nodes)
+    constraints = [row for row in difference_constraints(program) if row[0] in known and row[1] in known]
     dist = dict.fromkeys(nodes, 0)
     for _ in range(len(nodes)):
         changed = False

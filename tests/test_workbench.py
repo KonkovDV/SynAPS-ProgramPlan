@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from synaps_programplan import workbench
 from synaps_programplan.auth import Role, TokenStore
 from synaps_programplan.edits import apply_moves, check_moves, repair_with_moves
 from synaps_programplan.journal import append_decision, read_journal, verify_journal
@@ -366,6 +370,41 @@ def test_repair_adds_an_accepted_variant_and_journals_it(tmp_path: Path) -> None
     assert (tmp_path / "plan_R1.json").exists()
     records = read_journal(tmp_path / "decisions.jsonl")
     assert records[-1]["action"] == "repair" and records[-1]["details"]["moves"] == {"a": "2026-10-12"}
+
+
+def test_the_workbench_answers_while_a_plan_is_solved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, bench = _client(tmp_path)
+    sid = bench.plans[0].scenario_id
+    solving, enough = threading.Event(), threading.Event()
+
+    def slow(*args: Any, **settings: Any) -> PlanResult:
+        solving.set()
+        assert enough.wait(30)
+        return repair_with_moves(*args, **settings)
+
+    monkeypatch.setattr(workbench, "repair_with_moves", slow)
+    edit = {"scenario": sid, "moves": {"a": "2026-10-12"}}
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(TestClient(client.app, base_url=LOCAL).post, "/api/repair", json=edit)
+        try:
+            assert solving.wait(30)
+            # Hours of other people's work do not wait for minutes of the solver.
+            assert client.get("/api/data").status_code == 200
+            assert client.post("/api/check", json=edit).status_code == 200
+            decision = {"scenario": sid, "action": "accept", "reason": "сроки соблюдены"}
+            assert client.post("/api/decisions", json=decision).status_code == 200
+            second = client.post("/api/repair", json=edit)
+            assert second.status_code == 503 and second.headers["retry-after"] == "10"
+            assert "пересчитывается другой вариант" in second.json()["detail"]
+        finally:
+            enough.set()
+        assert first.result().json()["scenario"] == "R1"
+    records = read_journal(tmp_path / "decisions.jsonl")
+    assert [record["action"] for record in records] == ["accept", "repair"]
+    # The next re-plan is let in, and a refused one took no number.
+    assert client.post("/api/repair", json=edit).json()["scenario"] == "R2"
 
 
 def test_restart_restores_journaled_variants_and_keeps_numbering(tmp_path: Path) -> None:

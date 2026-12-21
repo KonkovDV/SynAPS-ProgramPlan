@@ -111,6 +111,7 @@ def demo_checks(directory: Path) -> list[Check]:
     from synaps_programplan.io import load_plan, load_program
     from synaps_programplan.publish import attestation_error
     from synaps_programplan.scenarios import program_for_plan
+    from synaps_programplan.wording import plural
 
     out: list[Check] = []
     program_path = directory / "program.json"
@@ -118,14 +119,16 @@ def demo_checks(directory: Path) -> list[Check]:
         return [Check("demo_program", False, f"нет {program_path}")]
     program = load_program(program_path)
     plans = sorted(directory.glob("plan_*.json"))
-    out.append(Check("demo_plans", bool(plans), f"{len(plans)} файлов плана"))
+    files = plural(len(plans), "файл", "файла", "файлов")
+    out.append(Check("demo_plans", bool(plans), f"{len(plans)} {files} плана"))
     base_hash = ""
     for path in plans:
         result = load_plan(path)
         solved = program_for_plan(program, result)
         error = attestation_error(solved, result)
         gaps = explanation_gaps(solved, result) if error is None else []
-        detail = error or (f"{len(gaps)} причин расходятся с планом" if gaps else result.outcome.claim.value)
+        apart = plural(len(gaps), "причина расходится", "причины расходятся", "причин расходятся")
+        detail = error or (f"{len(gaps)} {apart} с планом" if gaps else result.outcome.claim.value)
         out.append(Check(f"plan:{result.scenario_id}", error is None and not gaps, detail))
         if result.scenario_id == "A" and error is None:
             base_hash = str(result.evidence.get("plan_hash") or "")

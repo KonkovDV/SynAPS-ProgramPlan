@@ -80,7 +80,9 @@ def test_each_planted_violation_has_its_own_code() -> None:
     assert said["DANGLING"] == "1 работа без связей"
     assert said["OPEN_END"] == "1 работа без последователей: не ведёт к вехе"
     assert said["HIGH_LAG"] == "1 связь с задержкой больше 20 р.д."
-    assert said["HARD_CONSTRAINTS"] == "6 работ с жёсткими датами при пороге 5"
+    assert said["HARD_CONSTRAINTS"] == (
+        "6 работ с датой, заданной вручную («не раньше», «не позже», директивный срок), при пороге 5"
+    )
     assert said["STALE_PLANNED"] == "1 работа должна была начаться до даты статуса"
     assert said["NONWORKING_DATE"] == "Дата 10.10.2026 у работы «sat» (P1) приходится на нерабочий день"
     assert said["DEADLINE_IMPOSSIBLE"] == (

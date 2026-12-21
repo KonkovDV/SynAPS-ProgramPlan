@@ -13,7 +13,11 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
+from scripts.random_programs import random_program
+from synaps.model import ScheduleResult
+from synaps.solvers import cpsat_solver
 
+from synaps_programplan import planner
 from synaps_programplan.checker import check_plan
 from synaps_programplan.model import (
     CapacityException,
@@ -168,3 +172,18 @@ def test_a_changeover_that_needs_the_people_of_the_next_job_waits_for_them() -> 
     second = result.task("t1")
     assert (result.task("t0").start_index, second.start_index) == (0, 8)  # h1 is back on day 5
     assert second.bound == {"s0": "h1"}
+
+
+def test_the_longest_way_to_a_plan_is_what_its_time_limit_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``SolveConfig.longest_s``: for the groups, the people named, every choice of people, its people."""
+    solves: list[tuple[Any, ...]] = []
+    real = planner._kernel_solve
+
+    def counted(*args: Any) -> ScheduleResult:
+        solves.append(args)
+        return real(*args)
+
+    monkeypatch.setattr(planner, "_kernel_solve", counted)
+    assert plan(random_program(720531, changeover=True), SolveConfig(time_limit_s=2)).outcome.ok
+    assert len(solves) == planner._KERNEL_SOLVES
+    assert planner._KERNEL_CLOCK == cpsat_solver._STRICT_WALL_SAFETY_FACTOR
