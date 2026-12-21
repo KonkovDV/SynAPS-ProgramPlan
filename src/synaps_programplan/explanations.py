@@ -940,7 +940,7 @@ def relax(program: OKRProgram, dropped: list[Requirement]) -> OKRProgram:
 
 def _status(program: OKRProgram, config: SolveConfig) -> str:
     """``infeasible`` needs a CP-SAT proof over every choice of people; ``feasible`` a plan checked twice."""
-    outcome = plan(program, config).outcome
+    outcome = plan(program, config, any_plan=True).outcome
     if outcome.ok:
         return "feasible"
     return "infeasible" if outcome.claim is Claim.INFEASIBLE else "unknown"

@@ -35,6 +35,11 @@ class Adjustments:
     ignore_due_projects: frozenset[str] = frozenset()
 
 
+def reserved_units(capacity: int, scale: float) -> int:
+    """Units of a resource a plan may book when it keeps the rest as a reserve; never none at all."""
+    return capacity if scale == 1.0 else max(1, int(capacity * scale))
+
+
 def adjustments_of(result: PlanResult) -> Adjustments:
     """The levers stored with the plan. Empty when it was solved on the bare program."""
     config = result.evidence.get("config")

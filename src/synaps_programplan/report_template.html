@@ -105,7 +105,6 @@ const idxOn=iso=>bisect(iso,false), bAfter=iso=>bisect(iso,true);
 const snap=iso=>D.axis[Math.min(idxOn(iso),D.axis.length-1)];
 const addDays=(iso,n)=>new Date(toD(iso).getTime()+n*DAY).toISOString().slice(0,10);
 
-const CLAIM_SAYS={INFEASIBLE:"решатель доказал, что такой план невыполним",REJECTED:"независимая проверка отклонила план",ERROR:"решатель не построил план",UNSUPPORTED_MODEL:"решатель не поддерживает такую модель"};
 const KIND_SAYS={OVERLOAD:"перегрузка ресурса",SHARED_CONTENTION:"спор ОКР за общий ресурс",SKILL_POOL_OVERLOAD:"перегрузка компетенции",LINK_BROKEN:"нарушена связь",DEADLINE_IMPOSSIBLE:"срок недостижим",DEADLINE_AT_RISK:"срок под угрозой",DEADLINE_MISSED_IN_SOURCE:"срок нарушен в исходном плане"};
 const QUALITY_SAYS={DANGLING:"работы без связей",OPEN_END:"открытый конец",NO_RESOURCES:"работы без ресурсов",LONG_TASK:"длинные работы",NEGATIVE_LAG:"отрицательный лаг",HIGH_LAG:"большой лаг",HARD_CONSTRAINTS:"много жёстких дат",STALE_PLANNED:"просроченный старт",NONWORKING_DATE:"дата на нерабочем дне",READINESS_UNLINKED:"уровни готовности не связаны"};
 const SEVERITY_SAYS={high:"высокая",medium:"средняя",low:"низкая",info:"к сведению",hard:"жёсткое",kpi:"показатель",warning:"предупреждение"};
@@ -117,7 +116,7 @@ async function api(path,opts={},raw=false){const h=Object.assign({"Content-Type"
  if(r.status===401){const t2=prompt("Токен доступа к рабочему месту (выдаёт администратор пилота):");if(t2){sessionStorage.setItem("spp_token",t2.trim());return api(path,opts,raw)}throw new Error("нужен токен доступа")}
  if(raw){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}
  let body=null;try{body=await r.json()}catch(e){}
- if(!r.ok){const d=body&&body.detail;throw new Error(typeof d==="string"?d:d&&d.claim?[CLAIM_SAYS[d.claim]||"вердикт "+d.claim,d.detail].filter(Boolean).join(": "):JSON.stringify(d))}
+ if(!r.ok){const d=body&&body.detail;throw new Error(typeof d==="string"?d:d&&d.says?[d.says,d.detail].filter(Boolean).join(": "):JSON.stringify(d))}
  return body}
 function save(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 
@@ -128,7 +127,7 @@ function boot(data,pick){D=data;
  $("sub").textContent=`Дата статуса ${fmt(D.program.status_date)} · данные: ${PROV[D.program.provenance]||D.program.provenance} · SynAPS-ProgramPlan ${D.versions.version} · ядро SynAPS ${String(D.versions.synaps).slice(0,12)} · лабораторный прототип, уровень ${D.versions.trl} по ISO 16290 по нашей оценке`+(WB()?` · рабочее место: ${WB().user} (${WB().role})`:"");
  banner();cmp();
  const okScen=D.scenarios.filter(s=>s.ok);
- const scenNote=s=>s.ok?"":(s.claim==="FEASIBLE"||s.claim==="OPTIMAL"||s.claim==="HEURISTIC_FEASIBLE"?" — только в таблице":" — "+s.claim);
+ const scenNote=s=>s.ok?"":s.what_if?" — только в таблице":" — нет плана";
  $("scenario").innerHTML=D.scenarios.map(s=>`<option value="${esc(s.id)}" ${s.ok?"":"disabled"}>${esc(s.label)}${scenNote(s)}</option>`).join("");
  if(okScen.length)$("scenario").value=pick&&okScen.some(s=>s.id===pick)?pick:okScen[0].id;
  $("proj").innerHTML=`<option value="">все</option>`+D.projects.map(p=>`<option value="${esc(p.id)}">${esc(p.code)} — ${esc(p.name)}</option>`).join("");
@@ -152,19 +151,19 @@ function banner(){let h="";
   h+=`<div class="warnbox"><b>Программа невыполнима при текущих требованиях.</b> ${lead}${ws.length?`<ul>${ws.map(w=>`<li>${esc(w.text)}${w.suggestion?" → "+esc(w.suggestion):""}</li>`).join("")}</ul>`:""}${D.witness.advice?`<div>${esc(D.witness.advice)}.</div>`:""}${caveat?`<div>${esc(caveat)}</div>`:""}${D.witness.minimal?"":"<span class='mute'>(набор может быть не минимальным: часть проверок не завершилась за лимит времени)</span>"}</div>`}
  h+=`<div class="small mute">План публикуется, только если решатель вернул допустимое решение, проверка ядра SynAPS чиста и независимая доменная проверка не нашла жёстких нарушений. Ручные правки проверяются той же независимой проверкой.</div>`;
  $("banner").innerHTML=h}
-const LOADCOL={gap:"Насколько лучше этого может быть лучший план по цели расчёта варианта, не больше: границу доказал решатель. 0 — лучшего плана нет",pool_peak_pct:"Самый высокий за план дневной спрос на одну компетенцию — доля всех людей с этим навыком",pool_limit_days:"Рабочие дни, когда хотя бы одна компетенция занята полностью: любая внеплановая работа этих людей сдвинет график",peak_load_pct:"Самая высокая дневная загрузка одного ресурса"};
+const LOADCOL={gap:"Насколько лучше этого может быть лучший план по цели расчёта варианта, не больше. Границу доказывают два независимых расчёта, берётся более строгая. 0 — лучшего плана нет",pool_peak_pct:"Самый высокий за план дневной спрос на одну компетенцию — доля всех людей с этим навыком",pool_limit_days:"Рабочие дни, когда хотя бы одна компетенция занята полностью: любая внеплановая работа этих людей сдвинет график",peak_load_pct:"Самая высокая дневная загрузка одного ресурса"};
 function loadCols(rows){return rows.some(r=>r.pool_peak_pct!=null)?[["pool_peak_pct","Пик пулов специалистов, %"],["pool_limit_days","Дней без запаса"]]:[["peak_load_pct","Пик загрузки, %"]]}
 function cmp(){const rows=D.comparison;const cols=[["label","Вариант"],["claim","Вердикт"],["gap","До лучшего, не больше, %"],["program_finish","Окончание программы"],["late_milestones","Просрочено вех"],["tardiness_wd","Просрочка, р.д."],["moved_tasks","Сдвинуто работ"],["shift_sum_wd","Σ сдвигов, р.д."],["shift_max_wd","Макс. сдвиг"],...loadCols(rows)];
  const best={};["late_milestones","tardiness_wd","moved_tasks","shift_sum_wd","peak_load_pct","pool_peak_pct","pool_limit_days"].forEach(k=>{const v=rows.filter(r=>r.ok&&!r.what_if&&r[k]!=null).map(r=>r[k]);if(v.length)best[k]=Math.min(...v)});
  $("cmp").innerHTML="<tr>"+cols.map(c=>`<th${LOADCOL[c[0]]?` title="${esc(LOADCOL[c[0]])}"`:""}>${c[1]}</th>`).join("")+"</tr>"+rows.map(r=>"<tr>"+cols.map(([k])=>{let v=r[k];
-  if(k==="claim")v=`<span class="badge ${esc(v)}">${esc(v)}</span>`+(r.duplicate_of?` <span class="mute small">= ${esc(r.duplicate_of)}</span>`:"");
+  if(k==="claim")v=`<span class="badge ${esc(v)}" title="${esc(r.says)}">${esc(v)}</span>`+(r.duplicate_of?` <span class="mute small">= ${esc(r.duplicate_of)}</span>`:"");
   else if(k==="label")v=esc(v)+(r.what_if?`<div class="small mute">что если: ${r.what_if.map(esc).join("; ")}</div>`:"");
   else if(k==="gap")v=v==null?"—":(Math.ceil(Math.round(v*1e4)/10)/10).toFixed(v?1:0).replace(".",",");
   else if(k==="program_finish")v=fmt(v);else v=v==null?"—":esc(v);
   const b=best[k]!=null&&r[k]===best[k]&&r.ok&&!r.what_if?" style='font-weight:700;color:var(--ok)'":"";return `<td${b}>${v}</td>`}).join("")+"</tr>").join("")}
 const cur=()=>D.scenarios.find(s=>s.id===$("scenario").value);
-function kpis(){const s=cur();if(!s){$("kpis").innerHTML="<div class='mute'>Нет принятого плана: все варианты отклонены или невыполнимы.</div>";$("verdict").innerHTML="";$("downloads").innerHTML="";return}
- const k=s.kpi||{};$("verdict").innerHTML=`<span class="badge ${esc(s.claim)}">${esc(s.claim)}</span> <span class="small mute">${esc(s.says||s.detail||"")}</span>`;
+function kpis(){const s=cur();if(!s){$("kpis").innerHTML=`<div class="mute">Нет принятого плана.<ul>${D.scenarios.map(x=>`<li>${esc(x.label)}: ${esc(x.says)}</li>`).join("")}</ul></div>`;$("verdict").innerHTML="";$("downloads").innerHTML="";return}
+ const k=s.kpi||{};$("verdict").innerHTML=`<span class="badge ${esc(s.claim)}">${esc(s.claim)}</span> <span class="small mute">${esc(s.says)}</span>`;
  $("downloads").innerHTML=WB()?`<button id="dlJson">план (JSON)</button> <button id="dlXml">план для MS Project (XML)</button> <button id="dlXlsx">план в Excel (XLSX)</button>`:"";
  if(WB()){$("dlJson").onclick=()=>api(`/api/plans/${encodeURIComponent(s.id)}`,{},true).then(b=>save(b,`plan_${s.id}.json`)).catch(e=>alert(e.message));
   $("dlXml").onclick=()=>api(`/api/plans/${encodeURIComponent(s.id)}/mspdi`,{},true).then(b=>save(b,`plan_${s.id}.xml`)).catch(e=>alert(e.message));
@@ -374,7 +373,7 @@ function viol(){const s=cur();const rows=s?s.violations:[];if(!rows.length){$("v
  tableSort($("viol"),rows.map(v=>({severity:v.severity,code:v.code,text:v.text||v.message})),[["severity","Важность",v=>says(SEVERITY_SAYS,v)],["code","Код"],["text","Описание"]])}
 function ready(){const s=cur();const rows=(s&&s.readiness)||[];$("readyCard").hidden=!rows.length;if(!rows.length){$("ready").innerHTML="";return}
  tableSort($("ready"),rows.map(r=>({element:r.element,level:r.level,reached:r.reached,target:r.target,kind:r.target?(r.hard?"директивный":"плановый"):"",margin:r.margin_wd,order:r.out_of_order?"раньше нижнего уровня":"по порядку",events:r.names.join("; ")})),[["element","КЭ"],["level","УГТ"],["reached","Достигается",fmt],["target","Срок",fmt],["kind","Вид срока"],["margin","Запас (+) / опоздание (−), р.д.",v=>v==null?"—":v<0?`<span class="delta-bad">−${-v}</span>`:`+${v}`],["order","Порядок уровней",v=>v==="по порядку"?v:`<span class="delta-bad">${esc(v)}</span>`],["events","Контрольные события"]])}
-function evidence(){const s=cur();$("evidence").textContent=JSON.stringify(s?s.evidence:D.scenarios.map(x=>({id:x.id,claim:x.claim,detail:x.detail})),null,2)}
+function evidence(){const s=cur();$("evidence").textContent=JSON.stringify(s?s.evidence:D.scenarios.map(x=>({id:x.id,claim:x.claim,says:x.says,detail:x.detail})),null,2)}
 function all(){selected=null;kpis();gantt();heat();profile();ready();why();viol();evidence();editChanged()}
 $("scenario").addEventListener("change",all);["zoom","proj","plant","resf","onlyCrit","onlyMoved","showBase","showFact","showEdges"].forEach(id=>$(id).addEventListener("change",gantt));
 $("gantt").addEventListener("scroll",()=>{if(G.painting||G.scrollWait)return;G.scrollWait=true;requestAnimationFrame(()=>{G.scrollWait=false;if(!G.painting)gantt()})});

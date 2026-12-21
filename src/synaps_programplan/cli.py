@@ -48,6 +48,7 @@ from synaps_programplan.scenarios import WhatIf, compare, program_for_plan, run_
 from synaps_programplan.signing import made_here
 from synaps_programplan.synthetic import SyntheticSpec, generate
 from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_COMMIT, VERSION
+from synaps_programplan.wording import verdict
 
 
 def _print(payload: Any) -> None:
@@ -111,7 +112,9 @@ def _summary(result: PlanResult) -> dict[str, Any]:
         "label": result.label,
         "ok": result.outcome.ok,
         "claim": result.outcome.claim.value,
+        "proofs": result.outcome.proofs,
         "gap": result.outcome.gap,
+        "says": verdict(result.outcome),
         "detail": result.outcome.detail,
         "program_finish": kpi.program_finish if kpi else None,
         "late": kpi.late_count if kpi else None,
