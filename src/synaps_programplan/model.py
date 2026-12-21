@@ -934,6 +934,24 @@ def okr_ends(program: OKRProgram) -> frozenset[str]:
     )
 
 
+def planned_dates(program: OKRProgram) -> dict[str, date]:
+    """The planned (soft) finish each task is held to; a task without one is not in the map.
+
+    Its own ``due_date`` and, for a task the OKR can end with (``okr_ends``), the date of the
+    OKR. With both, the earlier one: a later date on the last work does not move the date the
+    OKR is promised for. The solver, the check, the figures and the page all read this rule.
+    """
+    ends = okr_ends(program)
+    promised = {project.id: project.due_date for project in program.projects}
+    out: dict[str, date] = {}
+    for task in program.tasks:
+        of_okr = promised[task.project_id] if task.id in ends else None
+        dates = [day for day in (task.due_date, of_okr) if day is not None]
+        if dates:
+            out[task.id] = min(dates)
+    return out
+
+
 def _ends_no_earlier(edge: Dependency, src: Task, dst: Task) -> bool:
     """Does the link hold ``dst`` to finish no earlier than ``src``, whatever their modes?"""
     from_start = edge.type in (DependencyType.SS, DependencyType.SF)

@@ -16,8 +16,10 @@ from synaps_programplan.model import (
     Task,
     TaskStatus,
     okr_ends,
+    planned_dates,
 )
 from synaps_programplan.planner import SolveConfig, lateness_targets, plan
+from synaps_programplan.report import report_data
 from synaps_programplan.scenarios import run_scenarios
 from tests.conftest import START, dep, program, stand, task, uses
 
@@ -158,6 +160,22 @@ def test_the_priority_variant_puts_an_okr_first_also_when_it_feeds_another(feeds
     first = run_scenarios(prog, SolveConfig(time_limit_s=5)).by_id("P")
     assert first.kpi is not None
     assert first.kpi.project_finish["p1"] == date(2026, 10, 9)
+
+
+@pytest.mark.parametrize(("own", "held"), [(date(2026, 10, 22), DUE), (date(2026, 10, 9), date(2026, 10, 9))])
+def test_the_last_work_is_held_to_the_earlier_of_its_own_date_and_that_of_the_okr(
+    own: date, held: date
+) -> None:
+    """A later date on the last work does not move the date the OKR is promised for."""
+    prog = _okrs(program([task("a", 15, due_date=own), task("b", 3)]), p1={"due_date": DUE})
+    assert planned_dates(prog) == {"a": held, "b": DUE}
+    result = plan(prog, QUICK)
+    late = {item.task_ids[0]: item.details["late_wd"] for item in result.violations}
+    wd = {DUE: 5, date(2026, 10, 9): 10}[held]
+    assert late == {"a": wd} and result.kpi is not None and result.kpi.tardiness_wd == wd
+    assert result.outcome.gap == 0.0
+    page = report_data(prog, [result])["scenarios"][0]["tasks"]
+    assert {row["id"]: row["due"] for row in page} == {"a": held.isoformat(), "b": DUE.isoformat()}
 
 
 def test_the_check_and_the_solver_read_one_rule() -> None:

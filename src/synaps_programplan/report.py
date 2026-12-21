@@ -16,10 +16,10 @@ from datetime import date
 from importlib import resources
 from typing import Any
 
-from synaps_programplan.calendar import is_provisional
-from synaps_programplan.compiler import compile_program
+from synaps_programplan.calendar import DayCounter, is_provisional, reference_anchor
+from synaps_programplan.compiler import Compiled, compile_program, program_calendar
 from synaps_programplan.conflicts import Analysis
-from synaps_programplan.model import OKRProgram, TaskStatus, required_changeover
+from synaps_programplan.model import OKRProgram, TaskStatus, planned_dates, required_changeover
 from synaps_programplan.montecarlo import RiskResult
 from synaps_programplan.planner import resource_profiles
 from synaps_programplan.publish import attestation_error
@@ -50,6 +50,8 @@ def report_data(
         for p in program.projects
     ]
     tasks = {task.id: task for task in program.tasks}
+    planned = planned_dates(program)
+    rules = _edit_rules(program, compiled)
     resources = [
         {"id": r.id, "code": r.code, "name": r.name, "kind": r.kind.value, "capacity": r.capacity_units}
         for r in program.resources
@@ -88,7 +90,13 @@ def report_data(
                     "ref_finish": row.reference_finish.isoformat() if row.reference_finish else None,
                     **_progress(program, compiled.axis, tasks[row.task_id], row),
                     "deadline": _iso(tasks[row.task_id].hard_finish),
-                    "due": _iso(tasks[row.task_id].due_date),
+                    "due": _iso(planned.get(row.task_id)),
+                    # Working days from the status date to its start and end, the past below zero.
+                    "at": [
+                        (compiled.fixed_anchor.get(row.task_id) or (row.start_index, None))[0],
+                        row.end_index,
+                    ],
+                    **rules[row.task_id],
                     "bound": row.bound,
                     "mode": row.mode_code,
                     "demands": [
@@ -139,6 +147,10 @@ def report_data(
         ],
         "resources": resources,
         "edges": edges,
+        "changeovers": [
+            [row.resource_id, row.from_state_id, row.to_state_id, row.duration_wd]
+            for row in program.changeovers
+        ],
         "scenarios": scenarios,
         "comparison": compare(program, plans),
         "conflicts": [c.as_dict() for c in analysis.conflicts] if analysis else [],
@@ -155,6 +167,35 @@ def report_data(
         "done_ids": [t.id for t in program.tasks if t.status is TaskStatus.DONE],
         "risk": _risk(risk, tasks) if risk else None,
     }
+
+
+def _edit_rules(program: OKRProgram, compiled: Compiled) -> dict[str, dict[str, Any]]:
+    """What the page needs to judge a moved task the way ``check_plan`` does: its own rules
+    (not earlier than, a fixed date, a shift limit) and its place on a stand with changeovers."""
+    counter = DayCounter(program_calendar(program))
+    approved = program.reference_dates()
+    freeze = program.freeze
+    out: dict[str, dict[str, Any]] = {}
+    for task in program.tasks:
+        rules: dict[str, Any] = {}
+        if task.id in compiled.stand_task:
+            rules["stand"] = list(compiled.stand_task[task.id])
+        if task.status is TaskStatus.PLANNED:
+            if task.earliest_start is not None:
+                rules["earliest"] = task.earliest_start.isoformat()
+            if task.id in approved:
+                start, finish = approved[task.id]
+                frozen = freeze.freeze_until is not None and start < freeze.freeze_until
+                held = frozen or (task.pinned and freeze.freeze_pinned)
+                if held or task.shift_limit_wd is not None:
+                    anchor = reference_anchor(counter, start, finish, task.duration_wd == 0)
+                    rules["ref_at"] = anchor - compiled.base_ordinal
+                    if held:
+                        rules["held"] = "PINNED_MOVED" if task.pinned else "FROZEN_MOVED"
+                    else:
+                        rules["shift_limit"] = task.shift_limit_wd
+        out[task.id] = rules
+    return out
 
 
 def _risk(risk: RiskResult, tasks: dict[str, Any]) -> dict[str, Any]:

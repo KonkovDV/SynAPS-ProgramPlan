@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from synaps_programplan.calendar import WorkCalendar
-from synaps_programplan.model import OKRProgram, Task
+from synaps_programplan.model import OKRProgram, Task, planned_dates
 from synaps_programplan.result import PlanResult
 
 
@@ -65,6 +65,7 @@ def readiness_map(program: OKRProgram, plan: PlanResult) -> list[ReadinessStep]:
         return []
     rows = {row.task_id: row for row in plan.tasks}
     calendar = _calendar(program)
+    planned = planned_dates(program)
     steps: list[ReadinessStep] = []
     for element in sorted(marks):
         latest_below: date | None = None
@@ -73,7 +74,7 @@ def readiness_map(program: OKRProgram, plan: PlanResult) -> list[ReadinessStep]:
             if not tasks:
                 continue
             reached = max(rows[task.id].finish for task in tasks)
-            target, hard = _target(tasks)
+            target, hard = _target(tasks, planned)
             steps.append(
                 ReadinessStep(
                     element=element,
@@ -128,7 +129,7 @@ def _reachable(sources: list[str], successors: dict[str, list[str]]) -> set[str]
     return seen
 
 
-def _target(tasks: list[Task]) -> tuple[date | None, bool]:
+def _target(tasks: list[Task], planned: dict[str, date]) -> tuple[date | None, bool]:
     """The earliest date the program holds the level to; hard when a deadline sets it.
 
     A planned date earlier than the deadline wins. An accepted plan always meets
@@ -138,8 +139,8 @@ def _target(tasks: list[Task]) -> tuple[date | None, bool]:
     for task in tasks:
         if task.hard_finish is not None:
             candidates.append((task.hard_finish, True))
-        if task.due_date is not None:
-            candidates.append((task.due_date, False))
+        if task.id in planned:
+            candidates.append((planned[task.id], False))
     if not candidates:
         return None, False
     target = min(day for day, _hard in candidates)

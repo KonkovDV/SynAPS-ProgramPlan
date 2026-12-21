@@ -18,7 +18,7 @@ from synaps_programplan.model import (
     OKRProgram,
     Task,
     TaskStatus,
-    okr_ends,
+    planned_dates,
     required_changeover,
     skill_pool_conflicts,
 )
@@ -38,7 +38,7 @@ class _Ctx:
         self.planning_start = program.program.planning_start
         self.base = self.counter.ordinal_on_or_after(self.planning_start)
         self.refs = program.reference_dates()
-        self.ends = okr_ends(program)  # the planned date of an OKR applies to the work it ends with
+        self.planned = planned_dates(program)  # its own, or that of the OKR it ends with
 
     def start_anchor(self, task: Task, row: TaskPlan) -> int:
         if task.duration_wd == 0:
@@ -282,26 +282,18 @@ def _check_task(ctx: _Ctx, task: Task, row: TaskPlan, out: list[Violation]) -> N
                     details={"bound": bound.isoformat()},
                 )
             )
-    if task.due_date is not None and row.finish > task.due_date:
-        late = ctx.counter.boundary_after(row.finish) - ctx.counter.boundary_after(task.due_date)
+    planned = ctx.planned.get(task.id)
+    if planned is not None and row.finish > planned:
+        late = ctx.counter.boundary_after(row.finish) - ctx.counter.boundary_after(planned)
+        own = planned == task.due_date
+        whose = f"its due date {planned}" if own else f"the due date {planned} of its OKR"
         out.append(
             Violation(
                 code="DUE_MISSED",
                 severity=Severity.KPI,
-                message=f"task {task.id} is {late} wd past its due date {task.due_date}",
+                message=f"task {task.id} is {late} wd past {whose}",
                 task_ids=ids,
-                details={"late_wd": late},
-            )
-        )
-    elif project.due_date is not None and task.id in ctx.ends and row.finish > project.due_date:
-        late = ctx.counter.boundary_after(row.finish) - ctx.counter.boundary_after(project.due_date)
-        out.append(
-            Violation(
-                code="DUE_MISSED",
-                severity=Severity.KPI,
-                message=f"task {task.id} is {late} wd past the due date {project.due_date} of its OKR",
-                task_ids=ids,
-                details={"late_wd": late, "project_id": project.id},
+                details={"late_wd": late} if own else {"late_wd": late, "project_id": project.id},
             )
         )
 

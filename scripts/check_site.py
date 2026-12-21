@@ -6,15 +6,18 @@
 Needs Playwright with Chromium: ``pip install playwright`` and
 ``python -m playwright install chromium``. The check fails on a script error or
 a resource that does not load, on a page wider than the screen, on a link to an
-anchor that is not there, and on a calculator result that differs from
-scripts/site_model.py. The calculators are driven the way a reader drives them:
-typing into the fields, clicking the buttons, opening the copied link.
+anchor that is not there, on a calculator result that differs from
+scripts/site_model.py, and on an edit the report judges otherwise than the
+independent check does (benchmarks/page_edits.json). The calculators and the
+edits are driven the way a reader drives them: typing into the fields, clicking
+the buttons, moving a task with the arrow keys, opening the copied link.
 """
 
 from __future__ import annotations
 
 import argparse
 import functools
+import json
 import random
 import sys
 import threading
@@ -30,6 +33,8 @@ from playwright.sync_api import Browser, BrowserContext, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 WIDTHS = (320, 390, 768, 1024, 1280, 1920, 2560)
+PAGE_EDITS = ROOT / "benchmarks" / "page_edits.json"
+REPORT = "demo/report.html"
 RESULT_IDS = ("r-total", "r-merge", "r-review", "r-tenth", "r-delay-label", "r-delay")
 DEFAULTS = {"p": 3, "h": 16, "c": 12, "r": 2000, "d": 24, "dh": 6, "v": 300000, "n": 29}
 # Typed text that is not a plain number: the page keeps the digits and caps the value.
@@ -81,6 +86,15 @@ _IMAGES = """() => Promise.all(Array.from(document.images, img => {
   return img.decode().then(() => null, () => img.getAttribute("src"));
 })).then(bad => bad.filter(Boolean))"""
 
+# The report on other data: the first plan is shown, the edits are set and judged as after a drag.
+_JUDGE = """([data, moves]) => {
+  boot(data);
+  const id = cur().id;
+  for (const key in EDIT) { delete EDIT[key]; }
+  EDIT[id] = moves;
+  return localCheck().map(found => [found.severity, found.code, found.task || null]);
+}"""
+
 _TEXTS = "ids => Object.fromEntries(ids.map(id => [id, document.getElementById(id).textContent]))"
 _TIMELINE = (
     "() => Array.from(document.querySelectorAll('#p-timeline time[data-start]'), el => el.textContent)"
@@ -112,7 +126,7 @@ class Checker:
         self.base = base
         self.site = site
         self.problems: list[str] = []
-        self.counts = {"pages": 0, "widths": 0, "effect": 0, "pilot": 0}
+        self.counts = {"pages": 0, "widths": 0, "effect": 0, "pilot": 0, "edits": 0}
 
     def fail(self, where: str, what: str) -> None:
         self.problems.append(f"{where}: {what}")
@@ -309,6 +323,39 @@ class Checker:
                 self.fail(f"pilot, {where}", error)
         context.close()
 
+    # Edits on the report. It opens without a server, so its script judges a moved task by itself.
+    def edits(self) -> None:
+        context = self.context(viewport={"width": 1280, "height": 900})
+        page, errors = self.open(context, REPORT)
+        self.move_a_task(page)
+        for case in json.loads(PAGE_EDITS.read_text(encoding="utf-8"))["cases"]:
+            for edit in case["edits"]:
+                self.counts["edits"] += 1
+                found = page.evaluate(_JUDGE, [case["data"], edit["moves"]])
+                hard = sorted({code for severity, code, _task in found if severity == "hard"})
+                late = sorted(task for _severity, code, task in found if code == "DUE_MISSED")
+                where = f"edit of plan {case['seed']}, {edit['moves']}"
+                if edit.get("refused"):  # the task does not fit the horizon: one rule says it all
+                    if edit["hard"][0] not in hard:
+                        self.fail(where, f"the page finds {hard}, expected {edit['hard']} among them")
+                elif hard != edit["hard"] or late != edit["late"]:
+                    self.fail(where, f"the page finds {hard}, late {late}; the check: {edit}")
+        for error in errors:
+            self.fail(REPORT, error)
+        context.close()
+
+    def move_a_task(self, page: Page) -> None:
+        """Turn the edit mode on, move the first task a day later with the keyboard, undo it."""
+        page.check("#editMode")
+        page.focus("[data-move]")
+        page.keyboard.press("ArrowRight")
+        page.wait_for_function("document.getElementById('editResult').textContent !== ''")
+        if page.text_content("#editState") != "правок: 1":
+            self.fail(REPORT, f"after one arrow key the edits read {page.text_content('#editState')!r}")
+        page.click("#editUndo")
+        if page.text_content("#editState") or page.text_content("#editResult"):
+            self.fail(REPORT, "an undone edit leaves a result behind")
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check the built site in Chromium.")
@@ -329,6 +376,7 @@ def main(argv: list[str] | None = None) -> int:
         checker.pages(args.shots)
         checker.effect(args.cases)
         checker.pilot()
+        checker.edits()
         browser.close()
     if checker.problems:
         sys.stderr.write("the site does not pass:\n" + "\n".join(checker.problems) + "\n")
@@ -336,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
     c = checker.counts
     print(
         f"site OK: {c['pages']} pages at {len(WIDTHS)} widths, "
-        f"{c['effect']} effect results, {c['pilot']} pilot dates"
+        f"{c['effect']} effect results, {c['pilot']} pilot dates, {c['edits']} edits"
     )
     return 0
 

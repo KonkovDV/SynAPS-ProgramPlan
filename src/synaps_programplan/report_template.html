@@ -212,19 +212,36 @@ async function remoteCheck(){const s=cur(),seq=++checkSeq;$("editResult").innerH
  try{const r=await api("/api/check",{method:"POST",body:JSON.stringify({scenario:s.id,moves:edits()})});if(seq!==checkSeq)return;
   $("editResult").innerHTML=`<div class="${r.ok?"okbox":"errbox"}"><span class="badge ${r.ok?"CLEAN":"HARD"}">${r.ok?"жёстких нарушений нет":"жёстких нарушений: "+r.hard}</span> <span class="small mute">независимая проверка на сервере (те же правила, что для оптимизированного плана)</span>${kpiDelta(s.kpi,r.kpi)}${violList(r.violations)}</div>`}
  catch(e){if(seq===checkSeq)$("editResult").innerHTML=`<div class="errbox">${esc(e.message)}</div>`}}
-function localCheck(){const s=cur(),ts=patched(s),by=Object.fromEntries(ts.map(t=>[t.id,t])),m=edits(),out=[];
- const S=t=>t.milestone?bAfter(t.finish):idxOn(t.start),E=t=>t.milestone?bAfter(t.finish):bAfter(t.finish);
- D.edges.forEach(e=>{const a=by[e.src],b=by[e.dst];if(!a||!b||!(m[e.src]||m[e.dst]))return;const x=e.type[0]==="F"?E(a):S(a),y=e.type[1]==="F"?E(b):S(b);
-  if(y<x+e.lag)out.push({severity:"hard",code:`PRECEDENCE_${e.type}_BROKEN`,message:`${e.type} «${a.name}» → «${b.name}»: не хватает ${x+e.lag-y} р.д.`});
-  if(e.max_lag!=null&&y>x+e.max_lag)out.push({severity:"hard",code:"MAX_LAG_BROKEN",message:`«${a.name}» → «${b.name}»: превышен максимальный лаг на ${y-x-e.max_lag} р.д.`})});
- ts.forEach(t=>{if(!m[t.id])return;if(t.deadline&&E(t)>bAfter(t.deadline))out.push({severity:"hard",code:"DEADLINE_MISSED",message:`«${t.name}» позже директивного срока ${fmt(t.deadline)}`});
-  else if(t.due&&E(t)>bAfter(t.due))out.push({severity:"kpi",code:"DUE_MISSED",message:`«${t.name}» позже планового срока ${fmt(t.due)}`});
-  const p=D.projects.find(p=>p.id===t.project);if(p&&p.deadline&&E(t)>bAfter(p.deadline))out.push({severity:"hard",code:"DEADLINE_MISSED",message:`«${t.name}» позже срока ОКР ${fmt(p.deadline)}`})});
- const touched=new Set();ts.forEach(t=>{if(m[t.id])t.demands.forEach(d=>d.resource&&touched.add(d.resource))});
- touched.forEach(rid=>{const use=new Array(D.axis.length).fill(0),A=D.availability[rid]||[];ts.forEach(t=>{if(t.milestone||t.status==="DONE")return;t.demands.forEach(d=>{if(d.resource!==rid)return;for(let i=idxOn(t.start);i<E(t);i++)use[i]+=d.units})});
-  let days=0,first=null;use.forEach((u,i)=>{if(u>(A[i]||0)){days++;first??=i}});if(days)out.push({severity:"hard",code:"CAPACITY_EXCEEDED",message:`${resName[rid]||rid}: перегрузка ${days} р.д., первая ${fmt(D.axis[first])}`})});
- const hard=out.filter(v=>v.severity==="hard").length;
- $("editResult").innerHTML=`<div class="${hard?"errbox":"warnbox"}"><span class="badge PRELIM">предварительно</span> <span class="small">Проверка в браузере: связи, директивные сроки, загрузка именованных ресурсов — ${hard?"жёстких нарушений: "+hard:"нарушений не найдено"}. Окончательный вердикт даёт независимая проверка: <code>SynAPS-ProgramPlan check program.json plan.json --moves правки.json</code> или рабочее место (<code>serve</code>).</span>${violList(out)}</div>`}
+/* The same rules as check_plan on the server, for the dates on the screen. Nothing else of an accepted plan can break.
+   A link into finished work, or into the start of started work, is history: neither check looks at it. */
+function localCheck(){const s=cur(),ts=patched(s),by=Object.fromEntries(ts.map(t=>[t.id,t])),m=edits(),out=[],n=D.axis.length;
+ const hard=(code,message)=>out.push({severity:"hard",code,message}),name=t=>`«${t.name}»`;
+ const at=t=>!t.edited?t.at:t.milestone?[bAfter(t.finish),bAfter(t.finish)]:[idxOn(t.start),idxOn(t.start)+t.duration];
+ D.edges.forEach(e=>{const a=by[e.src],b=by[e.dst];if(!a||!b||!(m[e.src]||m[e.dst])||b.status==="DONE"||(b.status==="IN_PROGRESS"&&e.type[1]==="S"))return;
+  const gap=at(b)[e.type[1]==="F"?1:0]-at(a)[e.type[0]==="F"?1:0];
+  if(gap<e.lag)hard(`PRECEDENCE_${e.type}_BROKEN`,`${e.type} ${name(a)} → ${name(b)}: не хватает ${e.lag-gap} р.д.`);
+  if(e.max_lag!=null&&gap>e.max_lag)hard("MAX_LAG_BROKEN",`${name(a)} → ${name(b)}: превышен максимальный лаг на ${gap-e.max_lag} р.д.`)});
+ ts.forEach(t=>{if(!m[t.id])return;const [b,e]=at(t),p=D.projects.find(p=>p.id===t.project);
+  if(e>n)hard("HORIZON_BROKEN",`${name(t)} не помещается в горизонт программы`);
+  if(t.earliest&&anchor(t)<t.earliest)hard("WINDOW_BROKEN",`${name(t)} начинается раньше допустимого начала ${fmt(t.earliest)}`);
+  if(t.held&&b!==t.ref_at)hard(t.held,`${name(t)} закреплена на утверждённой дате`);
+  if(t.shift_limit!=null&&Math.abs(b-t.ref_at)>t.shift_limit)hard("SHIFT_LIMIT_EXCEEDED",`${name(t)} сдвинута на ${b-t.ref_at} р.д. при лимите ${t.shift_limit}`);
+  if(t.deadline&&e>bAfter(t.deadline))hard("DEADLINE_MISSED",`${name(t)} позже директивного срока ${fmt(t.deadline)}`);
+  if(p&&p.deadline&&e>bAfter(p.deadline))hard("DEADLINE_MISSED",`${name(t)} позже срока ОКР ${fmt(p.deadline)}`);
+  if(t.due&&e>bAfter(t.due))out.push({severity:"kpi",code:"DUE_MISSED",task:t.id,message:`${name(t)} позже планового срока ${fmt(t.due)}`})});
+ const lead={},open=ts.filter(t=>!t.milestone&&t.status!=="DONE"),days=new Map((D.changeovers||[]).map(([r,a,b,d])=>[r+"\n"+a+"\n"+b,d]));
+ [...new Set(open.filter(t=>t.stand).map(t=>t.stand[0]))].forEach(rid=>{
+  const jobs=open.filter(t=>t.stand&&t.stand[0]===rid).sort((a,b)=>at(a)[0]-at(b)[0]||(a.id<b.id?-1:1));let last=jobs[0];
+  jobs.slice(1).forEach(t=>{const need=days.get(rid+"\n"+last.stand[1]+"\n"+t.stand[1])||0,gap=at(t)[0]-at(last)[1];
+   if(need>0&&t.status==="PLANNED")lead[t.id]=need;
+   if(gap<need)hard("CHANGEOVER_SHORT",`${resName[rid]||rid}: между ${name(last)} и ${name(t)} нужно ${need} р.д. на переналадку, а зазор ${gap} р.д.`);
+   if(at(t)[1]>=at(last)[1])last=t})});
+ const use={};open.forEach(t=>{const [b,e]=at(t);t.demands.forEach(d=>{if(!d.resource)return;const row=use[d.resource]??=new Array(n).fill(0);
+  for(let i=Math.max(0,b-(lead[t.id]||0));i<Math.min(n,e);i++)row[i]+=d.units})});
+ Object.keys(use).forEach(rid=>{const free=D.availability[rid]||[],over=use[rid].map((u,i)=>u>(free[i]||0)?i:-1).filter(i=>i>=0);
+  if(over.length)hard("CAPACITY_EXCEEDED",`${resName[rid]||rid}: перегрузка ${over.length} р.д., первая ${fmt(D.axis[over[0]])}`)});
+ const bad=out.filter(v=>v.severity==="hard").length;
+ $("editResult").innerHTML=`<div class="${bad?"errbox":"warnbox"}"><span class="badge PRELIM">предварительно</span> <span class="small">Проверка в браузере: связи, сроки, закрепления, стенды с переналадкой и загрузка людей и стендов — ${bad?"жёстких нарушений: "+bad:"нарушений не найдено"}. Окончательный вердикт даёт независимая проверка: <code>SynAPS-ProgramPlan check program.json plan.json --moves правки.json</code> или рабочее место (<code>serve</code>).</span>${violList(out)}</div>`;return out}
 function gantt(){const s=cur(),box=$("gantt");if(!s){box.innerHTML="";return}
  const proj=$("proj").value,plant=$("plant").value,resf=$("resf").value,oc=$("onlyCrit").checked,om=$("onlyMoved").checked,base=$("showBase").checked,fact=$("showFact").checked,q=$("q").value.toLowerCase(),ed=$("editMode").checked;
  box.classList.toggle("editing",ed);

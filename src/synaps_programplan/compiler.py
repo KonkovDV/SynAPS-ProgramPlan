@@ -57,10 +57,10 @@ from synaps_programplan.model import (
     DependencyType,
     ExecutionMode,
     OKRProgram,
-    Project,
     Task,
     TaskStatus,
     okr_ends,
+    planned_dates,
 )
 
 EdgeMode = Literal["native", "windows"]
@@ -550,16 +550,12 @@ def _segments(
 ) -> tuple[list[list[str]], list[Dependency]]:
     """Maximal FS/0 same-project chains; every other active edge stays native."""
     tasks = {task.id: task for task in program.tasks}
-    projects = {project.id: project for project in program.projects}
     succ: dict[str, list[Dependency]] = defaultdict(list)
     pred: dict[str, list[Dependency]] = defaultdict(list)
     for edge in native:
         succ[edge.src_task_id].append(edge)
         pred[edge.dst_task_id].append(edge)
-    ends = okr_ends(program)
-    has_due = forced_due | {
-        task_id for task_id in active if _soft_due(tasks[task_id], projects, ends) is not None
-    }
+    has_due = forced_due | set(planned_dates(program))
     chain_next: dict[str, str] = {}
     chain_edges: set[int] = set()
     for edge in native:
@@ -590,13 +586,6 @@ def _segments(
     return segments, rest
 
 
-def _soft_due(task: Task, projects: dict[str, Project], ends: frozenset[str]) -> date | None:
-    """The planned date of the task: its own, else the date of the OKR for the work the OKR ends with."""
-    if task.due_date is not None:
-        return task.due_date
-    return projects[task.project_id].due_date if task.id in ends else None
-
-
 def _build_kernel(
     program: OKRProgram,
     *,
@@ -623,7 +612,7 @@ def _build_kernel(
     horizon_end = origin + timedelta(minutes=horizon + (1 if has_milestone else 0))
     state = State(id=sid("state", "work"), code="work")
     placement, matrix = _stand_layout(program, tasks, active)
-    ends = okr_ends(program)
+    ends, planned = okr_ends(program), planned_dates(program)
 
     task_op = {task_id: sid("op", task_id) for task_id in active}
     orders: list[Order] = []
@@ -634,7 +623,7 @@ def _build_kernel(
         order_id = sid("order", head)
         wc_id = sid("wc", head)
         tail = 1 if windows[chain[-1]].duration == 0 else 0
-        due = _soft_due(tasks[chain[-1]], projects, ends)
+        due = planned.get(chain[-1])
         if due is not None:
             due_dt = origin + timedelta(minutes=axis.boundary_after(due) + tail)
         elif zero_due_ends and chain[-1] in ends:

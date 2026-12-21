@@ -36,7 +36,7 @@ from synaps_programplan.compiler import (
 )
 from synaps_programplan.cpm import cpm
 from synaps_programplan.evidence import evidence_stamp, fingerprint
-from synaps_programplan.model import Demand, Dependency, OKRProgram, TaskStatus, okr_ends
+from synaps_programplan.model import Demand, Dependency, OKRProgram, TaskStatus, planned_dates
 from synaps_programplan.result import (
     KPI,
     Claim,
@@ -1114,24 +1114,17 @@ def _changeover_links(compiled: Compiled, rows: dict[str, TaskPlan]) -> list[tup
 def lateness_targets(program: OKRProgram) -> dict[str, tuple[date | None, bool]]:
     """Per task: the date lateness is counted from, and whether it is a directive (hard) one.
 
-    The planned (due) date of the task when it has one: an accepted plan never
-    misses a deadline, so with both dates only the due date can show lateness.
-    A task its OKR ends with (``model.okr_ends``) takes the planned date of the OKR,
-    as the solver's objective gives it (``compiler._soft_due``).
+    The planned date (``model.planned_dates``) when there is one: an accepted plan never
+    misses a deadline, so with both dates only the planned date can show lateness.
     Otherwise the tightest hard finish of the task (deadline or "finish no later than").
     """
-    ends = okr_ends(program)
-    project_due = {project.id: project.due_date for project in program.projects}
-    out: dict[str, tuple[date | None, bool]] = {}
-    for task in program.tasks:
-        okr_due = project_due.get(task.project_id) if task.id in ends else None
-        if task.due_date is not None:
-            out[task.id] = (task.due_date, False)
-        elif okr_due is not None:
-            out[task.id] = (okr_due, False)
-        else:
-            out[task.id] = (task.hard_finish, task.hard_finish is not None)
-    return out
+    planned = planned_dates(program)
+    return {
+        task.id: (planned[task.id], False)
+        if task.id in planned
+        else (task.hard_finish, task.hard_finish is not None)
+        for task in program.tasks
+    }
 
 
 def compute_kpi(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]) -> KPI:
