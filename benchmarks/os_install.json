@@ -1,9 +1,9 @@
 {
-  "measured_at": "2026-12-20",
+  "measured_at": "2026-12-21",
   "product_version": "0.1.0",
   "synaps_commit": "d4837ab395170f786fae40791ceda9fc4c9b191d",
   "network": "none: the product is installed and run without network; the system packages come from the vendor repository while the image is built",
-  "wheelhouse_sha256sums": "8b7fb3fa72c31bee1733dbc345fea6f04d5782258d9213cdc1fb549ac835421b",
+  "wheelhouse_sha256sums": "de9088e0da369e365fe54ce2bc841dc9bac9cf49ed4c727f7a9c3dec52251629",
   "requirements_hashed_sha256": "88154da0f95935794620f9985a63568f952ba92f2b1cb99d1bb4d0d67053e147",
   "requirements_pip_sha256": "491568a7a3febe5bf28023752546ba9ed2ec5aed32fb50b49aafe0fe601567a0",
   "host": {
@@ -18,20 +18,21 @@
       "packages": [
         "python3",
         "python3-venv",
-        "openjdk-17-jre-headless"
+        "openjdk-17-jre-headless",
+        "systemd"
       ],
       "steps": [
         {
           "name": "sha256sums",
           "command": "sha256sum --check --quiet SHA256SUMS",
           "exit": 0,
-          "seconds": 0.5
+          "seconds": 0.6
         },
         {
           "name": "venv",
           "command": "python3 -m venv /opt/synaps-programplan",
           "exit": 0,
-          "seconds": 2.0
+          "seconds": 2.3
         },
         {
           "name": "venv_pip_version",
@@ -49,7 +50,7 @@
           "name": "pip_install",
           "command": "/opt/synaps-programplan/bin/python -m pip install --no-index --find-links /wheelhouse --ignore-requires-python -r /src/requirements-hashed.txt",
           "exit": 0,
-          "seconds": 5.8
+          "seconds": 6.5
         },
         {
           "name": "pip_install_product",
@@ -73,13 +74,13 @@
           "name": "doctor",
           "command": "/opt/synaps-programplan/bin/SynAPS-ProgramPlan doctor",
           "exit": 0,
-          "seconds": 0.6
+          "seconds": 0.8
         },
         {
           "name": "demo",
           "command": "/opt/synaps-programplan/bin/SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 1000 --out-dir /tmp/demo",
           "exit": 0,
-          "seconds": 47.0
+          "seconds": 46.3
         },
         {
           "name": "doctor_demo",
@@ -91,7 +92,7 @@
           "name": "mpxj_write_mpx",
           "command": "/opt/synaps-programplan/bin/python -c '\nimport sys\nimport jpype\nimport mpxj  # puts the MPXJ jars on the class path before the JVM starts\njpype.startJVM()\nfrom org.mpxj.mpx import MPXWriter\nfrom org.mpxj.reader import UniversalProjectReader\nMPXWriter().write(UniversalProjectReader().read(sys.argv[1]), sys.argv[2])\nprint(jpype.java.lang.System.getProperty(\"java.version\"))\n' /tmp/demo/plan.xml /tmp/plan.mpx",
           "exit": 0,
-          "seconds": 0.9
+          "seconds": 0.8
         },
         {
           "name": "import_mpx",
@@ -112,6 +113,26 @@
       "system_python": "3.11.2",
       "venv_pip": "23.0.1",
       "pip": "26.3.1",
+      "systemd": {
+        "available": true,
+        "version": "252",
+        "verify_exit": 0,
+        "verify_messages": [],
+        "exposure": {
+          "synaps-programplan-workbench.service": "0.9",
+          "synaps-programplan-api.service": "1.0"
+        }
+      },
+      "start_gates": {
+        "synaps-programplan-workbench.service": {
+          "without_secrets": 1,
+          "with_secrets": 0
+        },
+        "synaps-programplan-api.service": {
+          "without_secrets": 1,
+          "with_secrets": 0
+        }
+      },
       "doctor_ready": true,
       "demo_doctor_ready": true,
       "plans": {
@@ -161,20 +182,21 @@
       "image": "registry.red-soft.ru/ubi8/ubi@sha256:971b22365e041cb977021bcf4dd8cde749c7b125b6e24dad8a6066f7203e7974",
       "packages": [
         "python3",
-        "java-17-openjdk-headless"
+        "java-17-openjdk-headless",
+        "systemd"
       ],
       "steps": [
         {
           "name": "sha256sums",
           "command": "sha256sum --check --quiet SHA256SUMS",
           "exit": 0,
-          "seconds": 0.5
+          "seconds": 0.6
         },
         {
           "name": "venv",
           "command": "python3 -m venv /opt/synaps-programplan",
           "exit": 0,
-          "seconds": 1.9
+          "seconds": 2.2
         },
         {
           "name": "venv_pip_version",
@@ -216,13 +238,13 @@
           "name": "doctor",
           "command": "/opt/synaps-programplan/bin/SynAPS-ProgramPlan doctor",
           "exit": 0,
-          "seconds": 0.7
+          "seconds": 0.8
         },
         {
           "name": "demo",
           "command": "/opt/synaps-programplan/bin/SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 1000 --out-dir /tmp/demo",
           "exit": 0,
-          "seconds": 47.4
+          "seconds": 47.6
         },
         {
           "name": "doctor_demo",
@@ -255,6 +277,26 @@
       "system_python": "3.11.17",
       "venv_pip": "25.1.1",
       "pip": "26.3.1",
+      "systemd": {
+        "available": true,
+        "version": "253",
+        "verify_exit": 0,
+        "verify_messages": [],
+        "exposure": {
+          "synaps-programplan-workbench.service": "0.9",
+          "synaps-programplan-api.service": "1.0"
+        }
+      },
+      "start_gates": {
+        "synaps-programplan-workbench.service": {
+          "without_secrets": 1,
+          "with_secrets": 0
+        },
+        "synaps-programplan-api.service": {
+          "without_secrets": 1,
+          "with_secrets": 0
+        }
+      },
       "doctor_ready": true,
       "demo_doctor_ready": true,
       "plans": {
@@ -304,7 +346,8 @@
       "image": "registry.red-soft.ru/ubi8/ubi@sha256:971b22365e041cb977021bcf4dd8cde749c7b125b6e24dad8a6066f7203e7974",
       "packages": [
         "python3.12",
-        "java-17-openjdk-headless"
+        "java-17-openjdk-headless",
+        "systemd"
       ],
       "steps": [
         {
@@ -317,7 +360,7 @@
           "name": "venv",
           "command": "python3.12 -m venv /opt/synaps-programplan",
           "exit": 0,
-          "seconds": 1.7
+          "seconds": 1.6
         },
         {
           "name": "venv_pip_version",
@@ -329,13 +372,13 @@
           "name": "pip_install_installer",
           "command": "/opt/synaps-programplan/bin/python -m pip install --no-index --find-links /wheelhouse --require-hashes -r /src/requirements-pip.txt",
           "exit": 0,
-          "seconds": 0.9
+          "seconds": 1.0
         },
         {
           "name": "pip_install",
           "command": "/opt/synaps-programplan/bin/python -m pip install --no-index --find-links /wheelhouse -r /src/requirements-hashed.txt",
           "exit": 0,
-          "seconds": 6.4
+          "seconds": 6.8
         },
         {
           "name": "pip_install_product",
@@ -365,7 +408,7 @@
           "name": "demo",
           "command": "/opt/synaps-programplan/bin/SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 1000 --out-dir /tmp/demo",
           "exit": 0,
-          "seconds": 47.5
+          "seconds": 47.7
         },
         {
           "name": "doctor_demo",
@@ -398,6 +441,26 @@
       "system_python": "3.12.16",
       "venv_pip": "25.0.1",
       "pip": "26.3.1",
+      "systemd": {
+        "available": true,
+        "version": "253",
+        "verify_exit": 0,
+        "verify_messages": [],
+        "exposure": {
+          "synaps-programplan-workbench.service": "0.9",
+          "synaps-programplan-api.service": "1.0"
+        }
+      },
+      "start_gates": {
+        "synaps-programplan-workbench.service": {
+          "without_secrets": 1,
+          "with_secrets": 0
+        },
+        "synaps-programplan-api.service": {
+          "without_secrets": 1,
+          "with_secrets": 0
+        }
+      },
       "doctor_ready": true,
       "demo_doctor_ready": true,
       "plans": {
@@ -447,20 +510,21 @@
       "image": "registry.red-soft.ru/ubi7/ubi@sha256:0f3dab0b27ec4b4f8b23fbe083792eb9672c2359cb6df4179fe9eb3b63dd18e3",
       "packages": [
         "python3.11",
-        "java-17-openjdk-headless"
+        "java-17-openjdk-headless",
+        "systemd"
       ],
       "steps": [
         {
           "name": "sha256sums",
           "command": "sha256sum --check --quiet SHA256SUMS",
           "exit": 0,
-          "seconds": 0.5
+          "seconds": 0.7
         },
         {
           "name": "venv",
           "command": "python3.11 -m venv /opt/synaps-programplan",
           "exit": 0,
-          "seconds": 1.9
+          "seconds": 2.1
         },
         {
           "name": "venv_pip_version",
@@ -478,13 +542,13 @@
           "name": "pip_install",
           "command": "/opt/synaps-programplan/bin/python -m pip install --no-index --find-links /wheelhouse --ignore-requires-python -r /src/requirements-hashed.txt",
           "exit": 0,
-          "seconds": 6.8
+          "seconds": 6.6
         },
         {
           "name": "pip_install_product",
           "command": "/opt/synaps-programplan/bin/python -m pip install --no-index --no-deps /wheelhouse/synaps_programplan-0.1.0-py3-none-any.whl",
           "exit": 0,
-          "seconds": 0.4
+          "seconds": 0.3
         },
         {
           "name": "pip_check",
@@ -502,13 +566,13 @@
           "name": "doctor",
           "command": "/opt/synaps-programplan/bin/SynAPS-ProgramPlan doctor",
           "exit": 0,
-          "seconds": 0.8
+          "seconds": 0.7
         },
         {
           "name": "demo",
           "command": "/opt/synaps-programplan/bin/SynAPS-ProgramPlan demo --projects 4 --time-limit 8 --risk-runs 1000 --out-dir /tmp/demo",
           "exit": 0,
-          "seconds": 48.0
+          "seconds": 47.7
         },
         {
           "name": "doctor_demo",
@@ -520,13 +584,13 @@
           "name": "mpxj_write_mpx",
           "command": "/opt/synaps-programplan/bin/python -c '\nimport sys\nimport jpype\nimport mpxj  # puts the MPXJ jars on the class path before the JVM starts\njpype.startJVM()\nfrom org.mpxj.mpx import MPXWriter\nfrom org.mpxj.reader import UniversalProjectReader\nMPXWriter().write(UniversalProjectReader().read(sys.argv[1]), sys.argv[2])\nprint(jpype.java.lang.System.getProperty(\"java.version\"))\n' /tmp/demo/plan.xml /tmp/plan.mpx",
           "exit": 0,
-          "seconds": 0.9
+          "seconds": 0.8
         },
         {
           "name": "import_mpx",
           "command": "/opt/synaps-programplan/bin/SynAPS-ProgramPlan import /tmp/plan.mpx --codes demo --out /tmp/mpx_program.json",
           "exit": 0,
-          "seconds": 1.2
+          "seconds": 1.1
         }
       ],
       "failures": [],
@@ -541,6 +605,26 @@
       "system_python": "3.11.18",
       "venv_pip": "20.2.2",
       "pip": "26.3.1",
+      "systemd": {
+        "available": true,
+        "version": "249",
+        "verify_exit": 0,
+        "verify_messages": [],
+        "exposure": {
+          "synaps-programplan-workbench.service": null,
+          "synaps-programplan-api.service": null
+        }
+      },
+      "start_gates": {
+        "synaps-programplan-workbench.service": {
+          "without_secrets": 1,
+          "with_secrets": 0
+        },
+        "synaps-programplan-api.service": {
+          "without_secrets": 1,
+          "with_secrets": 0
+        }
+      },
       "doctor_ready": true,
       "demo_doctor_ready": true,
       "plans": {
