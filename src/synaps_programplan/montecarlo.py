@@ -1179,16 +1179,27 @@ def _occurrence_draws(drivers: list[RiskDriver], rng: random.Random) -> dict[str
 def _fit(
     free: dict[str, list[int]], needs: list[tuple[str, int]], earliest: int, duration: int, horizon: int
 ) -> int | None:
+    """Earliest start from ``earliest`` with every need free over ``[start, start + duration)``.
+
+    A start whose window holds a short day of one need is skipped past that day.
+    Each need keeps how far its days are known to be free, so no day is read twice
+    for one need: the search costs needs x horizon at most, not that times the duration.
+    """
     candidate = max(0, earliest)
     last = horizon - duration
+    clear = [candidate] * len(needs)  # per need: the days from the candidate up to this one are free
     while candidate <= last:
+        end = candidate + duration
         blocked = -1
-        for resource_id, units in needs:
+        for index, (resource_id, units) in enumerate(needs):
             row = free[resource_id]
-            for day in range(candidate, candidate + duration):
-                if row[day] < units:
-                    blocked = day
-                    break
+            day = max(clear[index], candidate)
+            while day < end and row[day] >= units:
+                day += 1
+            clear[index] = day
+            if day < end:
+                blocked = day
+                break
         if blocked < 0:
             return candidate
         candidate = blocked + 1

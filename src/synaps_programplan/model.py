@@ -529,6 +529,7 @@ class OKRProgram(_Strict):
         if self.program.horizon_start < date(2000, 1, 3):
             raise ValueError("program horizon starts before 2000-01-03, which the calendar does not support")
         _resource_days_within_limit(self)
+        _skill_days_within_limit(self)
         issues: list[str] = []
         _unique(issues, "calendar", [row.id for row in self.calendars])
         _unique(issues, "project", [row.id for row in self.projects])
@@ -644,6 +645,33 @@ def _resource_days_within_limit(program: OKRProgram) -> None:
             f"рабочих дней горизонта = {_grouped(count * days)} ресурсо-дней, "
             f"предел {_grouped(limit)} (SYNAPS_PROGRAMPLAN_MAX_RESOURCE_DAYS). "
             "Сократите горизонт планирования или число ресурсов."
+        )
+
+
+# Each skill a task asks for becomes a pool whose daily availability is summed over its
+# holders, so the compile also costs skill holdings times working days. Four times the
+# resource-days limit leaves room for four skills per resource at that limit.
+MAX_SKILL_DAYS = 20_000_000
+
+
+def skill_holdings(program: OKRProgram) -> int:
+    """Skills held, counted once per resource: the members of every skill pool together."""
+    return sum(len(set(resource.skills)) for resource in program.resources)
+
+
+def _skill_days_within_limit(program: OKRProgram) -> None:
+    limit = _limit("SYNAPS_PROGRAMPLAN_MAX_SKILL_DAYS", MAX_SKILL_DAYS)
+    count = skill_holdings(program)
+    calendar_days = (program.program.horizon_end - program.program.planning_start).days + 1
+    if count * calendar_days <= limit:
+        return
+    days = planning_workdays(program)
+    if count * days > limit:
+        raise ValueError(
+            f"Программа слишком велика для расчёта: {_grouped(count)} навыков у ресурсов × "
+            f"{_grouped(days)} рабочих дней горизонта = {_grouped(count * days)}, "
+            f"предел {_grouped(limit)} (SYNAPS_PROGRAMPLAN_MAX_SKILL_DAYS). "
+            "Сократите горизонт планирования или число навыков у ресурсов."
         )
 
 

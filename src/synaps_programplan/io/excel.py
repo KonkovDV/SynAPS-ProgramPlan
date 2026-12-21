@@ -52,6 +52,10 @@ from synaps_programplan.model import (
 MAX_XLSX_FILES = 64
 MAX_XLSX_UNCOMPRESSED = 32 * 1024 * 1024
 MAX_XLSX_RATIO = 100
+# Rows read from one sheet: more than the largest table the model takes (400 000 links).
+MAX_SHEET_ROWS = 500_000
+# Columns read from one sheet: the widest sheet has 25, the rest of a row is never looked at.
+MAX_SHEET_COLUMNS = 64
 
 
 def _refuse_expanding_workbook(path: Path) -> None:
@@ -487,16 +491,28 @@ def _rows(program: OKRProgram) -> dict[str, list[dict[str, Any]]]:
 
 
 def _table(book: Any, name: str) -> list[dict[str, Any]]:
+    """Rows of one sheet as header -> value, the rows without a key in the first column left out.
+
+    The size a sheet declares (``<dimension>``) is the file's own claim, and
+    openpyxl pads every row to it: a 12 KB file can ask for a million rows of
+    16 384 columns. The claim is dropped, at most ``MAX_SHEET_COLUMNS`` columns
+    are read and a sheet past ``MAX_SHEET_ROWS`` rows is refused.
+    """
     if name not in book.sheetnames:
         return []
     sheet = book[name]
-    rows = sheet.iter_rows(values_only=True)
+    sheet.reset_dimensions()
+    rows = sheet.iter_rows(max_col=MAX_SHEET_COLUMNS, values_only=True)
     try:
         header = [str(cell).strip() if cell is not None else "" for cell in next(rows)]
     except StopIteration:
         return []
+    while header and not header[-1]:
+        header.pop()
     out = []
-    for values in rows:
+    for row_number, values in enumerate(rows, start=2):
+        if row_number > MAX_SHEET_ROWS + 1:
+            raise ValueError(f"sheet {name} has more than {MAX_SHEET_ROWS} rows")
         record = {header[i]: values[i] if i < len(values) else None for i in range(len(header)) if header[i]}
         marker = record.get(header[0]) if header and header[0] else None
         if marker is None or str(marker).strip() == "" or str(marker).startswith("#"):

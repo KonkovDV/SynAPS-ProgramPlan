@@ -40,7 +40,7 @@ from synaps_programplan.journal import read_journal, verify_journal
 from synaps_programplan.merge import merge_projects, read_aliases_csv, read_links_csv
 from synaps_programplan.model import OKRProgram, Provenance, ProvenanceKind
 from synaps_programplan.montecarlo import DEFAULT_RUNS, RiskResult, simulate
-from synaps_programplan.planner import SolveConfig, plan
+from synaps_programplan.planner import MAX_SEED, SolveConfig, plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.report import build_report
 from synaps_programplan.result import PlanResult, Severity
@@ -98,7 +98,7 @@ def _config(args: argparse.Namespace) -> SolveConfig:
 def _solve_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--solver", choices=["cpsat", "greedy"], default="cpsat")
     parser.add_argument("--time-limit", type=int, default=20)
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--seed", type=_seed, default=42)
     parser.add_argument("--objective", choices=["finish", "due", "stability"], default="finish")
     parser.add_argument("--edge-mode", choices=["native", "windows"], default="native")
 
@@ -727,6 +727,17 @@ def cmd_version(_: argparse.Namespace) -> int:
 _RISK_RUNS_HELP = f"раздел риска: число выборок, обычно {DEFAULT_RUNS}; по умолчанию 0 — без раздела"
 
 
+def _seed(text: str) -> int:
+    """A seed for CP-SAT and the risk draws: a whole number from 0 to 2^31 - 1."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if not 0 <= value <= MAX_SEED:
+        raise argparse.ArgumentTypeError(f"{value} is outside 0..{MAX_SEED}")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="SynAPS-ProgramPlan", description="SynAPS-ProgramPlan: сводный план программы ОКР"
@@ -737,7 +748,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("synth", help="сгенерировать синтетическую программу")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--projects", type=int, default=4)
-    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--seed", type=_seed, default=7)
     p.add_argument("--slack", type=float, default=1.8)
     p.add_argument("--infeasible", action="store_true")
     p.set_defaults(func=cmd_synth)
@@ -865,7 +876,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--witness", type=Path)
     p.add_argument("--risk-runs", type=int, default=0, help=_RISK_RUNS_HELP)
     p.add_argument("--risk-scenario", help="вариант для раздела риска (по умолчанию первый принятый)")
-    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--seed", type=_seed, default=42)
     p.add_argument("--out", type=Path, required=True)
     p.set_defaults(func=cmd_report)
 
@@ -893,7 +904,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--runs", type=int, default=DEFAULT_RUNS, help=f"число выборок (по умолчанию {DEFAULT_RUNS})"
     )
-    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--seed", type=_seed, default=42)
     p.add_argument("--out", type=Path, help="сохранить результат в JSON")
     p.add_argument("--brief", action="store_true", help="без индекса критичности по каждой работе")
     p.set_defaults(func=cmd_risk)
@@ -901,7 +912,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("demo", help="демонстрация одной командой")
     p.add_argument("--out-dir", type=Path, default=Path("out/demo"))
     p.add_argument("--projects", type=int, default=4)
-    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--seed", type=_seed, default=7)
     p.add_argument("--time-limit", type=int, default=10)
     p.add_argument("--counterfactuals", type=int, default=3)
     p.add_argument(

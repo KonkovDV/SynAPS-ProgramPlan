@@ -12,6 +12,7 @@ import json
 import re
 import shlex
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -271,3 +272,67 @@ def test_the_service_units_pass_systemd_analyze_on_astra_linux() -> None:
     api = exposure["synaps-programplan-api.service"]
     assert f"systemd {units['version']}" in guide
     assert f"{workbench} у рабочего места и {api} у вычислительного сервиса" in guide
+
+
+def _offline_fetch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, numpy_bytes: bytes) -> Path:
+    """fetch_wheelhouse with every download replaced by a file written here."""
+    from scripts import fetch_wheelhouse as fetch
+
+    def wheel(name: str, content: bytes = b"wheel") -> Callable[[Path], Path]:
+        def build(into: Path) -> Path:
+            into.mkdir(parents=True, exist_ok=True)
+            (into / name).write_bytes(content)
+            return into / name
+
+        return build
+
+    def download(command: list[str]) -> None:
+        wheel("numpy-2.0.0-cp311-cp311-manylinux_2_28_x86_64.whl", numpy_bytes)(Path(command[1]))
+
+    lock = tmp_path / "requirements-hashed.txt"
+    good = hashlib.sha256(b"numpy").hexdigest()
+    kernel = hashlib.sha256(b"wheel").hexdigest()
+    lock.write_text(
+        f"numpy==2.0.0 \\\n    --hash=sha256:{good}\nsynaps==0.1.0 \\\n    --hash=sha256:{kernel}\n",
+        encoding="utf-8",
+    )
+    installer = tmp_path / "requirements-pip.txt"
+    installer.write_text(f"{fetch.INSTALLER} \\\n    --hash=sha256:{hashlib.sha256(b'pip').hexdigest()}\n")
+    monkeypatch.setattr(fetch, "HASHED", lock)
+    monkeypatch.setattr(fetch, "INSTALLER_FILE", installer)
+    monkeypatch.setattr(fetch, "_locked_packages", lambda: ["numpy==2.0.0"])
+    monkeypatch.setattr(fetch, "_download_command", lambda target, into: ["download", str(into), "x"])
+    monkeypatch.setattr(fetch.subprocess, "check_call", download)
+    monkeypatch.setattr(fetch, "_complete", lambda *args: None)
+    monkeypatch.setattr(fetch, "_kernel_wheel", wheel("synaps-0.1.0-py3-none-any.whl"))
+    monkeypatch.setattr(fetch, "_product_wheel", wheel(f"synaps_programplan-{VERSION}-py3-none-any.whl"))
+    monkeypatch.setattr(fetch, "_installer_wheel", wheel("pip-26.3.1-py3-none-any.whl", b"pip"))
+    house = tmp_path / "wheelhouse"
+    house.mkdir()
+    (house / "stray-1.0-py3-none-any.whl").write_bytes(b"left from before")
+    (house / "SHA256SUMS").write_text("stale manifest\n", encoding="utf-8")
+    return house
+
+
+def test_the_check_writes_no_manifest_for_a_wheel_it_refuses(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from scripts import fetch_wheelhouse as fetch
+
+    house = _offline_fetch(monkeypatch, tmp_path, b"tampered numpy")
+    args = ["--target", "linux-cp311", "--wheelhouse", str(house), "--check"]
+    assert fetch.main(args) == 1
+    assert not (house / "SHA256SUMS").exists()  # neither a new manifest nor the stale one
+
+
+def test_the_manifest_lists_the_files_of_this_run_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from scripts import fetch_wheelhouse as fetch
+
+    house = _offline_fetch(monkeypatch, tmp_path, b"numpy")
+    assert fetch.main(["--target", "linux-cp311", "--wheelhouse", str(house), "--check"]) == 0
+    listed = [line.split("  ")[1] for line in (house / "SHA256SUMS").read_text().splitlines()]
+    assert "stray-1.0-py3-none-any.whl" not in listed
+    assert "numpy-2.0.0-cp311-cp311-manylinux_2_28_x86_64.whl" in listed
+    assert any(name.startswith("synaps_programplan-") for name in listed)

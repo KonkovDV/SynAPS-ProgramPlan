@@ -105,7 +105,7 @@ SynAPS-ProgramPlan serve program.json plan_A.json --journal decisions.jsonl --po
 
 Адрес кроме `127.0.0.1`, `localhost` и `::1` без ролей и без пары `--tls-cert` / `--tls-key` не запускается (код выхода 2). Рекомендуемая схема: процесс на локальном адресе, перед ним обратный прокси контура с TLS.
 
-Прокси на том же компьютере скрывает настоящий адрес клиента. Вычислительный HTTP считает запрос локальным, только если он пришёл с адреса петли, без заголовков `Forwarded`, `X-Forwarded-For` и `X-Real-IP` и с одним заголовком `Host` петли (`localhost`, `127.0.0.1`, `[::1]`). Прокси, который передаёт заголовок пересылки, без токенов получит 401. Но прокси, который заголовков пересылки не передаёт и подставляет `Host` петли (так по умолчанию делает nginx с `proxy_pass http://127.0.0.1:8000`), для сервиса неотличим от локального клиента. Рабочее место без ролей отказывает только запросам с не локальным заголовком `Host`. Поэтому за прокси всегда задавайте `SYNAPS_PROGRAMPLAN_TOKENS` или секрет прокси.
+Прокси на том же компьютере скрывает настоящий адрес клиента. Вычислительный HTTP считает запрос локальным, только если он пришёл с адреса петли, без заголовков `Forwarded`, `X-Forwarded-For` и `X-Real-IP` и с одним заголовком `Host` петли (`localhost`, `127.0.0.1`, `[::1]`). Прокси, который передаёт заголовок пересылки, без токенов получит 401. Но прокси, который заголовков пересылки не передаёт и подставляет `Host` петли (так по умолчанию делает nginx с `proxy_pass http://127.0.0.1:8000`), для сервиса неотличим от локального клиента. Рабочее место без ролей отказывает запросам с не локальным заголовком `Host` (400) и с заголовками пересылки (401). Поэтому за прокси всегда задавайте `SYNAPS_PROGRAMPLAN_TOKENS` или секрет прокси; службы systemd без них не запускаются.
 
 Корпоративный вход делает прокси. Он передаёт уже проверенного пользователя:
 
@@ -142,7 +142,7 @@ SynAPS-ProgramPlan journal decisions.jsonl --anchor <хеш> --key-file /etc/syn
 
 Одновременная подмена журнала и печати без этого внешнего хеша не обнаруживается.
 
-Подписанный журнал (`SYNAPS_PROGRAMPLAN_JOURNAL_KEY`) остаётся подписанным: рабочее место с таким журналом без ключа не запускается, а неподписанную запись в него дописать нельзя. Проверка без ключа проходит с оговоркой `signatures not checked` («подписи не проверены»). Ключ для проверки передают файлом (`--key-file`), а не ключом `--key`: значение `--key` видно в списке процессов.
+Подписанный журнал (`SYNAPS_PROGRAMPLAN_JOURNAL_KEY`) остаётся подписанным: рабочее место с таким журналом без ключа не запускается, а неподписанную запись в него дописать нельзя. Проверка без ключа проходит с оговоркой `signatures not checked` («подписи не проверены»), а у неподписанного журнала — `authenticity not checked` («подлинность не проверена»). Ключ для проверки передают файлом (`--key-file`), а не ключом `--key`: значение `--key` видно в списке процессов.
 
 Данные заказчика в репозиторий и в каталог поставки не кладут. В поле `provenance` программы для них указывают `customer_anonymized`.
 
@@ -197,7 +197,8 @@ docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --securit
 | `synaps-programplan-workbench.service` | `/etc/systemd/system/` | 0644 |
 | `synaps-programplan-api.service` | `/etc/systemd/system/` | 0644 |
 | `workbench.conf` — программа, планы, журнал, адрес | `/etc/synaps-programplan/` | 0644 |
-| `secrets.env.example` → `secrets.env` — токены, секрет прокси, ключи журнала и плана | `/etc/synaps-programplan/` | 0600, владелец root |
+| `secrets.env.example` → `secrets.env` — секреты рабочего места: токены, секрет прокси, ключи журнала и плана | `/etc/synaps-programplan/` | 0600, владелец root |
+| `api-secrets.env.example` → `api-secrets.env` — токены вычислительного сервиса, без ключей подписи | `/etc/synaps-programplan/` | 0600, владелец root |
 
 ```text
 useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin synaps-programplan
@@ -205,10 +206,18 @@ install -m 0644 deploy/systemd/synaps-programplan-*.service /etc/systemd/system/
 install -d -m 0755 /etc/synaps-programplan
 install -m 0644 deploy/systemd/workbench.conf /etc/synaps-programplan/
 install -m 0600 deploy/systemd/secrets.env.example /etc/synaps-programplan/secrets.env
+install -m 0600 deploy/systemd/api-secrets.env.example /etc/synaps-programplan/api-secrets.env
 install -d -o synaps-programplan -g synaps-programplan -m 0750 /var/lib/synaps-programplan /var/lib/synaps-programplan/journal
 systemctl daemon-reload
 systemctl enable --now synaps-programplan-workbench
 ```
+
+Перед запуском в файлах секретов раскомментируют строки и пишут значения. Без них службы не запускаются, причину пишет `journalctl`:
+
+- рабочему месту нужны токены `SYNAPS_PROGRAMPLAN_TOKENS` или секрет прокси `SYNAPS_PROGRAMPLAN_PROXY_SECRET` и ключ журнала `SYNAPS_PROGRAMPLAN_JOURNAL_KEY`. Без токенов и секрета прокси любой запрос с адреса петли — локальный планировщик, а за прокси на той же машине с адреса петли приходит каждый запрос. Без ключа журнал доказывает только, что согласован сам с собой;
+- вычислительному сервису нужны токены. Ключей подписи у него нет: план он не подписывает, а строит его только роль `planner`.
+
+Секрет или ключ — длинная случайная строка, например `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`.
 
 Программа и планы кладутся в `/var/lib/synaps-programplan`, пути к ним — в `workbench.conf`. Служба слушает только адрес петли и пишет только свой каталог состояния: журнал, его печать и сохранённые варианты. Остальная файловая система для неё только для чтения, домашние каталоги и устройства скрыты, привилегий и новых прав нет, системные вызовы ограничены набором `@system-service`, сетевые адреса — адресом петли. Вычислительному сервису оставлены вызовы группы `@resources`: каждый расчёт сам ограничивает свою память в дочернем процессе. Журнал службы — `journalctl -u synaps-programplan-workbench`.
 

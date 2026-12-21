@@ -105,6 +105,8 @@ def main(argv: list[str] | None = None) -> int:
     # name==version -> {file name -> sha256} and the targets that need it
     files: dict[str, dict[str, str]] = {}
     needed_by: dict[str, set[str]] = {}
+    # The files of this run: SHA256SUMS vouches for these, never for what else lies in the directory.
+    produced: dict[str, str] = {}
     with tempfile.TemporaryDirectory() as scratch_name:
         scratch = Path(scratch_name)
         kernel = _kernel_wheel(scratch / "kernel")
@@ -117,19 +119,25 @@ def main(argv: list[str] | None = None) -> int:
             _complete(target, into, [kernel, product], download)
             for path in sorted(into.iterdir()):
                 pin = _pin(path.name)
-                files.setdefault(pin, {})[path.name] = _sha256(path)
+                files.setdefault(pin, {})[path.name] = produced[path.name] = _sha256(path)
                 needed_by.setdefault(pin, set()).add(target)
                 shutil.copy2(path, wheelhouse / path.name)
         files.setdefault(_pin(kernel.name), {})[kernel.name] = _sha256(kernel)
         needed_by.setdefault(_pin(kernel.name), set()).update(targets)
         for built in (kernel, product, installer):
+            produced[built.name] = _sha256(built)
             shutil.copy2(built, wheelhouse / built.name)
-        installer_hash = _sha256(installer)
-    sums = [f"{_sha256(path)}  {path.name}" for path in sorted(wheelhouse.iterdir()) if path.is_file()]
-    sums = [line for line in sums if not line.endswith("  SHA256SUMS")]
-    (wheelhouse / "SHA256SUMS").write_text("\n".join(sums) + "\n", encoding="utf-8")
+        installer_hash = produced[installer.name]
+    manifest = wheelhouse / "SHA256SUMS"
     if args.check:
-        return _check_hashes(files, targets) or _check_installer(installer_hash)
+        # The hashes first: a manifest written before them would vouch for a wheel they refuse.
+        failed = _check_hashes(files, targets) or _check_installer(installer_hash)
+        if failed:
+            manifest.unlink(missing_ok=True)
+            return failed
+        _write_manifest(manifest, produced)
+        return 0
+    _write_manifest(manifest, produced)
     INSTALLER_FILE.write_text(
         "\n".join(
             [
@@ -183,10 +191,14 @@ def _check_hashes(files: dict[str, dict[str, str]], targets: list[str]) -> int:
     if missing:
         sys.stderr.write(f"not in {HASHED.name}:\n" + "\n".join(missing) + "\n")
         return 1
-    print(
-        f"{len(files)} packages for {', '.join(targets)}: every hash is in {HASHED.name}; SHA256SUMS written"
-    )
+    print(f"{len(files)} packages for {', '.join(targets)}: every hash is in {HASHED.name}")
     return 0
+
+
+def _write_manifest(manifest: Path, produced: dict[str, str]) -> None:
+    lines = [f"{digest}  {name}" for name, digest in sorted(produced.items())]
+    manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"{manifest.name} written for the {len(lines)} files of this run")
 
 
 def _installer_wheel(into: Path) -> Path:

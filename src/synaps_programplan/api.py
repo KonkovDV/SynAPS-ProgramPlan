@@ -59,7 +59,7 @@ from synaps_programplan.edits import check_moves
 from synaps_programplan.isolate import ComputeFailed, ComputeTimeout, limit_time, run_isolated
 from synaps_programplan.model import OKRProgram, resource_days
 from synaps_programplan.montecarlo import simulate
-from synaps_programplan.planner import SolveConfig, plan
+from synaps_programplan.planner import MAX_SEED, SolveConfig, plan
 from synaps_programplan.publish import attestation_error, require_attestation
 from synaps_programplan.quality import quality_report
 from synaps_programplan.result import PlanResult, Severity
@@ -73,8 +73,6 @@ MAX_BODY_BYTES = 32 * 1024 * 1024
 _TOO_LARGE = "request body is larger than 32 MiB"
 _LOCAL_HOST_NAMES = frozenset({"localhost", "127.0.0.1", "[::1]"})
 _FORWARDING_HEADERS = ("forwarded", "x-forwarded-for", "x-real-ip")
-# CP-SAT takes a 32-bit seed: a larger one is refused as 422, not crashed on as 500.
-MAX_SEED = 2**31 - 1
 _LOG = logging.getLogger(__name__)
 
 RATE_WINDOW_S = 60.0

@@ -63,3 +63,24 @@ def test_the_second_stand_texts_are_the_limit_record() -> None:
     site = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
     assert f"второй стенд снимает {removed} рабочих дня" in value
     assert f"при доказанном оптимуме&nbsp;— {removed}&nbsp;р.д." in site
+
+
+def test_the_demo_times_in_the_texts_are_the_timing_record() -> None:
+    record = json.loads((ROOT / "benchmarks" / "demo_timing.json").read_text(encoding="utf-8"))
+    variants, replan = record["variants"], record["replan"]
+    assert variants["count"] == 5 and replan["ok"] and replan["task"] == "okr1.TZ.1"
+    seconds = f"{round(variants['seconds'])}"
+    replan_s = f"{replan['seconds']:.1f}".replace(".", ",")
+    pilot = (ROOT / "docs" / "pilot-and-roadmap.md").read_text(encoding="utf-8")
+    assert f"пять вариантов с лимитом 8 с на вариант — {seconds} с" in pilot
+    assert f"пересчёт {replan_s} с" in pilot
+    moved = replan["moved"]
+    assert f"Сдвинулось {moved['moved']} работ" in pilot
+    assert f"{moved['downstream']} по связям, {moved['resource']} из-за общих ресурсов" in pilot
+    assert moved["other"] == 0 and "**ни одной** без связи с правкой" in pilot
+    site = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+    assert f"пять вариантов показа (112 работ)&nbsp;— {seconds}&nbsp;с" in site
+    questions = (ROOT / "docs" / "acceptance" / "open-questions.md").read_text(encoding="utf-8")
+    assert f"пять вариантов считаются за {seconds} с" in questions
+    value = (ROOT / "docs" / "customer-value.md").read_text(encoding="utf-8")
+    assert f"пересчитана за {replan_s} с: сдвинулось {moved['moved']} работ" in value

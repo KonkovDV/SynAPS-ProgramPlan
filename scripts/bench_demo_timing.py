@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
             "claim": replanned.outcome.claim.value,
             "ok": replanned.outcome.ok,
             "seconds": round(replan_s, 1),
-            "moved": {key: len(churn[key]) for key in ("downstream", "resource", "other") if key in churn},
+            "moved": {key: value for key, value in churn.items() if isinstance(value, int)},
         },
     }
     text = json.dumps(payload, ensure_ascii=False, indent=1) + "\n"

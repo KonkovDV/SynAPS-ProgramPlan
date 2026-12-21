@@ -767,13 +767,20 @@ def _resources(
     demanded_skills = sorted(
         {d.skill_id for t in program.tasks for d in t.all_demands() if d.skill_id is not None}
     )
+    # Holders of each skill in one pass: looking every skill up in every resource's list costs
+    # skills x resources x skills per resource, minutes on a program of thousands of skills.
+    holders: dict[str, list[str]] = defaultdict(list)
+    for resource in program.resources:
+        for skill_id in set(resource.skills):
+            holders[skill_id].append(resource.id)
+    units_of = {resource.id: resource.capacity_units for resource in program.resources}
     for skill_id in demanded_skills:
-        members = sorted(r.id for r in program.resources if skill_id in r.skills)
+        members = sorted(holders.get(skill_id, []))
         skill_members[skill_id] = members
         if not members:
             continue
         skill_aux[skill_id] = sid("skill", skill_id)
-        pool = sum(r.capacity_units for r in program.resources if r.id in members)
+        pool = sum(units_of[member] for member in members)
         aux.append(
             AuxiliaryResource(
                 id=skill_aux[skill_id],

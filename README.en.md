@@ -60,7 +60,7 @@ The scheduler has been measured on the public sets used by research groups and s
 | RCPSP/max j10, j20, j30 | 810 | Start-to-start links, minimum and maximum lags. Every infeasible instance is recognised with a proof. Known optima (Schutt et al., 2013) are matched on all j10 and j20 instances and on 176 of 180 j30 instances; no `OPTIMAL` verdict is false |
 | Study programmes | 3 sizes | Load test of 18.12.2026 with people named. CP-SAT accepts a plan for 16 and 32 projects (784 and 1,568 activities, 3.5 and 4.9 min); for 64 projects (3,136 activities) it finds none within the limit. The greedy dispatcher builds no plan on these programmes |
 
-Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 520.
+Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 585.
 
 ## What the programme manager gets
 
@@ -219,7 +219,7 @@ The same in one command: `make check`; `make hooks` runs the document checks bef
 
 The SynAPS kernel is pinned to commit `d4837ab395170f786fae40791ceda9fc4c9b191d`. The same commit is recorded in `src/synaps_programplan/versions.py`, `pyproject.toml` and `CLAIMS_REGISTRY.md`. `tests/test_pin.py` checks that they agree.
 
-From a checkout: `python -m synaps_programplan`. There are two services. `SynAPS-ProgramPlan serve` keeps the journal, checks roles, and outside the local address speaks only over TLS. `uvicorn synaps_programplan.api:app` stores nothing: on the local address it answers at once, from anywhere else only over HTTPS and with a token. Public-set runs: `python scripts/bench_psplib.py <set directory> --opt <optima table> --time-limit 10 --seed 42`.
+From a checkout: `python -m synaps_programplan`. There are two services. `SynAPS-ProgramPlan serve` keeps the journal, checks roles, and outside the local address speaks only over TLS. `uvicorn synaps_programplan.api:app` stores nothing: on the local address it answers at once, from anywhere else only over HTTPS and with a token. Only the `planner` role makes a plan, and a user runs one computation at a time. The systemd units in `deploy/systemd/` do not start without their secrets. Public-set runs: `python scripts/bench_psplib.py <set directory> --opt <optima table> --time-limit 10 --seed 42`.
 
 Exit codes: `0` — a plan was accepted or the check passed, `1` — no accepted plan, or a violation was found, `2` — the input is invalid.
 

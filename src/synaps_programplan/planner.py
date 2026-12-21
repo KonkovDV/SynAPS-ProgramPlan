@@ -50,6 +50,10 @@ from synaps_programplan.signing import made_here
 Objective = Literal["due", "finish", "stability"]
 
 
+# CP-SAT takes a 32-bit seed: the command line and the API refuse a larger one up front.
+MAX_SEED = 2**31 - 1
+
+
 @dataclass(frozen=True)
 class SolveConfig:
     solver: Literal["cpsat", "greedy"] = "cpsat"

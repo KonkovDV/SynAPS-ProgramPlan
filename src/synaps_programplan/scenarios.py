@@ -53,15 +53,17 @@ class ScenarioSet:
 
 def shared_resources(program: OKRProgram) -> list[str]:
     users: dict[str, set[str]] = defaultdict(set)
-    members = {r.id: r for r in program.resources}
+    holders: dict[str, list[str]] = defaultdict(list)
+    for resource in program.resources:
+        for skill in set(resource.skills):
+            holders[skill].append(resource.id)
     for task in program.tasks:
         for demand in task.all_demands():
             if demand.resource_id is not None:
                 users[demand.resource_id].add(task.project_id)
             elif demand.skill_id is not None:
-                for rid, resource in members.items():
-                    if demand.skill_id in resource.skills:
-                        users[rid].add(task.project_id)
+                for rid in holders.get(demand.skill_id, []):
+                    users[rid].add(task.project_id)
     return sorted(rid for rid, projects in users.items() if len(projects) > 1)
 
 
