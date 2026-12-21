@@ -19,9 +19,9 @@ from typing import Any
 from synaps_programplan.calendar import DayCounter, is_provisional, reference_anchor
 from synaps_programplan.compiler import Compiled, compile_program, program_calendar
 from synaps_programplan.conflicts import Analysis
-from synaps_programplan.model import OKRProgram, TaskStatus, planned_dates, required_changeover
+from synaps_programplan.kpi import resource_profiles
+from synaps_programplan.model import OKRProgram, TaskStatus, okr_finishes, own_dates, required_changeover
 from synaps_programplan.montecarlo import RiskResult
-from synaps_programplan.planner import resource_profiles
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.readiness import readiness_map
 from synaps_programplan.result import PlanResult
@@ -39,18 +39,22 @@ def report_data(
 ) -> dict[str, Any]:
     compiled = compile_program(program)
     axis_days = [d.isoformat() for d in compiled.axis.days]
+    ends = {okr.project_id: list(okr.tasks) for okr in okr_finishes(program)}
     projects = [
         {
             "id": p.id,
             "code": p.code,
             "name": p.name,
             "enterprise": p.enterprise,
-            "deadline": p.deadline.isoformat() if p.deadline else None,
+            "deadline": _iso(p.deadline),
+            "due": _iso(p.due_date),
+            # The work the OKR can end with: its planned date is held against the last of them.
+            "ends": ends.get(p.id, []),
         }
         for p in program.projects
     ]
     tasks = {task.id: task for task in program.tasks}
-    planned = planned_dates(program)
+    own = own_dates(program)
     rules = _edit_rules(program, compiled)
     resources = [
         {"id": r.id, "code": r.code, "name": r.name, "kind": r.kind.value, "capacity": r.capacity_units}
@@ -90,7 +94,7 @@ def report_data(
                     "ref_finish": row.reference_finish.isoformat() if row.reference_finish else None,
                     **_progress(program, compiled.axis, tasks[row.task_id], row),
                     "deadline": _iso(tasks[row.task_id].hard_finish),
-                    "due": _iso(planned.get(row.task_id)),
+                    "due": _iso(own.get(row.task_id)),
                     # Working days from the status date to its start and end, the past below zero.
                     "at": [
                         (compiled.fixed_anchor.get(row.task_id) or (row.start_index, None))[0],

@@ -18,7 +18,8 @@ from synaps_programplan.model import (
     OKRProgram,
     Task,
     TaskStatus,
-    planned_dates,
+    okr_finishes,
+    own_dates,
     required_changeover,
     skill_pool_conflicts,
 )
@@ -38,7 +39,7 @@ class _Ctx:
         self.planning_start = program.program.planning_start
         self.base = self.counter.ordinal_on_or_after(self.planning_start)
         self.refs = program.reference_dates()
-        self.planned = planned_dates(program)  # its own, or that of the OKR it ends with
+        self.own_dates = own_dates(program)
 
     def start_anchor(self, task: Task, row: TaskPlan) -> int:
         if task.duration_wd == 0:
@@ -55,6 +56,7 @@ def check_plan(program: OKRProgram, plan: list[TaskPlan]) -> list[Violation]:
     rows = _identity(ctx, plan, violations)
     for task_id, row in rows.items():
         _check_task(ctx, ctx.tasks[task_id], row, violations)
+    _check_okr_dates(ctx, rows, violations)
     _check_dependencies(ctx, rows, violations)
     leads = _check_changeover(ctx, rows, violations)
     _check_capacity(ctx, rows, violations, leads)
@@ -282,18 +284,37 @@ def _check_task(ctx: _Ctx, task: Task, row: TaskPlan, out: list[Violation]) -> N
                     details={"bound": bound.isoformat()},
                 )
             )
-    planned = ctx.planned.get(task.id)
+    planned = ctx.own_dates.get(task.id)
     if planned is not None and row.finish > planned:
         late = ctx.counter.boundary_after(row.finish) - ctx.counter.boundary_after(planned)
-        own = planned == task.due_date
-        whose = f"its due date {planned}" if own else f"the due date {planned} of its OKR"
         out.append(
             Violation(
                 code="DUE_MISSED",
                 severity=Severity.KPI,
-                message=f"task {task.id} is {late} wd past {whose}",
+                message=f"task {task.id} is {late} wd past its due date {planned}",
                 task_ids=ids,
-                details={"late_wd": late} if own else {"late_wd": late, "project_id": project.id},
+                details={"late_wd": late},
+            )
+        )
+
+
+def _check_okr_dates(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violation]) -> None:
+    """The planned date of an OKR against the work it ends with in this plan: one OKR, one finding."""
+    finishes = {task_id: row.finish for task_id, row in rows.items()}
+    for okr in okr_finishes(ctx.program):
+        last = okr.last(finishes)
+        if okr.due is None or last is None or finishes[last] <= okr.due:
+            continue
+        if ctx.tasks[last].status is TaskStatus.DONE:
+            continue  # history: the lateness stays in the figures, there is nothing left to do about it
+        late = ctx.counter.boundary_after(finishes[last]) - ctx.counter.boundary_after(okr.due)
+        out.append(
+            Violation(
+                code="DUE_MISSED",
+                severity=Severity.KPI,
+                message=f"task {last} is {late} wd past the due date {okr.due} of its OKR",
+                task_ids=[last],
+                details={"late_wd": late, "project_id": okr.project_id},
             )
         )
 

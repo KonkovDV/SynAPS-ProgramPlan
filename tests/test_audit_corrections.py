@@ -203,7 +203,7 @@ def test_risk_books_the_changeover_of_a_job_like_the_kernel() -> None:
 # ---------- verdicts ----------
 
 
-def test_the_balance_variant_lets_work_start_before_approved_dates_rather_than_report_no_plan() -> None:
+def test_the_balance_variant_starts_work_before_approved_dates_only_as_far_as_its_cap_needs() -> None:
     # The approved plan runs a month later than the fastest plan: D used to be INFEASIBLE by proof
     # although plan A itself keeps D's finish cap.
     approved = {
@@ -216,12 +216,35 @@ def test_the_balance_variant_lets_work_start_before_approved_dates_rather_than_r
     plans = run_scenarios(prog, SolveConfig(time_limit_s=5))
     balance = plans.by_id("D")
     assert balance.outcome.ok, balance.outcome.detail
-    assert balance.metadata["balance_fallback"] == {
-        "approved_starts_held": False,
-        "first_claim": "INFEASIBLE",
-    }
-    assert max(row.end_index for row in balance.tasks) <= balance.metadata["finish_cap_index"]
+    cap = balance.metadata["finish_cap_index"]
+    assert [(row.start_index, row.end_index) for row in balance.tasks] == [
+        (cap - 10, cap - 5),
+        (cap - 5, cap),
+    ]
+    assert balance.label == "D · Баланс (срок ≤ A+5%, мин. отклонений)"
     assert attestation_error(prog, balance) is None
+    # Variant C has no cap and holds the approved dates.
+    assert [row.shift_wd for row in plans.by_id("C").tasks] == [0, 0]
+
+
+def test_a_stand_that_cannot_hold_the_approved_starts_lets_only_the_work_in_its_way_go_early() -> None:
+    # X and Y are approved for one week on one stand, and both are due by its end.
+    week = BaselineDates(start=date(2026, 11, 2), finish=date(2026, 11, 6))
+    prog = program(
+        [
+            task("X", 5, demands=uses("st"), deadline=date(2026, 11, 6)),
+            task("Y", 5, demands=uses("st"), deadline=date(2026, 11, 6)),
+            task("Z", 5),
+        ],
+        resources=[stand()],
+        baseline=Baseline(id="bl", task_dates=dict.fromkeys(("X", "Y", "Z"), week)),
+    )
+    stable = run_scenarios(prog, SolveConfig(time_limit_s=5)).by_id("C")
+    assert stable.outcome.claim is Claim.OPTIMAL
+    assert stable.metadata["starts_held"] == {"held": False, "claim": "INFEASIBLE"}
+    assert stable.label == "C · Стабильность (мин. опозданий; раньше утверждённого — можно)"
+    assert sorted(row.shift_wd or 0 for row in stable.tasks) == [-5, 0, 0]
+    assert stable.task("Z").shift_wd == 0
 
 
 def test_windows_raised_between_passes_prove_no_optimum() -> None:
@@ -341,7 +364,7 @@ def test_two_demands_of_one_mode_on_one_resource_add_up() -> None:
     prog = program(
         [task("X", 2, modes=modes), task("Y", 3, demands=uses("st"))], resources=[stand(capacity=2)]
     )
-    assert sorted(compile_program(prog).mode_demand["X"]["M1"].values()) == [2]
+    assert next(way for way in compile_program(prog).ways["X"] if way.code == "M1").books == {"res:st": 2}
     result = _published(prog)
     x, y = result.task("X"), result.task("Y")
     assert x.finish < y.start or y.finish < x.start

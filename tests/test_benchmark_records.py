@@ -76,7 +76,7 @@ def test_the_demo_times_in_the_texts_are_the_timing_record() -> None:
     assert f"пересчёт {replan_s} с" in pilot
     moved = replan["moved"]
     assert f"Сдвинулось {moved['moved']} работ" in pilot
-    assert f"{moved['downstream']} по связям, {moved['resource']} из-за общих ресурсов" in pilot
+    assert f"{moved['linked']} по связям, {moved['resource']} из-за общих ресурсов" in pilot
     assert moved["other"] == 0 and "**ни одной** без связи с правкой" in pilot
     site = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
     assert f"пять вариантов показа (112 работ)&nbsp;— {seconds}&nbsp;с" in site

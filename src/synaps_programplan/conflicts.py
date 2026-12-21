@@ -406,14 +406,14 @@ def start_constraints(
             continue
         if dst in started and edge.type in (DependencyType.FS, DependencyType.SS):
             continue
-        offset = _anchor_offset(edge.type, durations[src], durations[dst])
+        offset = anchor_offset(edge.type, durations[src], durations[dst])
         out.append((src, dst, offset + edge.lag_wd))
         if edge.max_lag_wd is not None:
             out.append((dst, src, -(offset + edge.max_lag_wd)))
     return out
 
 
-def _anchor_offset(kind: DependencyType, d_src: int, d_dst: int) -> int:
+def anchor_offset(kind: DependencyType, d_src: int, d_dst: int) -> int:
     """``start(dst) - start(src)`` implied by a zero-lag link (``model.difference_constraints``)."""
     return {
         DependencyType.FS: d_src,

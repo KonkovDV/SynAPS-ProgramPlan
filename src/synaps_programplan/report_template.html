@@ -96,7 +96,7 @@ const $=id=>document.getElementById(id), esc=s=>String(s??"").replace(/[&<>"']/g
 const DAY=864e5, toD=s=>new Date(s+"T00:00:00Z"), fmt=s=>s?s.slice(8,10)+"."+s.slice(5,7)+"."+s.slice(0,4):"—";
 const pct=v=>v==null?"—":(v*100).toFixed(0)+"%";
 const PCOL=["#4c78a8","#59a14f","#9c755f","#b07aa1","#f28e2b","#76b7b2","#edc948","#ff9da7","#86bcb6","#8cd17d"];
-let projColor={},projName={},resName={};
+let projColor={},projName={},resName={},okrDue={};
 const EDIT={},HIST={};let selected=null,checkTimer=null,checkSeq=0,G={pxd:1};
 const WB=()=>D.workbench&&D.program?D.workbench:null, may=a=>!!(WB()&&WB().may.includes(a));
 
@@ -109,7 +109,7 @@ const CLAIM_SAYS={INFEASIBLE:"решатель доказал, что такой
 const KIND_SAYS={OVERLOAD:"перегрузка ресурса",SHARED_CONTENTION:"спор ОКР за общий ресурс",SKILL_POOL_OVERLOAD:"перегрузка компетенции",LINK_BROKEN:"нарушена связь",DEADLINE_IMPOSSIBLE:"срок недостижим",DEADLINE_AT_RISK:"срок под угрозой",DEADLINE_MISSED_IN_SOURCE:"срок нарушен в исходном плане"};
 const QUALITY_SAYS={DANGLING:"работы без связей",OPEN_END:"открытый конец",NO_RESOURCES:"работы без ресурсов",LONG_TASK:"длинные работы",NEGATIVE_LAG:"отрицательный лаг",HIGH_LAG:"большой лаг",HARD_CONSTRAINTS:"много жёстких дат",STALE_PLANNED:"просроченный старт",NONWORKING_DATE:"дата на нерабочем дне",READINESS_UNLINKED:"уровни готовности не связаны"};
 const SEVERITY_SAYS={high:"высокая",medium:"средняя",low:"низкая",info:"к сведению",hard:"жёсткое",kpi:"показатель",warning:"предупреждение"};
-const CAUSE_SAYS={DEPENDENCY:"связь внутри ОКР",CROSS_PROJECT_DEPENDENCY:"связь с другой ОКР",DEPENDENCY_DONE:"связь с начатой работой",RESOURCE_CONTENTION:"спор ОКР за ресурс",RESOURCE_BUSY:"ресурс занят своей ОКР",CALENDAR_CLOSURE:"ресурс недоступен",CAPACITY_RESERVE:"запас ёмкости",WINDOW_STATUS_DATE:"дата статуса",WINDOW_EARLIEST_START:"«не раньше»",WINDOW_SHIFT_LIMIT:"лимит сдвига",WINDOW_PINNED:"закрепление",WINDOW_FROZEN:"заморозка",WINDOW_IN_PROGRESS:"работа уже идёт",WINDOW_SCENARIO:"условие варианта",SETUP_TRANSITION:"переналадка стенда",MAX_LAG_HOLD:"максимальный лаг",MODE_SELECTION:"выбор режима",OPTIMIZER_CHOICE:"выбор оптимизатора"};
+const CAUSE_SAYS={DEPENDENCY:"связь внутри ОКР",CROSS_PROJECT_DEPENDENCY:"связь с другой ОКР",DEPENDENCY_DONE:"связь с начатой работой",RESOURCE_CONTENTION:"спор ОКР за ресурс",RESOURCE_BUSY:"ресурс занят своей ОКР",CALENDAR_CLOSURE:"ресурс недоступен",CAPACITY_RESERVE:"запас ёмкости",WINDOW_STATUS_DATE:"дата статуса",WINDOW_EARLIEST_START:"«не раньше»",WINDOW_SHIFT_LIMIT:"лимит сдвига",WINDOW_PINNED:"закрепление",WINDOW_FROZEN:"заморозка",WINDOW_IN_PROGRESS:"работа уже идёт",WINDOW_SCENARIO:"условие варианта",WINDOW_EDIT:"ручная правка",WINDOW_DEADLINE:"директивный срок",WINDOW_PROJECT_DEADLINE:"директивный срок ОКР",WINDOW_HORIZON:"горизонт программы",SUCCESSOR:"следующая работа",CROSS_PROJECT_SUCCESSOR:"следующая работа другой ОКР",SETUP_TRANSITION:"переналадка стенда",MAX_LAG_HOLD:"максимальный лаг",MODE_SELECTION:"выбор режима",OPTIMIZER_CHOICE:"выбор оптимизатора"};
 const ROLE_SAYS={planner:"планировщик",manager:"руководитель ОКР",observer:"наблюдатель"};
 const says=(map,code)=>`<span title="${esc(code)}">${esc(map[code]||code)}</span>`;
 async function api(path,opts={},raw=false){const h=Object.assign({"Content-Type":"application/json"},opts.headers||{});const t=sessionStorage.getItem("spp_token");if(t)h.Authorization="Bearer "+t;
@@ -124,7 +124,7 @@ function save(blob,name){const a=document.createElement("a");a.href=URL.createOb
 const PROV={synthetic:"учебные",open_data:"открытые",customer_anonymized:"обезличенные",experiment:"эксперимент"};
 function boot(data,pick){D=data;
  projColor={};D.projects.forEach((p,i)=>projColor[p.id]=PCOL[i%PCOL.length]);
- projName=Object.fromEntries(D.projects.map(p=>[p.id,p.code]));resName=Object.fromEntries(D.resources.map(r=>[r.id,r.code]));
+ projName=Object.fromEntries(D.projects.map(p=>[p.id,p.code]));okrDue=Object.fromEntries(D.projects.flatMap(p=>p.due?p.ends.map(id=>[id,p.due]):[]));resName=Object.fromEntries(D.resources.map(r=>[r.id,r.code]));
  $("sub").textContent=`Дата статуса ${fmt(D.program.status_date)} · данные: ${PROV[D.program.provenance]||D.program.provenance} · SynAPS-ProgramPlan ${D.versions.version} · ядро SynAPS ${String(D.versions.synaps).slice(0,12)} · лабораторный прототип, уровень ${D.versions.trl} по ISO 16290 по нашей оценке`+(WB()?` · рабочее место: ${WB().user} (${WB().role})`:"");
  banner();cmp();
  const okScen=D.scenarios.filter(s=>s.ok);
@@ -184,7 +184,7 @@ function taskTip(t){let h=`<b>${esc(t.name)}</b><br>${esc(projName[t.project]||t
  if(t.baseline_start)h+=`<br>База: ${fmt(t.baseline_start)} — ${fmt(t.baseline_finish)}`+(t.baseline_slip_wd!=null?`, отклонение ${t.baseline_slip_wd>0?"+":""}${t.baseline_slip_wd} р.д.`:"");
  if(t.actual_start)h+=`<br>Факт: ${fmt(t.actual_start)}`+(t.actual_finish?` — ${fmt(t.actual_finish)}`:"");
  if(t.forecast_start&&t.status!=="DONE")h+=`<br>Прогноз: ${fmt(t.forecast_start)} — ${fmt(t.forecast_finish)}`+(t.fact_slip_wd!=null?`, от плана ${t.fact_slip_wd>0?"+":""}${t.fact_slip_wd} р.д.`:"");
- if(t.float!=null)h+=`<br>Резерв: ${t.float} р.д.${t.critical?" · <b>критическая</b>":""}`;if(t.deadline)h+=`<br>Директивный срок: ${fmt(t.deadline)}`;else if(t.due)h+=`<br>Плановый срок: ${fmt(t.due)}`;
+ if(t.float!=null)h+=`<br>Резерв: ${t.float} р.д.${t.critical?" · <b>критическая</b>":""}`;if(t.deadline)h+=`<br>Директивный срок: ${fmt(t.deadline)}`;else if(t.due)h+=`<br>Плановый срок: ${fmt(t.due)}`;else if(okrDue[t.id])h+=`<br>Плановый срок ОКР: ${fmt(okrDue[t.id])}`;
  const res=t.demands.filter(d=>d.resource).map(d=>resName[d.resource]+(d.skill?" ("+d.skill+")":"")).join(", ");if(res)h+=`<br>Ресурсы: ${esc(res)}`;
  if(t.status!=="PLANNED")h+=`<br><i>${t.status==="DONE"?"выполнена":"начата"} — не переносится</i>`;
  if(t.why)h+=`<hr style="border-color:#475063">${esc(t.why.text)}`+(t.why.counterfactual&&t.why.counterfactual.text?`<br><i>${esc(t.why.counterfactual.text)}</i>`:"");return h}
@@ -216,6 +216,7 @@ async function remoteCheck(){const s=cur(),seq=++checkSeq;$("editResult").innerH
    A link into finished work, or into the start of started work, is history: neither check looks at it. */
 function localCheck(){const s=cur(),ts=patched(s),by=Object.fromEntries(ts.map(t=>[t.id,t])),m=edits(),out=[],n=D.axis.length;
  const hard=(code,message)=>out.push({severity:"hard",code,message}),name=t=>`«${t.name}»`;
+ const late=(t,day,whose)=>out.push({severity:"kpi",code:"DUE_MISSED",task:t.id,message:`${name(t)} позже планового срока${whose} ${fmt(day)}`});
  const at=t=>!t.edited?t.at:t.milestone?[bAfter(t.finish),bAfter(t.finish)]:[idxOn(t.start),idxOn(t.start)+t.duration];
  D.edges.forEach(e=>{const a=by[e.src],b=by[e.dst];if(!a||!b||!(m[e.src]||m[e.dst])||b.status==="DONE"||(b.status==="IN_PROGRESS"&&e.type[1]==="S"))return;
   const gap=at(b)[e.type[1]==="F"?1:0]-at(a)[e.type[0]==="F"?1:0];
@@ -228,7 +229,9 @@ function localCheck(){const s=cur(),ts=patched(s),by=Object.fromEntries(ts.map(t
   if(t.shift_limit!=null&&Math.abs(b-t.ref_at)>t.shift_limit)hard("SHIFT_LIMIT_EXCEEDED",`${name(t)} сдвинута на ${b-t.ref_at} р.д. при лимите ${t.shift_limit}`);
   if(t.deadline&&e>bAfter(t.deadline))hard("DEADLINE_MISSED",`${name(t)} позже директивного срока ${fmt(t.deadline)}`);
   if(p&&p.deadline&&e>bAfter(p.deadline))hard("DEADLINE_MISSED",`${name(t)} позже срока ОКР ${fmt(p.deadline)}`);
-  if(t.due&&e>bAfter(t.due))out.push({severity:"kpi",code:"DUE_MISSED",task:t.id,message:`${name(t)} позже планового срока ${fmt(t.due)}`})});
+  if(t.due&&e>bAfter(t.due))late(t,t.due,"")});
+ D.projects.forEach(p=>{if(!p.due)return;const last=p.ends.map(id=>by[id]).filter(Boolean).sort((a,b)=>a.finish===b.finish?(a.id<b.id?-1:1):a.finish<b.finish?1:-1)[0];
+  if(last&&m[last.id]&&last.finish>p.due)late(last,p.due," ОКР")});
  const lead={},open=ts.filter(t=>!t.milestone&&t.status!=="DONE"),days=new Map((D.changeovers||[]).map(([r,a,b,d])=>[r+"\n"+a+"\n"+b,d]));
  [...new Set(open.filter(t=>t.stand).map(t=>t.stand[0]))].forEach(rid=>{
   const jobs=open.filter(t=>t.stand&&t.stand[0]===rid).sort((a,b)=>at(a)[0]-at(b)[0]||(a.id<b.id?-1:1));let last=jobs[0];
@@ -276,7 +279,7 @@ function gantt(){const s=cur(),box=$("gantt");if(!s){box.innerHTML="";return}
   if(fact&&t.actual_start){const a1=LW+X(t.actual_start),a2=LW+X(t.actual_finish||D.program.status_date);svg+=`<rect x="${Math.min(a1,a2)}" y="${y+15}" width="${Math.max(2,Math.abs(a2-a1))}" height="3" fill="#1d2330"/>`}
   if(fact&&t.forecast_start&&t.status==="IN_PROGRESS"){const f1=LW+X(t.forecast_start),f2=LW+X(t.forecast_finish)+(t.milestone?0:pxd);svg+=`<rect x="${f1}" y="${y+19}" width="${Math.max(2,f2-f1)}" height="3" fill="${c}" opacity=".45"/>`}
   if(t.id in p80late)svg+=`<circle cx="${b+12}" cy="${y+8}" r="4" fill="${p80late[t.id]?"var(--crit)":"#2e7d32"}"/>`;
-  if(t.deadline){const x=LW+X(t.deadline);svg+=`<path d="M${x-4} ${y}h8l-4 6z" fill="var(--crit)"/>`}else if(t.due){const x=LW+X(t.due);svg+=`<path d="M${x-4} ${y}h8l-4 6z" fill="none" stroke="var(--warn)"/>`}});
+  if(t.deadline){const x=LW+X(t.deadline);svg+=`<path d="M${x-4} ${y}h8l-4 6z" fill="var(--crit)"/>`}else if(t.due||okrDue[t.id]){const x=LW+X(t.due||okrDue[t.id]);svg+=`<path d="M${x-4} ${y}h8l-4 6z" fill="none" stroke="var(--warn)"/>`}});
  if($("showEdges").checked)D.edges.forEach(e=>{const p=pos[e.src],q2=pos[e.dst];if(!p||!q2)return;const x1=e.type[0]==="F"?p.b:p.a,x2=e.type[1]==="F"?q2.b:q2.a;
   svg+=`<path d="M${x1} ${p.y}h4V${q2.y}H${x2}" fill="none" stroke="#9aa3b2" stroke-width="1"/>`});
  svg+=`<line x1="${LW-1}" y1="0" x2="${LW-1}" y2="${H}" stroke="var(--line)"/></svg>`;const keep=box.scrollLeft,keepT=box.scrollTop;G.painting=true;box.innerHTML=svg;box.scrollLeft=keep;box.scrollTop=keepT;G.painting=false;
@@ -301,9 +304,9 @@ $("editDownload").addEventListener("click",()=>{const s=cur();const body={scenar
  save(new Blob([JSON.stringify(body,null,1)],{type:"application/json"}),`edits_${s.id}.json`)});
 $("editRepair").addEventListener("click",async()=>{const s=cur(),btn=$("editRepair");btn.disabled=true;$("editResult").insertAdjacentHTML("afterbegin",`<div class="small mute" id="repairing">Пересчёт: правки закреплены, остальные работы перестраиваются…</div>`);
  try{const r=await api("/api/repair",{method:"POST",body:JSON.stringify({scenario:s.id,moves:edits(),mode:$("editMode2").value})});EDIT[s.id]={};HIST[s.id]=[];const d=await api("/api/data");boot(d,r.scenario);
-  const how=r.mode==="stable"?"с минимумом перестановок":r.requested_mode==="stable"?"с переоптимизацией сроков: без перестановок других работ правка невыполнима":"с переоптимизацией сроков";
+  const how=r.mode==="stable"?"с минимумом перестановок":r.requested_mode==="stable"?"с переоптимизацией сроков: план с минимумом перестановок за отведённое время не найден":"с переоптимизацией сроков";
   const pin=r.churn&&r.churn.pinned?(r.churn.pinned===1?"1 — сама правка, ":`${r.churn.pinned} — сами правки, `):"";
-  const churn=r.churn?` Сдвинуто ${r.churn.moved} из ${r.churn.tasks}: ${pin}${r.churn.downstream} по связям за правкой, ${r.churn.resource} на общих ресурсах, ${r.churn.other} без связи с правкой.`:" ";
+  const churn=r.churn?` Сдвинуто ${r.churn.moved} из ${r.churn.tasks}: ${pin}${r.churn.linked} по связям с правкой, ${r.churn.resource} на общих ресурсах, ${r.churn.other} без связи с правкой.`:" ";
   $("editResult").innerHTML=`<div class="okbox">Новый вариант <b>${esc(r.scenario)}</b> построен ${esc(how)}, принят проверкой (${esc(r.claim)}) и добавлен в сравнение.${churn} Решение о нём — в разделе «Решение по варианту».</div>`}
  catch(e){const el=$("repairing");if(el)el.remove();$("editResult").insertAdjacentHTML("afterbegin",`<div class="errbox">План с этими правками не принят: ${esc(e.message)}. Измените правки или отмените их.</div>`);btn.disabled=false}});
 

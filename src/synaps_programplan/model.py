@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import os
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Any, Self
+from typing import Any, NamedTuple, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
@@ -934,21 +935,66 @@ def okr_ends(program: OKRProgram) -> frozenset[str]:
     )
 
 
-def planned_dates(program: OKRProgram) -> dict[str, date]:
-    """The planned (soft) finish each task is held to; a task without one is not in the map.
+class OkrFinish(NamedTuple):
+    """The finish of an OKR: the latest finish of ``tasks``, held to the planned date ``due``.
 
-    Its own ``due_date`` and, for a task the OKR can end with (``okr_ends``), the date of the
-    OKR. With both, the earlier one: a later date on the last work does not move the date the
-    OKR is promised for. The solver, the check, the figures and the page all read this rule.
+    ``tasks`` are the ends of the OKR (``okr_ends``) whose lateness does not already count from
+    a date of their own. One OKR has one finish, however many of its works nothing follows, so
+    its planned date is missed once, and an OKR with thirty loose ends weighs as much as one
+    whose works all lead to its closing act.
+    """
+
+    project_id: str
+    due: date | None
+    tasks: tuple[str, ...]
+
+    def last(self, finish: Mapping[str, date]) -> str | None:
+        """The task the OKR ends with in a plan with these finishes: of several, the first by id."""
+        known = [task_id for task_id in self.tasks if task_id in finish]
+        return min(known, key=lambda task_id: (-finish[task_id].toordinal(), task_id), default=None)
+
+
+def okr_finishes(program: OKRProgram) -> list[OkrFinish]:
+    """One entry per OKR that ends with work not held to a date of its own (``own_dates``)."""
+    ends, own = okr_ends(program), own_dates(program)
+    of_okr: dict[str, list[str]] = defaultdict(list)
+    for task in program.tasks:
+        if task.id in ends and task.id not in own:
+            of_okr[task.project_id].append(task.id)
+    return [
+        OkrFinish(project.id, project.due_date, tuple(sorted(of_okr[project.id])))
+        for project in program.projects
+        if of_okr[project.id]
+    ]
+
+
+def own_dates(program: OKRProgram) -> dict[str, date]:
+    """Tasks whose lateness counts from their own planned (soft) finish.
+
+    A task the OKR can end with is left to the OKR when the OKR is promised for an earlier day:
+    a later date on the last work does not move the date the OKR is promised for, and one delay
+    is not counted twice, against the work and against its OKR.
     """
     ends = okr_ends(program)
     promised = {project.id: project.due_date for project in program.projects}
     out: dict[str, date] = {}
     for task in program.tasks:
         of_okr = promised[task.project_id] if task.id in ends else None
-        dates = [day for day in (task.due_date, of_okr) if day is not None]
-        if dates:
-            out[task.id] = min(dates)
+        if task.due_date is not None and (of_okr is None or task.due_date <= of_okr):
+            out[task.id] = task.due_date
+    return out
+
+
+def planned_dates(program: OKRProgram) -> dict[str, date]:
+    """The planned finish each task is held to, its own or that of the OKR it can end with.
+
+    Lateness is counted by ``own_dates`` and ``okr_finishes``: an OKR misses its date once, with
+    the work it ends with in the plan at hand, not once per work it could have ended with.
+    """
+    out = own_dates(program)
+    for finish in okr_finishes(program):
+        if finish.due is not None:
+            out.update(dict.fromkeys(finish.tasks, finish.due))
     return out
 
 
@@ -981,13 +1027,13 @@ def difference_constraints(program: OKRProgram) -> list[tuple[str, str, int]]:
         if not edge.hard:
             continue
         src, dst = edge.src_task_id, edge.dst_task_id
-        out.append((src, dst, _anchor_offset(edge.type, short[src], long[dst]) + edge.lag_wd))
+        out.append((src, dst, anchor_offset(edge.type, short[src], long[dst]) + edge.lag_wd))
         if edge.max_lag_wd is not None:
-            out.append((dst, src, -(_anchor_offset(edge.type, long[src], short[dst]) + edge.max_lag_wd)))
+            out.append((dst, src, -(anchor_offset(edge.type, long[src], short[dst]) + edge.max_lag_wd)))
     return out
 
 
-def _anchor_offset(kind: DependencyType, d_src: int, d_dst: int) -> int:
+def anchor_offset(kind: DependencyType, d_src: int, d_dst: int) -> int:
     """``start(dst) - start(src)`` offset implied by a zero-lag relation."""
     if kind is DependencyType.FS:
         return d_src

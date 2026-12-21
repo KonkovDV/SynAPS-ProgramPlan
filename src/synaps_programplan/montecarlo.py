@@ -71,8 +71,9 @@ from functools import lru_cache
 from synaps_programplan.calendar import WorkdayAxis
 from synaps_programplan.compiler import Compiled, anchor_is_end_dst, anchor_is_end_src, compile_program
 from synaps_programplan.cpm import cpm
-from synaps_programplan.model import Dependency, OKRProgram, RiskDriver, Task, TaskStatus, _anchor_offset
-from synaps_programplan.planner import lateness_targets, plan_levers
+from synaps_programplan.kpi import lateness_targets
+from synaps_programplan.levers import adjustments_of
+from synaps_programplan.model import Dependency, OKRProgram, RiskDriver, Task, TaskStatus, anchor_offset
 from synaps_programplan.result import PlanResult, TaskPlan
 
 # Draws per analysis unless the caller says otherwise. On the demo plan A the
@@ -662,13 +663,10 @@ def _runs_needed(p: float, confidence: float = CONFIDENCE) -> int:
 
 
 def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
-    # The plan's own levers: start windows (stability holds work no earlier than approved, a
-    # manual edit pins a task, a variant caps finishes) and the capacity reserve of variant B.
-    # Plan A has none, so its draws are released exactly as before.
-    levers = plan_levers(program, plan)
-    compiled = compile_program(
-        program, extra_lo=levers.extra_lo, extra_hi=levers.extra_hi, last_start=levers.last_start
-    )
+    # The plan's own levers bound its windows: stability holds work no earlier than approved, a
+    # manual edit pins a task, a variant caps finishes. The capacity reserve of variant B does not
+    # bind the draws: it is there for the work that runs late, and a draw is where work runs late.
+    compiled = compile_program(program, adjustments_of(plan))
     axis = compiled.axis
     tasks = {task.id: task for task in program.tasks}
     rows = {row.task_id: row for row in plan.tasks}
@@ -707,10 +705,7 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
         lower=lower,
         targets=targets,
         hard_targets=hard_targets,
-        template={
-            rid: _reserved(program, rid, days, levers.capacity_scale)
-            for rid, days in compiled.availability.items()
-        },
+        template=compiled.availability,
         horizon=len(axis),
         history={
             row.task_id: (row.start_index, row.end_index)
@@ -755,15 +750,6 @@ def _hold_planned_starts(model: _Model, rows: dict[str, TaskPlan]) -> list[str]:
         if early is None:
             return sorted(task_id for task_id, start in wanted.items() if placed.get(task_id) != start)
         model.lower[early] = wanted[early]  # held from here on, so each task is held once
-
-
-def _reserved(program: OKRProgram, resource_id: str, days: list[int], scale: dict[str, float]) -> list[int]:
-    """Daily units the draws may use: availability, cut to the capacity a variant reserve leaves."""
-    if resource_id not in scale:
-        return list(days)
-    capacity = next(item.capacity_units for item in program.resources if item.id == resource_id)
-    cap = max(1, int(capacity * scale[resource_id]))
-    return [min(cap, units) for units in days]
 
 
 def _links(
@@ -882,7 +868,7 @@ def _critical(model: _Model, placed: dict[str, int], durations: dict[str, int]) 
         for edges in model.incoming.values()
         for edge in edges
         if edge.src_task_id in active and edge.dst_task_id in active
-        for offset in (_anchor_offset(edge.type, durations[edge.src_task_id], durations[edge.dst_task_id]),)
+        for offset in (anchor_offset(edge.type, durations[edge.src_task_id], durations[edge.dst_task_id]),)
     ]
     arcs.extend(_resource_links(model, placed, spans))
     lower = {task_id: placed[task_id] for task_id in active}
@@ -1052,7 +1038,7 @@ def _place(model: _Model, durations: dict[str, int]) -> tuple[dict[str, int], st
             earliest = max(
                 earliest,
                 placed[edge.src_task_id]
-                + _anchor_offset(edge.type, durations[edge.src_task_id], duration)
+                + anchor_offset(edge.type, durations[edge.src_task_id], duration)
                 + edge.lag_wd,
             )
         if duration == 0:
@@ -1163,7 +1149,8 @@ def _changeover_hold(
         row = free[need]
         for day in range(start - lead, start):
             if row[day] < units:
-                return day + lead + 1
+                # Past the next job the changeover is the one from that job, and may be shorter.
+                return day + lead + 1 if following is None else min(day + lead + 1, following[1])
     if following is not None:
         next_start, next_end, next_state, next_task = following
         grown = _lead(model, resource_id, state, next_state)
@@ -1231,7 +1218,7 @@ def _within_max_lags(model: _Model, placed: dict[str, int], durations: dict[str,
             if src not in placed or dst not in placed:
                 continue
             gap = placed[dst] - placed[src]
-            limit = _anchor_offset(edge.type, durations[src], durations[dst]) + edge.max_lag_wd
+            limit = anchor_offset(edge.type, durations[src], durations[dst]) + edge.max_lag_wd
             if gap > limit:
                 return False
     for edge, anchor in model.fixed_lags:

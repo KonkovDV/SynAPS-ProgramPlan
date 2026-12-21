@@ -7,6 +7,7 @@ from datetime import date, timedelta
 import pytest
 
 from synaps_programplan.checker import check_plan
+from synaps_programplan.kpi import lateness_targets
 from synaps_programplan.model import (
     Dependency,
     DependencyType,
@@ -18,7 +19,7 @@ from synaps_programplan.model import (
     okr_ends,
     planned_dates,
 )
-from synaps_programplan.planner import SolveConfig, lateness_targets, plan
+from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.report import report_data
 from synaps_programplan.scenarios import run_scenarios
 from tests.conftest import START, dep, program, stand, task, uses
@@ -174,12 +175,19 @@ def test_the_last_work_is_held_to_the_earlier_of_its_own_date_and_that_of_the_ok
     wd = {DUE: 5, date(2026, 10, 9): 10}[held]
     assert late == {"a": wd} and result.kpi is not None and result.kpi.tardiness_wd == wd
     assert result.outcome.gap == 0.0
-    page = report_data(prog, [result])["scenarios"][0]["tasks"]
-    assert {row["id"]: row["due"] for row in page} == {"a": held.isoformat(), "b": DUE.isoformat()}
+    # The page keeps the two kinds of date apart: the work's own, and that of the OKR for its last work.
+    data = report_data(prog, [result])
+    (okr,) = data["projects"]
+    kept = {row["id"]: row["due"] for row in data["scenarios"][0]["tasks"]}
+    assert okr["due"] == DUE.isoformat()
+    if held == own:
+        assert (kept, okr["ends"]) == ({"a": own.isoformat(), "b": None}, ["b"])
+    else:
+        assert (kept, okr["ends"]) == ({"a": None, "b": None}, ["a", "b"])
 
 
-def test_the_check_and_the_solver_read_one_rule() -> None:
-    """The work that carries the date of the OKR in the check is the work the objective weighs."""
+def test_an_okr_is_late_once_with_the_work_it_ends_with() -> None:
+    """The check, the figures and the objective count one delay, however many works can be the last."""
     prog = _okrs(
         program(
             [task("a", 9), task("b", 2), task("c", 1, project="p2")],
@@ -187,6 +195,31 @@ def test_the_check_and_the_solver_read_one_rule() -> None:
         ),
         p1={"due_date": START},
     )
+    assert okr_ends(prog) == {"a", "b", "c"}
+    result = plan(prog, SolveConfig(time_limit_s=6, objective="due"))
+    late = [item for item in check_plan(prog, result.tasks) if item.code == "DUE_MISSED"]
+    assert [(item.task_ids, item.details["late_wd"]) for item in late] == [(["a"], 8)]
+    assert result.kpi is not None
+    assert (result.kpi.late_count, result.kpi.tardiness_wd) == (1, 8)
+    assert result.outcome.gap == 0.0
+
+
+def test_more_ends_do_not_make_an_okr_weigh_more() -> None:
+    """Two OKRs without a date share a stand: the one that would hold the other up longer goes second.
+
+    ``p1`` ends with either of four works beside the stand job, ``p2`` with one. Counting the
+    finish of an OKR once per work it can end with put the four short works of ``p1`` in front.
+    """
+    prog = program(
+        [
+            task("a", 6, demands=uses("st")),
+            *(task(f"a{index}", 1) for index in range(4)),
+            task("b", 2, project="p2", demands=uses("st")),
+        ],
+        [dep("a", f"a{index}") for index in range(4)],
+        [stand()],
+    )
     result = plan(prog, QUICK)
-    late = {item.task_ids[0] for item in check_plan(prog, result.tasks) if item.code == "DUE_MISSED"}
-    assert late == {"a", "b"} == set(okr_ends(prog)) - {"c"}
+    # The finishes of the two OKRs: 2 + 9 with "b" first, 7 + 8 with "a" first.
+    assert result.outcome.claim.value == "OPTIMAL"
+    assert result.task("b").start_index == 0 and result.task("a").start_index == 2

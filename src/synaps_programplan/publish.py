@@ -28,8 +28,9 @@ from typing import Any
 
 from synaps_programplan.checker import check_plan
 from synaps_programplan.evidence import fingerprint
+from synaps_programplan.kpi import compute_kpi
 from synaps_programplan.model import OKRProgram
-from synaps_programplan.planner import compute_kpi, plan_hash, plan_violations, rebuild_rows
+from synaps_programplan.planner import plan_hash, plan_violations, rebuild_rows
 from synaps_programplan.result import Claim, PlanResult, Severity, TaskPlan, Violation
 from synaps_programplan.signing import signature_error
 from synaps_programplan.versions import PLAN_RULES

@@ -5,7 +5,8 @@ Explanations are computed from the FINAL verified plan, never invented:
 * binding cause of every start: window bound (status date, earliest start,
   shift limit, pinned, scenario), a tight dependency, or a resource that is
   full the day before (with its occupants and their OKR projects), or a
-  calendar closure (vacation, maintenance);
+  calendar closure (vacation, maintenance); the same on the other side for a
+  task that had to be put earlier than its approved date;
 * a causal chain that follows tight dependencies up to the root cause;
 * counterfactuals: re-solve with the task kept at its approved dates;
 * infeasibility witness: a deletion-minimal set of relaxable hard requirements
@@ -15,12 +16,16 @@ Explanations are computed from the FINAL verified plan, never invented:
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
+from itertools import product
 from typing import Any
 
+from synaps_programplan.compaction import decided_links
 from synaps_programplan.compiler import (
+    MAX_WAYS_PER_TASK,
     Compiled,
     anchor_is_end_dst,
     anchor_is_end_src,
@@ -28,37 +33,11 @@ from synaps_programplan.compiler import (
     compile_program,
 )
 from synaps_programplan.evidence import fingerprint
-from synaps_programplan.model import (
-    DependencyType,
-    OKRProgram,
-    ResourceKind,
-    Task,
-    TaskStatus,
-    required_changeover,
-)
-from synaps_programplan.planner import (
-    Adjustments,
-    SolveConfig,
-    adjustments_of,
-    plan,
-    plan_hash,
-    plan_levers,
-)
+from synaps_programplan.levers import Adjustments, adjustments_of
+from synaps_programplan.model import Dependency, OKRProgram, ResourceKind, TaskStatus
+from synaps_programplan.planner import SolveConfig, plan, plan_hash
 from synaps_programplan.result import CauseKind, Claim, Explanation, ExplanationFact, PlanResult, TaskPlan
 from synaps_programplan.wording import LINK_WORDS, fte_share, joined, plural
-
-_WINDOW_TEXT = {
-    "status_date": "не может начаться раньше даты статуса программы",
-    "earliest_start": "ограничение «не раньше» в исходном плане",
-    "shift_limit": "достигнут допустимый лимит сдвига",
-    "pinned": "работа закреплена",
-    "frozen": "работа в зоне заморозки плана",
-    "in_progress": "работа уже выполняется",
-    "scenario": (
-        "ограничение варианта: не раньше утверждённых дат, закрепление при ручной правке "
-        "или пересчёт с минимумом перестановок"
-    ),
-}
 
 
 @dataclass(frozen=True)
@@ -72,17 +51,28 @@ class _Cause:
     dates: tuple[str, ...] = ()
 
 
-_WINDOW_KIND = {
-    "status_date": CauseKind.STATUS_DATE,
-    "earliest_start": CauseKind.EARLIEST_START,
-    "shift_limit": CauseKind.BASELINE,
-    "pinned": CauseKind.BASELINE,
-    "frozen": CauseKind.FREEZE_WINDOW,
-    "in_progress": CauseKind.IN_PROGRESS,
-    "scenario": CauseKind.BASELINE,
+# Reason of a window bound (``TaskWindow.reasons_lo``) -> what holds the task on that side.
+_EARLIEST = {
+    "status_date": (CauseKind.STATUS_DATE, "не может начаться раньше даты статуса программы"),
+    "earliest_start": (CauseKind.EARLIEST_START, "ограничение «не раньше» в исходном плане"),
+    "shift_limit": (CauseKind.BASELINE, "достигнут допустимый лимит сдвига"),
+    "pinned": (CauseKind.BASELINE, "работа закреплена"),
+    "frozen": (CauseKind.FREEZE_WINDOW, "работа в зоне заморозки плана"),
+    "in_progress": (CauseKind.IN_PROGRESS, "работа уже выполняется"),
+    "edit": (CauseKind.BASELINE, "работа закреплена ручной правкой"),
+    "scenario": (
+        CauseKind.BASELINE,
+        "расчёт с минимумом перестановок не ставит работу раньше, чем она стояла",
+    ),
 }
-
-_RESERVED: frozenset[CauseKind] = frozenset()
+_LATEST = {
+    "deadline": (CauseKind.LATEST_FINISH, "у неё директивный срок"),
+    "project_deadline": (CauseKind.LATEST_FINISH, "у её ОКР директивный срок"),
+    "horizon": (CauseKind.LATEST_FINISH, "кончается горизонт планирования"),
+    "shift_limit": (CauseKind.BASELINE, "достигнут допустимый лимит сдвига"),
+    "edit": (CauseKind.BASELINE, "работа закреплена ручной правкой"),
+    "scenario": (CauseKind.LATEST_FINISH, "достигнут предел варианта на окончание"),
+}
 
 
 @dataclass
@@ -90,34 +80,37 @@ class _Ctx:
     program: OKRProgram
     compiled: Compiled
     rows: dict[str, TaskPlan]
+    # Rows of capacity (``Compiled.rows``): what each task books in them with its people named, the
+    # units booked on each day, the tasks that book them.
+    needs: dict[str, dict[str, int]]
     load: dict[str, list[int]]
-    avail: dict[str, list[int]]
     users: dict[str, list[TaskPlan]]
+    # Links between two dates the plan decides (``compaction.decided_links``).
+    links: list[Dependency]
+    # End boundary each task is wanted at, when the plan counts its delay from one.
+    wanted: dict[str, int]
     names: dict[str, str]
     projects: dict[str, str]
     # Working days of changeover a job books its resources over before it starts.
-    leads: dict[str, int] = field(default_factory=dict)
-    articles: set[str] = field(default_factory=set)
-    cache: dict[str, _Cause] = field(default_factory=dict)
+    leads: dict[str, int]
+    articles: set[str]
+    cache: dict[tuple[str, bool], _Cause] = field(default_factory=dict)
 
     def books(self, row: TaskPlan, day: int) -> bool:
         """The job holds its resources on ``day``: its work or the changeover right before it."""
         return row.start_index - self.leads.get(row.task_id, 0) <= day < row.end_index
 
 
-def explain(
-    program: OKRProgram,
-    result: PlanResult,
-    *,
-    adjustments: Adjustments | None = None,
-    limit: int | None = None,
-) -> list[Explanation]:
-    """Explanations for every moved task and every late milestone of an accepted plan."""
+def explain(program: OKRProgram, result: PlanResult, *, limit: int | None = None) -> list[Explanation]:
+    """Explanations for every moved task and every late milestone of an accepted plan.
+
+    They are read under the levers stored with the plan. A task that stands later than its
+    approved date is asked what does not let it start earlier. One that stands earlier is asked
+    the same, or, when the plan holds it to its approved date, what does not let it stand later.
+    """
     if not result.outcome.ok:
         return []
-    if adjustments is None:
-        adjustments = plan_levers(program, result)
-    ctx = _context(program, result, adjustments)
+    ctx = _context(program, result)
     late = {m.task_id for m in (result.kpi.milestones if result.kpi else []) if m.lateness_wd > 0}
     modes = {task.id for task in program.tasks if task.modes}
     targets = [
@@ -131,18 +124,21 @@ def explain(
     stamped_plan = str(result.evidence.get("plan_hash") or plan_hash(result))
     stamped_input = str(result.evidence.get("input_hash") or fingerprint(program))
     for row in targets[: limit or len(targets)]:
-        cause = _cause(ctx, row.task_id)
-        chain = _chain(ctx, row.task_id)
         shift = row.shift_wd or 0
+        later = shift < 0 and row.end_index < ctx.wanted.get(row.task_id, 0)
+        cause = _cause(ctx, row.task_id, later)
+        chain = _chain(ctx, row.task_id, later)
         head = f"«{row.name}»"
         if shift > 0:
             head += f" сдвинута на {shift}\u00a0р.д. позже"  # the number stays with its unit
         elif shift < 0:
             head += f" перенесена на {-shift}\u00a0р.д. раньше"
+            if cause.kind is not CauseKind.OPTIMIZER_CHOICE:
+                head += ", позже нельзя" if later else ", ещё раньше нельзя"
         root = ""
         if len(chain) > 1:
-            root_cause = _cause(ctx, chain[-1])
-            if root_cause.code not in (*_CHAINED, "CYCLE_GUARD"):
+            root_cause = _cause(ctx, chain[-1], later)
+            if root_cause.code not in _CHAINED:
                 links = len(chain) - 1
                 root = (
                     f"; первопричина через {links} {plural(links, 'звено', 'звена', 'звеньев')}: "
@@ -157,7 +153,7 @@ def explain(
         task = program.task(row.task_id)
         chosen = next((mode for mode in task.modes if mode.code == row.mode_code), None)
         if chosen is not None:
-            mode_text = f"выбран режим {chosen.code}, {chosen.duration_wd} р.д."
+            mode_text = f"выбран режим {chosen.code}, {chosen.duration_wd}\u00a0р.д."
             text = f"{head}: {mode_text}" + (f". {cause.text}{root}" if shift else "")
             kind = CauseKind.MODE_SELECTION
             code = CauseKind.MODE_SELECTION.value
@@ -229,12 +225,10 @@ def fact_errors(program: OKRProgram, result: PlanResult) -> list[str]:
     rows = {row.task_id: row for row in result.tasks}
     projects = {project.id for project in program.projects}
     resources = {resource.id for resource in program.resources}
-    # Tasks a link can hold this one by: predecessors, and successors with a maximum lag.
     linked: dict[str, set[str]] = defaultdict(set)
     for edge in program.dependencies:
         linked[edge.dst_task_id].add(edge.src_task_id)
-        if edge.max_lag_wd is not None:
-            linked[edge.src_task_id].add(edge.dst_task_id)
+        linked[edge.src_task_id].add(edge.dst_task_id)
     errors: list[str] = []
     covered: set[str] = set()
     for item in result.explanations:
@@ -243,10 +237,6 @@ def fact_errors(program: OKRProgram, result: PlanResult) -> list[str]:
             errors.append(f"{item.task_id}: у причины нет факта")
             continue
         covered.add(item.task_id)
-        if fact.kind in _RESERVED:
-            errors.append(
-                f"{item.task_id}: тип {fact.kind.value} зарезервирован и в этом плане не проверяется"
-            )
         if fact.input_hash != live_input:
             errors.append(f"{item.task_id}: хеш входа в факте не совпадает с программой")
         if fact.plan_hash != live_plan and fact.plan_hash != str(result.evidence.get("plan_hash") or ""):
@@ -302,40 +292,37 @@ def fact_errors(program: OKRProgram, result: PlanResult) -> list[str]:
     return errors
 
 
-def _context(program: OKRProgram, result: PlanResult, adjustments: Adjustments) -> _Ctx:
-    compiled = compile_program(
-        program,
-        extra_lo=adjustments.extra_lo,
-        extra_hi=adjustments.extra_hi,
-        last_start=adjustments.last_start,
-        capacity_scale=adjustments.capacity_scale,
-        due_override=adjustments.due_override,
-        ignore_due_projects=adjustments.ignore_due_projects,
-    )
+def _context(program: OKRProgram, result: PlanResult) -> _Ctx:
+    levers = adjustments_of(result)
+    compiled = compile_program(program, levers)
     horizon = len(compiled.axis)
-    rows = {row.task_id: row for row in result.tasks}
     tasks = {task.id: task for task in program.tasks}
-    load = {resource.id: [0] * horizon for resource in program.resources}
-    users: dict[str, list[TaskPlan]] = defaultdict(list)
-    active = [row for row in result.tasks if row.status is not TaskStatus.DONE]
+    active = [row for row in result.tasks if row.task_id in compiled.windows]
     leads = changeover_leads(compiled, {row.task_id: (row.start_index, row.end_index) for row in active})
+    needs: dict[str, dict[str, int]] = {}
+    load: dict[str, list[int]] = {}
+    users: dict[str, list[TaskPlan]] = defaultdict(list)
     for row in active:
+        books = compiled.table.books(tasks[row.task_id].demands_for(row.mode_code), row.bound)
+        # Without a reserve a group is never short while each of its people has room.
+        needs[row.task_id] = {
+            key: units for key, units in books.items() if key.startswith("res:") or compiled.table.reserved
+        }
         first = max(0, row.start_index - leads.get(row.task_id, 0))
-        for rid, (units, _skill) in _booked(tasks[row.task_id], row).items():
-            users[rid].append(row)
+        for key, units in needs[row.task_id].items():
+            users[key].append(row)
+            days = load.setdefault(key, [0] * horizon)
             for day in range(first, min(horizon, row.end_index)):
-                load[rid][day] += units
-    avail: dict[str, list[int]] = {}
-    for resource in program.resources:
-        cap = max(1, int(resource.capacity_units * adjustments.capacity_scale.get(resource.id, 1.0)))
-        avail[resource.id] = [min(cap, units) for units in compiled.availability[resource.id]]
+                days[day] += units
     return _Ctx(
         program=program,
         compiled=compiled,
-        rows=rows,
+        rows={row.task_id: row for row in result.tasks},
+        needs=needs,
         load=load,
-        avail=avail,
         users=users,
+        links=decided_links(program, compiled),
+        wanted=levers.due_override or {},
         names={task.id: task.name for task in program.tasks},
         projects={task.id: task.project_id for task in program.tasks},
         leads=leads,
@@ -343,235 +330,207 @@ def _context(program: OKRProgram, result: PlanResult, adjustments: Adjustments) 
     )
 
 
-def _booked(task: Task, row: TaskPlan) -> dict[str, tuple[int, bool]]:
-    """Resource -> (units, demanded as a skill) of one row: demands on one person are one sum."""
-    out: dict[str, tuple[int, bool]] = {}
-    for demand in task.demands_for(row.mode_code):
-        rid = demand.resource_id or row.bound.get(demand.skill_id or "")
-        if rid is None:
-            continue
-        units, skill = out.get(rid, (0, demand.skill_id is not None))
-        out[rid] = (units + demand.units, skill)
-    return out
+# Causes that name another task to look at next: the chain follows them to the root cause.
+_CHAINED = ("DEPENDENCY", "CROSS_PROJECT_DEPENDENCY", "SUCCESSOR", "CROSS_PROJECT_SUCCESSOR", "MAX_LAG_HOLD")
 
 
-def _edge_bounds(ctx: _Ctx, task_id: str) -> list[tuple[int, str, str]]:
-    """(bound on start, source task, relation text) for incoming hard dependencies."""
-    out: list[tuple[int, str, str]] = []
-    # The days this plan gives the task: with execution modes the window knows only the shortest.
-    duration = ctx.rows[task_id].end_index - ctx.rows[task_id].start_index
-    for edge in ctx.program.dependencies:
-        if edge.dst_task_id != task_id or not edge.hard or edge.src_task_id not in ctx.rows:
-            continue
-        value = _source_anchor(ctx, edge.src_task_id, edge.type)
-        bound = value + edge.lag_wd - (duration if anchor_is_end_dst(edge.type) else 0)
-        lag = f" с лагом {edge.lag_wd:+d} р.д." if edge.lag_wd else ""
-        out.append((bound, edge.src_task_id, f"«{LINK_WORDS[edge.type.value]}»{lag}"))
-    return out
+def _chain(ctx: _Ctx, task_id: str, later: bool, depth: int = 40) -> list[str]:
+    chain = [task_id]
+    for _ in range(depth):
+        cause = _cause(ctx, chain[-1], later)
+        following = cause.refs[0] if cause.code in _CHAINED and cause.refs else None
+        if following is None or following in chain or following not in ctx.compiled.windows:
+            break
+        chain.append(following)
+    return chain
 
 
-def _source_anchor(ctx: _Ctx, src: str, kind: DependencyType) -> int:
-    """Axis index of the end or start of ``src`` that a link of type ``kind`` counts from.
-
-    Finished work and the start of started work are fixed anchors before the
-    status date, as the compiler reads them (``Compiled.fixed_anchor``); the row
-    of started work starts at index 0 of the axis, not at its actual start.
-    """
-    end = anchor_is_end_src(kind)
-    anchor = ctx.compiled.fixed_anchor.get(src)
-    if anchor is not None:
-        fixed = anchor[1] if end else anchor[0]
-        if fixed is not None:
-            return fixed
-    row = ctx.rows[src]
-    return row.end_index if end else row.start_index
-
-
-def _window_cause(reason: str) -> _Cause:
-    return _Cause(
-        code=f"WINDOW_{reason.upper()}",
-        refs=[],
-        text=_WINDOW_TEXT.get(reason, reason),
-        kind=_WINDOW_KIND.get(reason, CauseKind.OPTIMIZER_CHOICE),
-    )
-
-
-def _max_lag_holds(ctx: _Ctx, task_id: str, src: str, start: int) -> bool:
-    duration = ctx.rows[task_id].end_index - ctx.rows[task_id].start_index
-    for edge in ctx.program.dependencies:
-        if edge.dst_task_id != task_id or edge.src_task_id != src or not edge.hard or edge.max_lag_wd is None:
-            continue
-        value = _source_anchor(ctx, src, edge.type)
-        bound = value + edge.max_lag_wd - (duration if anchor_is_end_dst(edge.type) else 0)
-        if bound == start:
-            return True
-    return False
-
-
-def _cause(ctx: _Ctx, task_id: str) -> _Cause:
-    if task_id in ctx.cache:
-        return ctx.cache[task_id]
-    ctx.cache[task_id] = _Cause("CYCLE_GUARD", [], "", CauseKind.PRECEDENCE)
+def _cause(ctx: _Ctx, task_id: str, later: bool = False) -> _Cause:
+    """What holds the task where it is: why it does not start earlier or, with ``later``, not later."""
+    known = ctx.cache.get((task_id, later))
+    if known is not None:
+        return known
     row = ctx.rows[task_id]
-    window = ctx.compiled.windows[task_id]
-    start = row.start_index
-    # Finished work is a bound of the window (``DEPENDENCY_DONE`` below), not a link to follow:
-    # it has no window and no cause of its own.
-    tight = [
-        (src, rel)
-        for bound, src, rel in _edge_bounds(ctx, task_id)
-        if bound == start and ctx.rows[src].status is not TaskStatus.DONE
-    ]
-    if window.fixed:
-        answer = _window_cause(window.reasons_lo[-1])
-    elif tight:
-        src, rel = sorted(tight)[0]
-        cross = ctx.projects[src] != ctx.projects[task_id]
-        answer = _Cause(
-            code="CROSS_PROJECT_DEPENDENCY" if cross else "DEPENDENCY",
-            refs=[src],
-            text=(
-                f"ждёт «{ctx.names[src]}» (связь {rel}"
-                + (f", {_project_code(ctx, ctx.projects[src])}" if cross else "")
-                + ")"
-            ),
-            kind=CauseKind.MAX_LAG if _max_lag_holds(ctx, task_id, src, start) else CauseKind.PRECEDENCE,
-            blocker_task_id=src,
-            dates=(ctx.rows[src].start.isoformat(),),
+    answer = (
+        _fixed_cause(ctx, row)
+        or _link_cause(ctx, row, later)
+        or _window_cause(ctx, row, later)
+        or _changeover_cause(ctx, row, later)
+        or _resource_cause(ctx, row, later)
+        or _stand_queue_cause(ctx, row, later)
+        or _max_lag_cause(ctx, row, later)
+        or _Cause(
+            code="OPTIMIZER_CHOICE",
+            refs=[],
+            text="дату выбрал оптимизатор ради общей цели, ни одно ограничение её не держит",
+            kind=CauseKind.OPTIMIZER_CHOICE,
         )
-    elif start == window.first_start(row.end_index - start):
-        reason = window.reasons_lo[-1]
-        if reason.startswith("dep:"):
-            src = reason[4:]
-            answer = _Cause(
-                code="DEPENDENCY_DONE",
-                refs=[src],
-                text=f"ждёт выполненную или начатую работу «{ctx.names.get(src, src)}»",
-                kind=CauseKind.PRECEDENCE,
-                blocker_task_id=src,
-            )
-        else:
-            answer = _window_cause(reason)
-    else:
-        answer = (
-            _changeover_cause(ctx, row)
-            or _resource_cause(ctx, row)
-            or _stand_queue_cause(ctx, row)
-            or _max_lag_cause(ctx, row)
-            or _Cause(
-                code="OPTIMIZER_CHOICE",
-                refs=[],
-                text="дату выбрал оптимизатор ради общей цели, ни одно ограничение её не держит",
-                kind=CauseKind.OPTIMIZER_CHOICE,
-            )
-        )
-    ctx.cache[task_id] = answer
+    )
+    ctx.cache[(task_id, later)] = answer
     return answer
 
 
-def _stand_queue_cause(ctx: _Ctx, row: TaskPlan) -> _Cause | None:
-    """A stand with a changeover matrix runs one job at a time, whatever its capacity."""
-    place = ctx.compiled.stand_task.get(row.task_id)
+def _fixed_cause(ctx: _Ctx, row: TaskPlan) -> _Cause | None:
+    window = ctx.compiled.windows[row.task_id]
+    if not window.fixed:
+        return None
+    reason = next(item for item in reversed(window.reasons_lo) if item in _EARLIEST)
+    kind, text = _EARLIEST[reason]
+    return _Cause(code=f"WINDOW_{reason.upper()}", refs=[], text=text, kind=kind)
+
+
+def _gap(ctx: _Ctx, edge: Dependency) -> int:
+    """Working days between the two dates the link compares."""
+    src, dst = ctx.rows[edge.src_task_id], ctx.rows[edge.dst_task_id]
+    return (dst.end_index if anchor_is_end_dst(edge.type) else dst.start_index) - (
+        src.end_index if anchor_is_end_src(edge.type) else src.start_index
+    )
+
+
+def _link_cause(ctx: _Ctx, row: TaskPlan, later: bool) -> _Cause | None:
+    """A link at its minimum lag: from a task this one waits for, or to one that waits for it."""
+    tight: list[tuple[str, str, Dependency]] = []
+    for edge in ctx.links:
+        mine, other = (edge.src_task_id, edge.dst_task_id) if later else (edge.dst_task_id, edge.src_task_id)
+        if mine == row.task_id and _gap(ctx, edge) == edge.lag_wd:
+            tight.append((other, edge.type.value, edge))
+    if not tight:
+        return None
+    other, _type, edge = min(tight, key=lambda item: item[:2])
+    foreign = ctx.projects[other] != row.project_id
+    lag = f" с лагом {edge.lag_wd:+d}\u00a0р.д." if edge.lag_wd else ""
+    link = f"связь «{LINK_WORDS[edge.type.value]}»{lag}"
+    if foreign:
+        link += f", {_project_code(ctx, ctx.projects[other])}"
+    code = "SUCCESSOR" if later else "DEPENDENCY"
+    return _Cause(
+        code=f"CROSS_PROJECT_{code}" if foreign else code,
+        refs=[other],
+        text=f"{'её ждёт' if later else 'ждёт'} «{ctx.names[other]}» ({link})",
+        kind=CauseKind.MAX_LAG if edge.max_lag_wd == edge.lag_wd else CauseKind.PRECEDENCE,
+        blocker_task_id=other,
+        dates=(ctx.rows[other].start.isoformat(),),
+    )
+
+
+def _window_cause(ctx: _Ctx, row: TaskPlan, later: bool) -> _Cause | None:
+    """The bound of the task's own window: a date of the program, a lever, or finished and started work."""
+    window = ctx.compiled.windows[row.task_id]
+    duration = row.end_index - row.start_index
+    if later:
+        if row.end_index != window.last_end(duration):
+            return None
+        reason = window.reasons_hi[-1]
+    else:
+        if row.start_index != window.first_start(duration):
+            return None
+        reason = window.reasons_lo[-1]
+    where, _, src = reason.partition(":")
+    if src:
+        name = ctx.names.get(src, src)
+        most = where == "maxlag"
+        return _Cause(
+            code="MAX_LAG_HOLD" if most else "DEPENDENCY_DONE",
+            refs=[src],
+            text=(
+                f"держит максимальный лаг от выполненной или начатой работы «{name}»"
+                if most
+                else f"ждёт выполненную или начатую работу «{name}»"
+            ),
+            kind=CauseKind.MAX_LAG if most else CauseKind.PRECEDENCE,
+            blocker_task_id=src,
+        )
+    kind, text = (_LATEST if later else _EARLIEST).get(reason, (CauseKind.OPTIMIZER_CHOICE, reason))
+    return _Cause(code=f"WINDOW_{reason.upper()}", refs=[], text=text, kind=kind)
+
+
+def _stand_neighbour(ctx: _Ctx, row: TaskPlan, later: bool) -> tuple[TaskPlan, int] | None:
+    """The job right before (after) this one on its changeover stand, and the changeover between them.
+
+    Only when they stand as close as that changeover allows.
+    """
+    places = ctx.compiled.stand_task
+    place = places.get(row.task_id)
     if place is None:
         return None
-    for other in sorted(ctx.users.get(place[0], []), key=lambda item: item.task_id):
-        named = ctx.compiled.stand_task.get(other.task_id)
-        if other.task_id == row.task_id or named is None or named[0] != place[0]:
+    for other_id in sorted(places):
+        other = ctx.rows[other_id]
+        if other_id == row.task_id or places[other_id][0] != place[0] or other.end_index == other.start_index:
             continue
-        if other.end_index != row.start_index or other.end_index == other.start_index:
-            continue
-        foreign = ctx.projects[other.task_id] != row.project_id
-        return _Cause(
-            code="RESOURCE_CONTENTION" if foreign else "RESOURCE_BUSY",
-            refs=[place[0], other.task_id],
-            text=(
-                f"стенд «{_resource_name(ctx, place[0])}» с переналадкой ведёт одну работу за раз и занят "
-                f"по {other.finish:%d.%m.%Y} работой «{ctx.names[other.task_id]}»"
-                + (f" ({_project_code(ctx, ctx.projects[other.task_id])})" if foreign else "")
-            ),
-            kind=_load_kind(ctx, place[0], False),
-            resource_id=place[0],
-            blocker_task_id=other.task_id,
-            dates=(other.finish.isoformat(),),
+        before, after = (row, other) if later else (other, row)
+        days = ctx.compiled.changeover_wd.get(
+            (place[0], places[before.task_id][1], places[after.task_id][1]), 0
         )
+        if after.start_index - before.end_index == days:
+            return other, days
     return None
 
 
-def _max_lag_cause(ctx: _Ctx, row: TaskPlan) -> _Cause | None:
-    """A maximum lag to a successor that waits for something else holds this task back."""
-    for edge in ctx.program.dependencies:
-        if edge.src_task_id != row.task_id or not edge.hard or edge.max_lag_wd is None:
-            continue
-        dst = ctx.rows.get(edge.dst_task_id)
-        if dst is None or dst.status is TaskStatus.DONE:
-            continue
-        end_dst = anchor_is_end_dst(edge.type)
-        if dst.status is TaskStatus.IN_PROGRESS and not end_dst:
-            continue
-        gap = (dst.end_index if end_dst else dst.start_index) - (
-            row.end_index if anchor_is_end_src(edge.type) else row.start_index
-        )
-        if gap != edge.max_lag_wd:
-            continue
-        return _Cause(
-            code="MAX_LAG_HOLD",
-            refs=[dst.task_id],
-            text=(
-                f"между ней и «{ctx.names[dst.task_id]}» допустимо не больше {edge.max_lag_wd}\u00a0р.д. "
-                f"(связь «{LINK_WORDS[edge.type.value]}»): начать раньше нельзя, пока не готова та работа"
-            ),
-            kind=CauseKind.MAX_LAG,
-            blocker_task_id=dst.task_id,
-            dates=(dst.start.isoformat(),),
-        )
-    return None
-
-
-def _changeover_cause(ctx: _Ctx, row: TaskPlan) -> _Cause | None:
-    task = ctx.program.task(row.task_id)
-    if not task.stand_state_id or not ctx.program.changeovers:
+def _changeover_cause(ctx: _Ctx, row: TaskPlan, later: bool) -> _Cause | None:
+    found = _stand_neighbour(ctx, row, later)
+    if found is None or found[1] == 0:
         return None
-    states = {item.id: item for item in ctx.program.stand_states}
-    named = states.get(task.stand_state_id)
-    if named is None:
-        return None
-    start = row.start_index
-    best: tuple[int, str] | None = None
-    for other in ctx.rows.values():
-        if other.task_id == row.task_id or other.end_index > start:
-            continue
-        previous = ctx.program.task(other.task_id)
-        if previous.stand_state_id is None:
-            continue
-        previous_state = states.get(previous.stand_state_id)
-        if previous_state is None or previous_state.resource_id != named.resource_id:
-            continue
-        required = required_changeover(
-            ctx.program, named.resource_id, previous.stand_state_id, task.stand_state_id
-        )
-        if required <= 0 or other.end_index + required != start:
-            continue
-        if best is None or other.end_index > best[0]:
-            best = (other.end_index, other.task_id)
-    if best is None:
-        return None
-    previous_id = best[1]
-    previous = ctx.program.task(previous_id)
-    required = required_changeover(
-        ctx.program, named.resource_id, previous.stand_state_id or "", task.stand_state_id
-    )
+    other, days = found
+    places = ctx.compiled.stand_task
+    before, after = (row, other) if later else (other, row)
+    stand = places[row.task_id][0]
     return _Cause(
         code=CauseKind.SETUP_TRANSITION.value,
-        refs=[previous_id],
+        refs=[other.task_id],
         text=(
-            f"переналадка стенда «{_resource_name(ctx, named.resource_id)}» с {previous.stand_state_id} "
-            f"на {task.stand_state_id}, {required} р.д."
+            f"переналадка стенда «{_resource_name(ctx, stand)}» с {places[before.task_id][1]} "
+            f"на {places[after.task_id][1]}, {days}\u00a0р.д."
         ),
         kind=CauseKind.SETUP_TRANSITION,
-        resource_id=named.resource_id,
-        blocker_task_id=previous_id,
-        dates=(ctx.rows[previous_id].finish.isoformat(),),
+        resource_id=stand,
+        blocker_task_id=other.task_id,
+        dates=((other.start if later else other.finish).isoformat(),),
     )
+
+
+def _stand_queue_cause(ctx: _Ctx, row: TaskPlan, later: bool) -> _Cause | None:
+    """A stand with a changeover matrix runs one job at a time, whatever its capacity."""
+    found = _stand_neighbour(ctx, row, later)
+    if found is None:
+        return None
+    other, _days = found
+    stand = ctx.compiled.stand_task[row.task_id][0]
+    foreign = ctx.projects[other.task_id] != row.project_id
+    when = f"с {other.start:%d.%m.%Y}" if later else f"по {other.finish:%d.%m.%Y}"
+    return _Cause(
+        code="RESOURCE_CONTENTION" if foreign else "RESOURCE_BUSY",
+        refs=[stand, other.task_id],
+        text=(
+            f"стенд «{_resource_name(ctx, stand)}» с переналадкой ведёт одну работу за раз и занят "
+            f"{when} работой «{ctx.names[other.task_id]}»"
+            + (f" ({_project_code(ctx, ctx.projects[other.task_id])})" if foreign else "")
+        ),
+        kind=_load_kind(ctx, stand, False),
+        resource_id=stand,
+        blocker_task_id=other.task_id,
+        dates=((other.start if later else other.finish).isoformat(),),
+    )
+
+
+def _max_lag_cause(ctx: _Ctx, row: TaskPlan, later: bool) -> _Cause | None:
+    """A maximum lag to a successor (from a predecessor) that something else holds where it is."""
+    for edge in ctx.links:
+        mine, other = (edge.dst_task_id, edge.src_task_id) if later else (edge.src_task_id, edge.dst_task_id)
+        if mine != row.task_id or edge.max_lag_wd is None or _gap(ctx, edge) != edge.max_lag_wd:
+            continue
+        rest = "" if later else ": начать раньше нельзя, пока не готова та работа"
+        return _Cause(
+            code="MAX_LAG_HOLD",
+            refs=[other],
+            text=(
+                f"между ней и «{ctx.names[other]}» допустимо не больше {edge.max_lag_wd}\u00a0р.д. "
+                f"(связь «{LINK_WORDS[edge.type.value]}»){rest}"
+            ),
+            kind=CauseKind.MAX_LAG,
+            blocker_task_id=other,
+            dates=(ctx.rows[other].start.isoformat(),),
+        )
+    return None
 
 
 def _resource_name(ctx: _Ctx, resource_id: str) -> str:
@@ -610,82 +569,136 @@ def _load_kind(ctx: _Ctx, resource_id: str, skill: bool) -> CauseKind:
     return CauseKind.SKILL_CAPACITY if skill else CauseKind.RESOURCE_CAPACITY
 
 
-def _resource_cause(ctx: _Ctx, row: TaskPlan) -> _Cause | None:
-    """The resource that is not free when the task is put one day earlier, changeover included."""
-    task = ctx.program.task(row.task_id)
-    lead = ctx.leads.get(row.task_id, 0)
-    probe = row.start_index - 1
-    last = min(probe + row.duration_wd, len(ctx.compiled.axis))
-    reserve: _Cause | None = None
-    for rid, (needed, skill) in _booked(task, row).items():
-        if rid not in ctx.avail:
+def _resource_cause(ctx: _Ctx, row: TaskPlan, later: bool) -> _Cause | None:
+    """The capacity that is short when the task is put one day earlier (later), changeover included.
+
+    A person or a stand itself first; what a capacity reserve leaves of them, or of a group, after.
+    A person named for a skill holds the task only when nobody else can take it on those days;
+    otherwise the reason says who can.
+    """
+    start = row.start_index + (1 if later else -1)
+    first = max(start - ctx.leads.get(row.task_id, 0), 0)
+    days = range(first, min(start + row.end_index - row.start_index, len(ctx.compiled.axis)))
+    replaceable: _Cause | None = None
+    for key in sorted(ctx.needs[row.task_id], key=lambda key: not key.startswith("res:")):
+        day = _short_day(ctx, row, key, ctx.needs[row.task_id][key], days)
+        if day is None:
             continue
-        for day in range(max(probe - lead, 0), last):
-            own = needed if ctx.books(row, day) else 0
-            if ctx.load[rid][day] - own + needed <= ctx.avail[rid][day]:
-                continue
-            resource = next(item for item in ctx.program.resources if item.id == rid)
-            occupants = [
-                other.task_id
-                for other in ctx.users[rid]
-                if other.task_id != row.task_id and ctx.books(other, day)
-            ]
-            when = f"{ctx.compiled.axis.days[day]:%d.%m.%Y}"
-            raw = ctx.compiled.availability[rid][day]
-            amount = fte_share if resource.kind is ResourceKind.PERSON else str
-            if not occupants and raw > 0:
-                if reserve is None:
-                    reserve = _Cause(
-                        code="CAPACITY_RESERVE",
-                        refs=[rid],
-                        text=(
-                            f"у ресурса «{resource.name}» резерв варианта оставил "
-                            f"{amount(ctx.avail[rid][day])} из {amount(raw)}, "
-                            f"а работе нужно {amount(needed)} ({when})"
-                        ),
-                        kind=_load_kind(ctx, rid, skill),
-                        resource_id=rid,
-                    )
-                continue
-            if not occupants:
-                return _Cause(
-                    code="CALENDAR_CLOSURE",
-                    refs=[rid],
-                    text=f"ресурс «{resource.name}» недоступен {when}: отпуск, ремонт или календарь ресурса",
-                    kind=_closure_kind(ctx, rid, day, skill),
-                    resource_id=rid,
-                )
-            others = sorted({ctx.projects[item] for item in occupants} - {row.project_id})
-            shown = [f"«{ctx.names[item]}»" for item in occupants[:3]]
-            works = ("работой " if len(shown) == 1 else "работами ") + joined(shown)
-            foreign = ", ".join(_project_code(ctx, item) for item in others)
-            blocker = occupants[0]
-            return _Cause(
-                code="RESOURCE_CONTENTION" if others else "RESOURCE_BUSY",
-                refs=[rid, *occupants],
-                text=f"ресурс «{resource.name}» занят {when} {works}" + (f" ({foreign})" if foreign else ""),
-                kind=_load_kind(ctx, rid, skill),
-                resource_id=rid,
-                blocker_task_id=blocker,
-                dates=(ctx.rows[blocker].start.isoformat(),),
+        if not key.startswith("res:"):
+            return _reserve_cause(ctx, row, key, day)
+        rid = key.removeprefix("res:")
+        cause = _busy_cause(ctx, row, rid, day)
+        if rid not in row.bound.values():
+            return cause
+        others = _other_people(ctx, row, days)
+        if others is None:
+            return cause
+        if not others:
+            return replace(cause, text=f"{cause.text}, заменить некем")
+        names = joined([f"«{_resource_name(ctx, person)}»" for person in others])
+        can = "мог бы взять" if len(others) == 1 else "могли бы взять"
+        when = "позже" if later else "раньше"
+        replaceable = replaceable or replace(cause, text=f"{cause.text}; на день {when} её {can} {names}")
+    return replaceable
+
+
+def _short_day(ctx: _Ctx, row: TaskPlan, key: str, needed: int, days: range) -> int | None:
+    """The first of ``days`` on which the row of capacity has less than ``needed`` left for the task."""
+    units = ctx.compiled.table.units(key)
+    load, own = ctx.load.get(key), ctx.needs[row.task_id].get(key, 0)
+    for day in days:
+        others = 0 if load is None else load[day] - (own if ctx.books(row, day) else 0)
+        if others + needed > units[day]:
+            return day
+    return None
+
+
+def _other_people(ctx: _Ctx, row: TaskPlan, days: range) -> list[str] | None:
+    """Who else could do the task on ``days``: the people to name in place of those the plan names.
+
+    Empty when no choice of people can, None when there are too many choices to look through.
+    """
+    demands = ctx.program.task(row.task_id).demands_for(row.mode_code)
+    table = ctx.compiled.table
+    skills = sorted(row.bound)
+    pools = [table.members.get(skill, []) for skill in skills]
+    if math.prod(map(len, pools)) > MAX_WAYS_PER_TASK:
+        return None
+    for people in product(*pools):
+        books = table.books(demands, dict(zip(skills, people, strict=True)))
+        if all(
+            _short_day(ctx, row, key, units, days) is None
+            for key, units in books.items()
+            if key.startswith("res:")
+        ):
+            return sorted(
+                {new for new, old in zip(people, map(row.bound.get, skills), strict=True) if new != old}
             )
-    return reserve
+    return []
 
 
-# Causes that name another task to look at next: the chain follows them to the root cause.
-_CHAINED = ("DEPENDENCY", "CROSS_PROJECT_DEPENDENCY", "MAX_LAG_HOLD")
+def _occupants(ctx: _Ctx, row: TaskPlan, key: str, day: int) -> list[str]:
+    return [
+        other.task_id for other in ctx.users[key] if other.task_id != row.task_id and ctx.books(other, day)
+    ]
 
 
-def _chain(ctx: _Ctx, task_id: str, depth: int = 40) -> list[str]:
-    chain = [task_id]
-    current = task_id
-    for _ in range(depth):
-        cause = _cause(ctx, current)
-        if cause.code not in _CHAINED or not cause.refs or cause.refs[0] in chain:
-            break
-        current = cause.refs[0]
-        chain.append(current)
-    return chain
+def _busy_cause(ctx: _Ctx, row: TaskPlan, rid: str, day: int) -> _Cause:
+    """A person or a stand that other work holds on ``day``, or that its calendar closes."""
+    skill = rid in row.bound.values()
+    name, when = _resource_name(ctx, rid), f"{ctx.compiled.axis.days[day]:%d.%m.%Y}"
+    occupants = _occupants(ctx, row, f"res:{rid}", day)
+    if not occupants:
+        return _Cause(
+            code="CALENDAR_CLOSURE",
+            refs=[rid],
+            text=f"ресурс «{name}» недоступен {when}: отпуск, ремонт или календарь ресурса",
+            kind=_closure_kind(ctx, rid, day, skill),
+            resource_id=rid,
+        )
+    others = sorted({ctx.projects[item] for item in occupants} - {row.project_id})
+    shown = [f"«{ctx.names[item]}»" for item in occupants[:3]]
+    works = ("работой " if len(shown) == 1 else "работами ") + joined(shown)
+    foreign = ", ".join(_project_code(ctx, item) for item in others)
+    return _Cause(
+        code="RESOURCE_CONTENTION" if others else "RESOURCE_BUSY",
+        refs=[rid, *occupants],
+        text=f"ресурс «{name}» занят {when} {works}" + (f" ({foreign})" if foreign else ""),
+        kind=_load_kind(ctx, rid, skill),
+        resource_id=rid,
+        blocker_task_id=occupants[0],
+        dates=(ctx.rows[occupants[0]].start.isoformat(),),
+    )
+
+
+def _reserve_cause(ctx: _Ctx, row: TaskPlan, key: str, day: int) -> _Cause:
+    """Units there are, but not to book: the variant keeps them as a reserve."""
+    kind, _, ref = key.partition(":")
+    needed = ctx.needs[row.task_id][key]
+    taken = ctx.load[key][day] - (needed if ctx.books(row, day) else 0)
+    availability, when = ctx.compiled.availability, f"{ctx.compiled.axis.days[day]:%d.%m.%Y}"
+    if kind == "named":
+        resource = next(item for item in ctx.program.resources if item.id == ref)
+        whose, rid, whole = f"у ресурса «{resource.name}»", ref, availability[ref][day]
+        amount = fte_share if resource.kind is ResourceKind.PERSON else str
+    else:
+        skill = next((item.name for item in ctx.program.skills if item.id == ref), ref)
+        members = ctx.compiled.skill_members[ref]
+        whose, amount = f"у группы «{skill}»", fte_share
+        whole = sum(availability[member][day] for member in members)
+        named = {demand.resource_id for demand in ctx.program.task(row.task_id).demands_for(row.mode_code)}
+        rid = row.bound.get(ref) or next(member for member in members if member in named)
+    busy = f", из них занято {amount(taken)}" if taken else ""
+    return _Cause(
+        code="CAPACITY_RESERVE",
+        refs=[ref, *_occupants(ctx, row, key, day)],
+        text=(
+            f"{whose} резерв варианта оставил {amount(ctx.compiled.table.units(key)[day])} "
+            f"из {amount(whole)}{busy}, а работе нужно {amount(needed)} ({when})"
+        ),
+        kind=_load_kind(ctx, rid, rid in row.bound.values()),
+        resource_id=rid,
+    )
 
 
 # ---------- counterfactuals ----------
@@ -696,10 +709,13 @@ def counterfactual(
 ) -> dict[str, Any]:
     """Re-solve with ``task_id`` kept at its approved start; report KPI deltas.
 
-    The re-solve is the plan's own: its objective and solver settings (with a
-    10 s limit unless ``config`` is given) and its scenario levers, so the
-    difference comes from keeping the task, not from a change of objective,
-    capacity reserve or finish caps.
+    The re-solve is the plan's own: its objective and solver settings (with a 10 s limit unless
+    ``config`` is given) and its levers, so the difference comes from keeping the task, not from a
+    change of objective, capacity reserve or finish caps. The one task is held to its approved
+    dates exactly, whatever the levers ask of it.
+
+    ``scope`` says what a proof of INFEASIBLE is about: the program (and the tasks the planner has
+    moved by hand), or only the variant, with its reserve and finish caps.
     """
     config = config or _stored_config(result)
     row = result.task(task_id)
@@ -707,18 +723,22 @@ def counterfactual(
     if row.shift_wd is None or task_id not in compiled.windows:
         return {"task_id": task_id, "applicable": False}
     ref = row.start_index - row.shift_wd
-    levers = adjustments_of(result)
     # In the execution mode the plan chose: "kept" is the start and the way of doing the work.
     end = ref + row.end_index - row.start_index
-    keep = Adjustments(
-        extra_lo={**levers.extra_lo, task_id: max(ref, levers.extra_lo.get(task_id, ref))},
-        extra_hi={**levers.extra_hi, task_id: min(end, levers.extra_hi.get(task_id, end))},
-        last_start={**levers.last_start, task_id: min(ref, levers.last_start.get(task_id, ref))},
-        capacity_scale=dict(levers.capacity_scale),
-        due_override=levers.due_override,
-        ignore_due_projects=levers.ignore_due_projects,
-    )
-    alt = plan(program, config, scenario_id=f"cf:{task_id}", label="контрфакт", adjustments=keep)
+    levers = adjustments_of(result)
+
+    def kept(under: Adjustments) -> PlanResult:
+        """The plan with the task held to its approved dates, instead of what ``under`` asks of it."""
+        exact = replace(
+            under,
+            extra_lo={**under.extra_lo, task_id: ref},
+            extra_hi={**under.extra_hi, task_id: end},
+            last_start={**under.last_start, task_id: ref},
+            hold={key: value for key, value in under.hold.items() if key != task_id},
+        )
+        return plan(program, config, scenario_id=f"cf:{task_id}", label="контрфакт", adjustments=exact)
+
+    alt = kept(levers)
     out: dict[str, Any] = {
         "task_id": task_id,
         "applicable": True,
@@ -739,21 +759,44 @@ def counterfactual(
         out["other_tasks_moved"] = len([t for t in moved if t != task_id])
         out["text"] = (
             f"Если оставить «{row.name}» на утверждённых датах: окончание программы "
-            f"{out['program_finish_delta_wd']:+d} р.д., "
+            f"{out['program_finish_delta_wd']:+d}\u00a0р.д., "
             f"просроченных вех {out['late_milestones_delta']:+d}, "
             f"сдвинется других работ: {out['other_tasks_moved']}"
         )
-    elif alt.outcome.claim.value == "INFEASIBLE":
-        way = f" в режиме {row.mode_code}" if row.mode_code is not None else ""
-        out["text"] = (
-            f"Оставить «{row.name}» на утверждённых датах{way} нельзя: доказано, что план невыполним"
-        )
-    else:
+        return out
+    way = f" в режиме {row.mode_code}" if row.mode_code is not None else ""
+    refused = f"Оставить «{row.name}» на утверждённых датах{way} нельзя"
+    if alt.outcome.claim is not Claim.INFEASIBLE:
         out["text"] = (
             f"Плана с «{row.name}» на утверждённых датах не найдено за {config.time_limit_s} с "
             "(невыполнимость не доказана)"
         )
+        return out
+    edits = _edits_only(levers)
+    bare = kept(edits) if edits != replace(levers, hold={}) else alt
+    out["scope"] = "program" if bare.outcome.claim is Claim.INFEASIBLE else "variant"
+    if out["scope"] == "program":
+        out["text"] = f"{refused}: доказано, что план невыполним"
+    elif bare.outcome.ok:
+        out["text"] = f"{refused} в условиях этого варианта; без его резерва и пределов такой план есть"
+    else:
+        out["text"] = (
+            f"{refused} в условиях этого варианта; есть ли такой план без его резерва и пределов, "
+            f"за {config.time_limit_s} с не выяснено"
+        )
     return out
+
+
+def _edits_only(levers: Adjustments) -> Adjustments:
+    """The levers without the reserve, caps and holds of the variant: the planner's own edits stay."""
+    moved = levers.last_start.keys()
+    return replace(
+        levers,
+        extra_lo={key: value for key, value in levers.extra_lo.items() if key in moved},
+        extra_hi={key: value for key, value in levers.extra_hi.items() if key in moved},
+        hold={},
+        capacity_scale={},
+    )
 
 
 def _stored_config(result: PlanResult) -> SolveConfig:
@@ -818,7 +861,9 @@ def relaxable_requirements(program: OKRProgram) -> list[Requirement]:
             out.append(Requirement("pinned", task.id, f"закрепление «{task.name}»"))
         if task.shift_limit_wd is not None:
             out.append(
-                Requirement("shift_limit", task.id, f"лимит сдвига «{task.name}» {task.shift_limit_wd} р.д.")
+                Requirement(
+                    "shift_limit", task.id, f"лимит сдвига «{task.name}» {task.shift_limit_wd}\u00a0р.д."
+                )
             )
         if task.earliest_start is not None:
             out.append(
@@ -854,8 +899,8 @@ def relaxable_requirements(program: OKRProgram) -> list[Requirement]:
                 Requirement(
                     "max_lag",
                     f"{edge.src_task_id}>{edge.dst_task_id}",
-                    f"максимальный лаг {edge.max_lag_wd} р.д. между «{program.task(edge.src_task_id).name}» "
-                    f"и «{program.task(edge.dst_task_id).name}»",
+                    f"максимальный лаг {edge.max_lag_wd}\u00a0р.д. между "
+                    f"«{program.task(edge.src_task_id).name}» и «{program.task(edge.dst_task_id).name}»",
                 )
             )
     return out
@@ -894,8 +939,7 @@ def relax(program: OKRProgram, dropped: list[Requirement]) -> OKRProgram:
 
 
 def _status(program: OKRProgram, config: SolveConfig) -> str:
-    """``infeasible`` needs a CP-SAT proof on the pooled model (a relaxation of
-    named staffing); ``feasible`` needs a fully verified plan."""
+    """``infeasible`` needs a CP-SAT proof over every choice of people; ``feasible`` a plan checked twice."""
     outcome = plan(program, config).outcome
     if outcome.ok:
         return "feasible"
@@ -1004,26 +1048,28 @@ def _witness_text(witness: list[dict[str, Any]], *, minimal: bool = True) -> str
     return ". ".join(part for part in parts if part)
 
 
-def _earliest_finish(program: OKRProgram, task_id: str, config: SolveConfig) -> date | None:
-    """The earliest finish of ``task_id`` the solver finds when that finish is the whole objective.
+def _earliest_finish(
+    program: OKRProgram, config: SolveConfig, *, task_id: str = "", project_id: str = ""
+) -> date | None:
+    """The earliest finish of a task or of an OKR the solver finds when it is the whole objective.
 
-    Every soft date is dropped and the task gets a due date at the status date,
-    so the kernel's tardiness is the task's own finish; hard constraints stay.
-    The earliest possible finish when the solve is OPTIMAL, otherwise a date
-    the solver reached. ``None`` without an accepted plan.
+    Every other soft date is dropped and this finish is due at the status date, so the kernel's
+    tardiness is the finish itself; hard constraints stay. The earliest possible finish when the
+    solve is OPTIMAL, otherwise a date the solver reached. ``None`` without an accepted plan.
     """
     data = program.model_dump()
     for row in data["tasks"]:
         row["due_date"] = None
     for row in data["projects"]:
-        row["due_date"] = None
-    bare = OKRProgram.model_validate(data)
+        row["due_date"] = program.program.planning_start if row["id"] == project_id else None
     found = plan(
-        bare,
+        OKRProgram.model_validate(data),
         SolveConfig(time_limit_s=config.time_limit_s, objective="due"),
-        adjustments=Adjustments(due_override={task_id: 0}),
+        adjustments=Adjustments(due_override={task_id: 0} if task_id else None),
     )
-    return found.task(task_id).finish if found.outcome.ok else None
+    if not found.outcome.ok:
+        return None
+    return max(row.finish for row in found.tasks if task_id == row.task_id or project_id == row.project_id)
 
 
 def _needed_relaxation(program: OKRProgram, item: Requirement, config: SolveConfig) -> dict[str, Any]:
@@ -1038,19 +1084,20 @@ def _needed_relaxation(program: OKRProgram, item: Requirement, config: SolveConf
     if item.kind == "deadline":
         task_id = item.ref.removesuffix(_LATEST_SUFFIX)
         finish: date = relaxed.task(task_id).finish
-        # That plan weighs every other date, not this task's: ask for the task's own earliest finish.
-        earliest = _earliest_finish(without, task_id, config)
-        if earliest is not None and earliest < finish:
-            finish = earliest
+        earliest = _earliest_finish(without, config, task_id=task_id)
         bound = program.task(task_id)
         target = bound.latest_finish if item.ref.endswith(_LATEST_SUFFIX) else bound.deadline
     else:
         finish = max(r.finish for r in relaxed.tasks if r.project_id == item.ref)
+        earliest = _earliest_finish(without, config, project_id=item.ref)
         target = next(p.deadline for p in program.projects if p.id == item.ref)
+    # That plan weighs every other date, not this one: the finish asked for on its own may be earlier.
+    if earliest is not None and earliest < finish:
+        finish = earliest
     out["alone_sufficient"] = True
     out["achievable_date"] = finish.isoformat()
     if target is not None:
         axis = compile_program(program).axis
         out["relax_by_wd"] = max(0, axis.boundary_after(finish) - axis.boundary_after(target))
-        out["suggestion"] = f"перенести срок на {finish:%d.%m.%Y} (+{out['relax_by_wd']} р.д.)"
+        out["suggestion"] = f"перенести срок на {finish:%d.%m.%Y} (+{out['relax_by_wd']}\u00a0р.д.)"
     return out

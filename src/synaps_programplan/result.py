@@ -131,7 +131,7 @@ class KPI(_Strict):
 
 
 class CauseKind(StrEnum):
-    """Stable type of one explanation. The last two are reserved for later models."""
+    """Stable type of one explanation."""
 
     PRECEDENCE = "PRECEDENCE"
     MAX_LAG = "MAX_LAG"
@@ -146,6 +146,7 @@ class CauseKind(StrEnum):
     COUNTERFACTUAL = "COUNTERFACTUAL"
     STATUS_DATE = "STATUS_DATE"
     EARLIEST_START = "EARLIEST_START"
+    LATEST_FINISH = "LATEST_FINISH"
     IN_PROGRESS = "IN_PROGRESS"
     OPTIMIZER_CHOICE = "OPTIMIZER_CHOICE"
     SETUP_TRANSITION = "SETUP_TRANSITION"

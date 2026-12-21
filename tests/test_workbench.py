@@ -214,8 +214,8 @@ def test_stable_churn_is_only_what_the_edit_reaches() -> None:
     repaired = repair_with_moves(prog, accepted, {"a": date(2026, 10, 12)}, SolveConfig(time_limit_s=5))
     churn = repaired.metadata["replan"]["churn"]
     assert churn["other"] == 0
-    assert churn["downstream"] >= 1
-    assert churn["moved"] == churn["pinned"] + churn["downstream"] + churn["resource"] + churn["other"]
+    assert churn["linked"] >= 1
+    assert churn["moved"] == churn["pinned"] + churn["linked"] + churn["resource"] + churn["other"]
 
 
 def test_proxy_identity_is_rejected_without_the_shared_secret(

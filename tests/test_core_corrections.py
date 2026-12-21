@@ -573,7 +573,7 @@ def test_the_pre_solve_overload_reads_the_shortest_mode() -> None:
 
 def test_replan_churn_counts_the_stand_of_the_chosen_mode() -> None:
     prog = program(
-        [task("p", 2, demands=uses("st")), task("w", 2, modes=_stand_modes())], resources=[stand()]
+        [task("p", 1, demands=uses("st")), task("w", 2, modes=_stand_modes())], resources=[stand()]
     )
     base = _published(prog)
     assert base.task("w").mode_code == "fast"

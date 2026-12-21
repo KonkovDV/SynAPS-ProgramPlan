@@ -18,10 +18,12 @@ from typing import Any, Literal
 from synaps_programplan.checker import check_plan
 from synaps_programplan.compiler import Compiled, compile_program, reference_index
 from synaps_programplan.explanations import explain
+from synaps_programplan.kpi import compute_kpi
+from synaps_programplan.levers import Adjustments
 from synaps_programplan.model import OKRProgram, ResourceKind, TaskStatus
-from synaps_programplan.planner import Adjustments, SolveConfig, _mark_critical, compute_kpi, plan
+from synaps_programplan.planner import SolveConfig, _mark_critical, holdable, plan
 from synaps_programplan.publish import attestation_error
-from synaps_programplan.result import PlanResult, Severity, TaskPlan
+from synaps_programplan.result import Claim, PlanResult, Severity, TaskPlan
 from synaps_programplan.wording import described
 
 ReplanMode = Literal["stable", "optimise"]
@@ -128,11 +130,12 @@ def repair_with_moves(
 ) -> PlanResult:
     """Pin the moved tasks at the requested dates and re-solve the rest.
 
-    ``stable`` (default) keeps every other task no earlier than in ``base`` and
-    minimises the total delay against ``base``: an edit disturbs as little of
-    the accepted plan as it can. If that has no accepted plan, the run falls
-    back to ``optimise`` and says so in ``metadata.replan``. ``optimise``
-    re-solves the rest with the configured objective.
+    ``stable`` (default) asks every other task to start no earlier than in ``base`` and
+    minimises the total delay against ``base``: an edit disturbs as little of the accepted
+    plan as it can. A plan that needs an earlier start gets it (``Adjustments.hold``).
+    When no plan is found, and none is proven impossible either, the run falls back to
+    ``optimise`` and says so in ``metadata.replan``. ``optimise`` re-solves the rest with the
+    configured objective.
     """
     if mode not in ("stable", "optimise"):
         raise ValueError("mode must be 'stable' or 'optimise'")
@@ -144,36 +147,36 @@ def repair_with_moves(
     pins_lo = {t: rows[t].start_index for t in moves}
     pins_hi = {t: rows[t].end_index for t in moves}
     config = config or SolveConfig()
+    pins = Adjustments(extra_lo=pins_lo, extra_hi=pins_hi, last_start=dict(pins_lo))
     info: dict[str, Any] = {"base": base.scenario_id, "pinned": sorted(moves), "mode": mode}
     result: PlanResult | None = None
     if mode == "stable":
-        adjustments = _stable_adjustments(program, base, pins_lo, pins_hi)
+        ends, starts = _dates_to_keep(program, base, pins)
         result = plan(
             program,
             replace(config, objective="stability"),
             scenario_id=scenario_id,
             label=label,
-            adjustments=adjustments,
+            adjustments=replace(pins, due_override=ends, hold=starts),
             warm_start=base,
         )
-        if not result.outcome.ok:
+        if not result.outcome.ok and result.outcome.claim is not Claim.INFEASIBLE:
             info = {**info, "mode": "optimise", "stable_claim": result.outcome.claim.value}
             result = None
     if result is None:
-        adjustments = Adjustments(extra_lo=pins_lo, extra_hi=pins_hi, last_start=dict(pins_lo))
         result = plan(
             program,
             config,
             scenario_id=scenario_id,
             label=label,
-            adjustments=adjustments,
+            adjustments=pins,
             warm_start=base,
         )
     if result.outcome.ok and info["mode"] == "stable":
         info["churn"] = classify_churn(program, base, result, set(moves))
     result.metadata["replan"] = info
     if result.outcome.ok:
-        result.explanations = explain(program, result, adjustments=adjustments)
+        result.explanations = explain(program, result)
     return result
 
 
@@ -182,17 +185,17 @@ def classify_churn(
 ) -> dict[str, Any]:
     """Split moved tasks by what the edit can actually force.
 
-    The affected set grows until it stops: hard-link successors of an affected
-    task, then every task that shares a resource or a skill with the set.
-    ``other`` is outside that set. A stable replan has no reason to move it,
-    and the pilot limit applies to this group, not to the successor chain.
+    The affected set grows until it stops: tasks joined to it by hard links (an edit to a later
+    day pushes the work after it, one to an earlier day pulls the work before it), then every
+    task that shares a resource or a skill with the set. ``other`` is outside that set. A stable
+    replan has no reason to move it, and the pilot limit applies to this group, not to the links.
     """
     base_start = {row.task_id: row.start_index for row in base.tasks}
     moved = {row.task_id for row in result.tasks if base_start.get(row.task_id) != row.start_index}
-    downstream, resource = _affected(program, pinned, (base, result))
-    downstream -= pinned
-    resource -= pinned | downstream
-    other = sorted(moved - pinned - downstream - resource)
+    linked, resource = _affected(program, pinned, (base, result))
+    linked -= pinned
+    resource -= pinned | linked
+    other = sorted(moved - pinned - linked - resource)
     span = max(base_start.values(), default=0)
     weighted = 0
     frozen_moved = 0
@@ -213,7 +216,7 @@ def classify_churn(
         "tasks": len(result.tasks),
         "moved": len(moved),
         "pinned": len(pinned & moved),
-        "downstream": len(moved & downstream),
+        "linked": len(moved & linked),
         "resource": len(moved & resource),
         "other": len(other),
         "other_ids": other[:20],
@@ -226,13 +229,15 @@ def classify_churn(
 def _affected(
     program: OKRProgram, seeds: set[str], plans: tuple[PlanResult, ...] = ()
 ) -> tuple[set[str], set[str]]:
-    succ: dict[str, list[str]] = defaultdict(list)
+    """What ``seeds`` can reach: by hard links either way, and by shared resources and skills."""
+    joined: dict[str, list[str]] = defaultdict(list)
     for edge in program.dependencies:
         if edge.hard:
-            succ[edge.src_task_id].append(edge.dst_task_id)
+            joined[edge.src_task_id].append(edge.dst_task_id)
+            joined[edge.dst_task_id].append(edge.src_task_id)
     uses = _resource_keys(program, plans)
     affected = set(seeds)
-    downstream: set[str] = set()
+    linked: set[str] = set()
     resource: set[str] = set()
     growing = True
     while growing:
@@ -241,10 +246,10 @@ def _affected(
         seen = set(affected)
         while stack:
             node = stack.pop()
-            for nxt in succ.get(node, []):
+            for nxt in joined.get(node, []):
                 if nxt not in seen:
                     seen.add(nxt)
-                    downstream.add(nxt)
+                    linked.add(nxt)
                     stack.append(nxt)
                     growing = True
         affected |= seen
@@ -256,7 +261,7 @@ def _affected(
                 affected.add(task_id)
                 resource.add(task_id)
                 growing = True
-    return downstream, resource
+    return linked, resource
 
 
 def _stand_order_changes(program: OKRProgram, base: PlanResult, result: PlanResult) -> int:
@@ -313,18 +318,18 @@ def _resource_keys(program: OKRProgram, plans: tuple[PlanResult, ...] = ()) -> d
     return out
 
 
-def _stable_adjustments(
-    program: OKRProgram, base: PlanResult, pins_lo: dict[str, int], pins_hi: dict[str, int]
-) -> Adjustments:
-    """No task earlier than in ``base``; soft due = its ``base`` end."""
-    windows = compile_program(program).windows
-    extra_lo = dict(pins_lo)
-    due: dict[str, int] = {}
-    for row in base.tasks:
-        window = windows.get(row.task_id)
-        if row.task_id in pins_lo or window is None or window.fixed:
-            continue
-        if window.lo <= row.start_index and row.end_index <= window.hi:
-            extra_lo[row.task_id] = row.start_index
-        due[row.task_id] = row.end_index
-    return Adjustments(extra_lo=extra_lo, extra_hi=dict(pins_hi), last_start=dict(pins_lo), due_override=due)
+def _dates_to_keep(
+    program: OKRProgram, base: PlanResult, pins: Adjustments
+) -> tuple[dict[str, int], dict[str, int]]:
+    """Per task a stable replan may move: its end in ``base``, which its delay counts from, and
+    the start it is asked to hold, as far as the moved tasks leave it one (``holdable``)."""
+    compiled = compile_program(program, pins)
+    kept = {
+        row.task_id: row
+        for row in base.tasks
+        if row.task_id not in pins.last_start
+        and row.task_id in compiled.windows
+        and not compiled.windows[row.task_id].fixed
+    }
+    starts = {task_id: row.start_index for task_id, row in kept.items()}
+    return {task_id: row.end_index for task_id, row in kept.items()}, holdable(program, compiled, starts)

@@ -3,11 +3,13 @@
 Until the kernel returns solution sets, alternatives are produced by an outer
 loop over scenario profiles (each one a different SynAPS solve):
 
-A "Сроки"        - minimise completion of every OKR and milestone lateness.
-B "Ресурсы"      - same, but shared people/stands keep a capacity reserve.
-C "Стабильность" - minimum total delay against the approved plan, nothing
-                   earlier than approved (fallback: smallest uniform shift limit).
-D "Баланс"       - program finish within (1+eps) of A, then minimum delay.
+A "Сроки"        - minimise lateness: of every OKR against its planned date, or its
+                   finish when it has none, and of every task with a date of its own.
+B "Ресурсы"      - same, with a capacity reserve: the people of a group keep it together,
+                   a stand or a person that work asks for by name keeps its own.
+C "Стабильность" - minimum total delay against the approved plan, nothing earlier than
+                   approved unless there is no such plan.
+D "Баланс"       - program finish within (1+eps) of A, then as C.
 P "Приоритет"    - lexicographic by OKR priority: OKRs of the top level are
                    planned first, their finish and milestone dates become
                    upper bounds, then the next level is added (only when the
@@ -24,20 +26,11 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date
 
-from synaps_programplan.compiler import compile_program, reference_index
-from synaps_programplan.model import OKRProgram, TaskStatus, okr_ends
-from synaps_programplan.planner import (
-    Adjustments,
-    NothingToPlan,
-    SolveConfig,
-    _stability_targets,
-    plan,
-    without_plan,
-)
+from synaps_programplan.levers import Adjustments
+from synaps_programplan.model import OKRProgram, TaskStatus, okr_finishes
+from synaps_programplan.planner import NothingToPlan, SolveConfig, plan, without_plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import Claim, PlanResult
-
-SHIFT_LADDER = (0, 2, 5, 10, 20, 40, 80, 160)
 
 
 @dataclass
@@ -72,47 +65,6 @@ def shared_resources(program: OKRProgram) -> list[str]:
                 for rid in holders.get(demand.skill_id, []):
                     users[rid].add(task.project_id)
     return sorted(rid for rid, projects in users.items() if len(projects) > 1)
-
-
-def _windows_for_shift(program: OKRProgram, delta: int, cap: int | None) -> Adjustments:
-    compiled = compile_program(program)
-    refs = reference_index(compiled, program)
-    adjustments = Adjustments()
-    for task_id, window in compiled.windows.items():
-        if cap is not None:
-            adjustments.extra_hi[task_id] = cap
-        if task_id not in refs or window.fixed:
-            continue
-        ref = refs[task_id]
-        adjustments.extra_lo[task_id] = ref - delta
-        hi = ref + delta + window.duration
-        adjustments.extra_hi[task_id] = min(hi, cap) if cap is not None else hi
-    return adjustments
-
-
-def _smallest_shift(
-    program: OKRProgram,
-    config: SolveConfig,
-    *,
-    scenario_id: str,
-    label: str,
-    cap: int | None,
-    warm: PlanResult | None,
-) -> PlanResult | None:
-    probe = SolveConfig(**{**config.__dict__, "time_limit_s": max(3, config.time_limit_s // 2)})
-    for delta in SHIFT_LADDER:
-        result = plan(
-            program,
-            probe,
-            scenario_id=scenario_id,
-            label=label,
-            adjustments=_windows_for_shift(program, delta, cap),
-            warm_start=warm,
-        )
-        if result.outcome.ok:
-            result.metadata["shift_limit_wd"] = delta
-            return result
-    return None
 
 
 def what_if_of(result: PlanResult) -> WhatIf | None:
@@ -291,17 +243,10 @@ def run_scenarios(
             program,
             stable_config,
             scenario_id="C",
-            label="C · Стабильность (мин. отклонений)",
+            label=f"C · Стабильность ({_FEWEST_CHANGES})",
             warm_start=base,
         )
-        if not stable.outcome.ok:
-            fallback = _smallest_shift(
-                program, config, scenario_id="C", label="C · Стабильность", cap=None, warm=base
-            )
-            if fallback is not None:
-                fallback.label = f"C · Стабильность (сдвиг ≤ {fallback.metadata['shift_limit_wd']} раб. дн.)"
-                stable = fallback
-        plans.append(stable)
+        plans.append(_named_for_what_it_holds(stable))
         if base.outcome.ok and base.tasks:
             finish = max(row.end_index for row in base.tasks if row.task_id in _active(program))
             cap = int(finish * (1 + epsilon)) + 1
@@ -310,29 +255,12 @@ def run_scenarios(
                 program,
                 stable_config,
                 scenario_id="D",
-                label=f"D · Баланс (срок ≤ A+{round(100 * epsilon)}%, мин. отклонений)",
+                label=f"D · Баланс (срок ≤ A+{round(100 * epsilon)}%, {_FEWEST_CHANGES})",
                 adjustments=Adjustments(extra_hi=caps),
                 warm_start=base,
             )
-            if not balanced.outcome.ok:
-                # The stability objective also keeps every task no earlier than its approved start.
-                # With the finish cap that has no plan when approved dates run past A + eps, though
-                # A itself meets the cap: D then minimises the delay against the approved finishes only.
-                first = balanced.outcome.claim.value
-                balanced = plan(
-                    program,
-                    stable_config,
-                    scenario_id="D",
-                    label=(
-                        f"D · Баланс (срок ≤ A+{round(100 * epsilon)}%, мин. опозданий; "
-                        "раньше утверждённого — можно)"
-                    ),
-                    adjustments=Adjustments(extra_hi=caps, due_override=_stability_targets(program, {})),
-                    warm_start=base,
-                )
-                balanced.metadata["balance_fallback"] = {"approved_starts_held": False, "first_claim": first}
             balanced.metadata["finish_cap_index"] = cap
-            plans.append(balanced)
+            plans.append(_named_for_what_it_holds(balanced))
 
     prioritised = priority_plan(program, config, warm=base)
     if prioritised is not None:
@@ -355,6 +283,17 @@ def run_scenarios(
     return ScenarioSet(plans=plans, duplicates=_dedupe(plans))
 
 
+_FEWEST_CHANGES = "мин. отклонений"
+_LEAST_DELAY = "мин. опозданий; раньше утверждённого — можно"
+
+
+def _named_for_what_it_holds(result: PlanResult) -> PlanResult:
+    """A stable plan that could not hold the approved starts promises only the least delay."""
+    if "starts_held" in result.metadata:
+        result.label = result.label.replace(_FEWEST_CHANGES, _LEAST_DELAY)
+    return result
+
+
 def priority_plan(
     program: OKRProgram, config: SolveConfig, *, warm: PlanResult | None = None
 ) -> PlanResult | None:
@@ -362,16 +301,15 @@ def priority_plan(
 
     Level by level (highest ``Project.priority`` first) the kernel optimises
     only the OKRs planned so far - lower levels are scheduled, but their soft
-    due dates are ignored. The milestones and the last work of those OKRs
-    then get the dates they reached as upper bounds, and the next level is
-    added. Each step starts from the previous plan, which already meets every
-    bound, so the bounds never make the next step infeasible. ``None`` when the
-    program has a single priority level.
+    due dates are ignored. What those OKRs reached then becomes an upper bound
+    (``_reached``), and the next level is added. Each step starts from the
+    previous plan, which already meets every bound, so the bounds never make
+    the next step infeasible. ``None`` when the program has a single priority
+    level.
     """
     levels = sorted({p.priority for p in program.projects if _project_active(program, p.id)}, reverse=True)
     if len(levels) < 2:
         return None
-    targets = _targets(program)
     caps: dict[str, int] = {}
     steps: list[dict[str, object]] = []
     previous = warm if warm is not None and warm.outcome.ok else None
@@ -403,10 +341,7 @@ def priority_plan(
                 f"the dates of the OKRs of priority {level}, held as upper bounds here, "
                 "are not proven the best they can get"
             )
-        planned = {p.id for p in program.projects if p.priority >= level}
-        for row in result.tasks:
-            if row.task_id in targets and row.project_id in planned:
-                caps[row.task_id] = min(caps.get(row.task_id, row.end_index), row.end_index)
+        caps = _reached(program, result, {p.id for p in program.projects if p.priority >= level})
         previous = result
     assert result is not None
     result.metadata["priority_levels"] = steps
@@ -414,21 +349,27 @@ def priority_plan(
     return result
 
 
-def _targets(program: OKRProgram) -> set[str]:
-    """Tasks whose dates carry an OKR's result: milestones, dated tasks, the work it ends with."""
-    ends = okr_ends(program)
-    return {
-        t.id
-        for t in program.tasks
-        if t.status is not TaskStatus.DONE
-        and (
-            t.duration_wd == 0
-            or t.due_date is not None
-            or t.deadline is not None
-            or t.latest_finish is not None
-            or t.id in ends
-        )
+def _reached(program: OKRProgram, result: PlanResult, projects: set[str]) -> dict[str, int]:
+    """The end boundaries that carry the results of these OKRs in ``result``.
+
+    A milestone and a task with a date of its own keep the end they have; every work an OKR
+    can end with keeps to the finish of its OKR, whichever of them is the last.
+    """
+    ends = {row.task_id: row.end_index for row in result.tasks if row.status is not TaskStatus.DONE}
+    out = {
+        task.id: ends[task.id]
+        for task in program.tasks
+        if task.id in ends
+        and task.project_id in projects
+        and (task.duration_wd == 0 or task.due_date is not None or task.hard_finish is not None)
     }
+    for okr in okr_finishes(program):
+        last = [ends[task_id] for task_id in okr.tasks if task_id in ends]
+        if okr.project_id in projects and last:
+            for task_id in okr.tasks:
+                if task_id in ends:
+                    out.setdefault(task_id, max(last))
+    return out
 
 
 def _project_active(program: OKRProgram, project_id: str) -> bool:
