@@ -1,24 +1,27 @@
-"""Facade: compile -> SynAPS solve -> decode -> compact -> double check -> evidence.
+"""Facade: compile -> SynAPS solve -> decode -> compact -> double check -> second look -> evidence.
 
-A plan is accepted (``outcome.ok``) only when the solver status is feasible,
-the SynAPS FeasibilityChecker passes on the FINAL assignments, and the
-independent domain checker reports no hard violation.
+A plan is accepted (``outcome.ok``) only when a solver found it, the SynAPS FeasibilityChecker
+passes on the FINAL assignments, and the independent domain checker reports no hard violation.
 
 People are chosen in up to three steps. The dates are solved with every skill
 demand booked on its group, a relaxation of the program; ``binding`` then names
 one person per skill. When no choice of people fits those dates, the dates are
 solved again for the people that fit best (step 2), and when that gives no plan,
 or one the bound does not prove, the choice of people goes into the solve itself
-(step 3). A bound proved over every choice of people is what a plan is measured
-against, whichever step gave it.
+(step 3).
+
+Then a second model of the program, written from the rules and not from the kernel's problem
+(``second_model``), looks for a better plan and bounds the objective from below. A bound proved
+over every choice of people, by either model, is what the plan is measured against: OPTIMAL is a
+plan that meets one, INFEASIBLE a program that one of the models proved to have no plan, and
+``Outcome.proofs`` says how many of the two did.
 """
 
 from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -48,7 +51,16 @@ from synaps_programplan.evidence import evidence_stamp, fingerprint
 from synaps_programplan.kpi import compute_kpi
 from synaps_programplan.levers import Adjustments, adjustments_of
 from synaps_programplan.model import OKRProgram, TaskStatus, anchor_offset
-from synaps_programplan.result import Claim, Outcome, PlanResult, Severity, TaskPlan, Violation
+from synaps_programplan.result import (
+    REFUTED_PROOF,
+    Claim,
+    Outcome,
+    PlanResult,
+    Severity,
+    TaskPlan,
+    Violation,
+)
+from synaps_programplan.second_model import Schedule, SecondLook, second_look
 from synaps_programplan.signing import made_here
 
 Objective = Literal["due", "finish", "stability"]
@@ -120,10 +132,12 @@ def plan(
     adjustments: Adjustments | None = None,
     warm_start: PlanResult | None = None,
     unproven: str = "",
+    any_plan: bool = False,
 ) -> PlanResult:
     """``warm_start``: an accepted plan whose dates seed CP-SAT (a hint, not a constraint).
-    ``unproven``: what the levers rest on that no solve proved (``finish_plan``).
-    Raises ``NothingToPlan`` when every task is finished.
+    ``unproven``: what the levers rest on that no solve proved: an optimum under them is not one
+    of the program. ``any_plan``: the caller asks whether there is a plan, not for the best one,
+    so an accepted plan gets no second look. Raises ``NothingToPlan`` when every task is finished.
 
     The stability objective is the total delay of the tasks against their approved finishes. It
     asks every task to hold its approved start as well (``approved_dates``), unless the levers
@@ -141,13 +155,29 @@ def plan(
     if config.objective == "stability" and levers.due_override is None:
         ends, starts = approved_dates(program, levers)
         levers = replace(levers, due_override=ends, hold=starts)
-    result = _plan(program, config, levers, hint, scenario_id=scenario_id, label=label, unproven=unproven)
+
+    def planned(under: Adjustments) -> PlanResult:
+        answer = _solve(program, config, under, hint)
+        first = _judge(program, config, answer.run, answer.people)
+        look = _look_again(program, config, under, first, any_plan=any_plan)
+        return _finish(
+            program,
+            config,
+            answer,
+            _better(program, config, under, first, look) or first,
+            look,
+            scenario_id=scenario_id,
+            label=label,
+            adjustments=under,
+            unproven=unproven,
+        )
+
+    result = planned(levers)
     if result.outcome.ok or not levers.hold:
         return result
-    first = result.outcome.claim.value
-    levers = replace(levers, hold={})
-    result = _plan(program, config, levers, hint, scenario_id=scenario_id, label=label, unproven=unproven)
-    result.metadata["starts_held"] = {"held": False, "claim": first}
+    held = result.outcome.claim.value
+    result = planned(replace(levers, hold={}))
+    result.metadata["starts_held"] = {"held": False, "claim": held}
     return result
 
 
@@ -201,41 +231,45 @@ def holdable(program: OKRProgram, compiled: Compiled, starts: dict[str, int]) ->
     return {task_id: min(start, latest[task_id]) for task_id, start in starts.items()}
 
 
-def _plan(
-    program: OKRProgram,
-    config: SolveConfig,
-    levers: Adjustments,
-    hint: dict[str, tuple[int, int]] | None,
-    *,
-    scenario_id: str,
-    label: str,
-    unproven: str,
-) -> PlanResult:
-    def finished(
-        run: SolveRun, people: dict[str, dict[str, str]] | None = None, whole: Sequence[SolveRun] = ()
-    ) -> PlanResult:
-        return finish_plan(
-            program,
-            config,
-            run,
-            scenario_id=scenario_id,
-            label=label,
-            adjustments=levers,
-            people=people,
-            whole=whole,
-            unproven=unproven,
+@dataclass
+class _Answer:
+    """What the kernel's solves gave: the run to publish, its people and how they were chosen."""
+
+    run: SolveRun
+    people: dict[str, dict[str, str]] = field(default_factory=dict)
+    facts: dict[str, Any] = field(default_factory=dict)
+    # The solves over every choice of people that came before ``run``, the pooled one first: the
+    # best plan for people named beforehand is the best one only when no other choice beats it.
+    whole: list[SolveRun] = field(default_factory=list)
+
+    @property
+    def solves(self) -> list[SolveRun]:
+        return [*self.whole, self.run]
+
+    def bound(self, config: SolveConfig) -> int | None:
+        """The highest bound of the kernel on every plan of the program."""
+        bounds = [_objective_bound(solve, config) for solve in self.solves]
+        return max((bound for bound in bounds if bound is not None), default=None)
+
+    @property
+    def no_plan(self) -> bool:
+        """The kernel proved that the program has no plan; the greedy solver proves nothing."""
+        return any(
+            solve.result.status is SolverStatus.INFEASIBLE and not solve.restricted for solve in self.solves
         )
 
+
+def _solve(
+    program: OKRProgram, config: SolveConfig, levers: Adjustments, hint: dict[str, tuple[int, int]] | None
+) -> _Answer:
     run = solve_positions(program, config, levers, hint=hint)
     if not run.solved:
-        return finished(run)
+        return _Answer(run)
     binding = bind_exact(
         program, run.compiled, run.positions, seed=config.seed, time_limit_s=_bind_limit(config)
     )
     if binding.exact:
-        result = finished(run, binding.bound)
-        result.metadata["skill_binding"] = "exact"
-        return result
+        return _Answer(run, binding.bound, {"skill_binding": "exact"})
     # A group that holds the demand does not prove that people can be named
     # (three 0.6-FTE jobs on two people, a job split across two vacations), so
     # every inexact binding is solved again with the people it named.
@@ -259,10 +293,8 @@ def _plan(
             whole.append(choice)
             if value is None or (other.solved and _value(other, config) < value):
                 named, people, how = other, others, "in_solve"
-    result = finished(named, people, whole)
-    result.metadata["skill_binding"] = how
-    result.metadata["binding_overload_units"] = binding.overload_units
-    return result
+    facts = {"skill_binding": how, "binding_overload_units": binding.overload_units}
+    return _Answer(named, people, facts, whole)
 
 
 def without_plan(
@@ -436,7 +468,7 @@ def _kernel_solve(
             compiled.whole, solver_config=config.solver_config(), solve_kwargs={}, verify_feasibility=True
         )
     kwargs = config.solve_kwargs()
-    start = _warm_start(compiled, hint) if hint else _greedy_start(compiled, config)
+    start = _assignments(compiled, hint) if hint else _greedy_start(compiled, config)
     if start:
         kwargs["warm_start_assignments"] = start
     closed = compiled.closures
@@ -464,10 +496,11 @@ def _greedy_start(compiled: Compiled, config: SolveConfig) -> list[Assignment]:
     return [row for row in greedy.assignments if row.operation_id in known]
 
 
-def _warm_start(compiled: Compiled, hint: dict[str, tuple[int, int]]) -> list[Assignment]:
+def _assignments(compiled: Compiled, positions: dict[str, tuple[int, int]]) -> list[Assignment]:
+    """The kernel's assignments for these dates; a task without dates has none."""
     out: list[Assignment] = []
     for op in compiled.problem.operations:
-        span = _kernel_span(compiled, op.id, hint)
+        span = _kernel_span(compiled, op.id, positions)
         if span is None:
             if op.id in compiled.op_task or op.id in compiled.crew_task or op.id in compiled.okr_op:
                 continue
@@ -622,109 +655,212 @@ def _minimised_tardiness(result: ScheduleResult) -> bool:
     return units == "scalarized_objective" and not facts.get("objective_bigm_overflow_degraded")
 
 
+# ---------- the two checks and the second model ----------
+
+
+@dataclass
+class _Judged:
+    """The dates of a run as both checks see them."""
+
+    run: SolveRun
+    rows: list[TaskPlan]
+    violations: list[Violation]
+    kernel_ok: bool
+    kernel_kinds: list[str]
+    value: int  # ``_objective``; 0 without a plan
+
+    @property
+    def hard(self) -> int:
+        return sum(violation.severity is Severity.HARD for violation in self.violations)
+
+    @property
+    def ok(self) -> bool:
+        return self.run.solved and self.kernel_ok and not self.hard
+
+
+def _judge(
+    program: OKRProgram, config: SolveConfig, run: SolveRun, people: dict[str, dict[str, str]]
+) -> _Judged:
+    """The checker of the kernel and the domain checker on the final dates of ``run``."""
+    if not run.solved:
+        return _Judged(run, [], plan_violations(program, run.compiled, [], []), False, [], 0)
+    final = _final_assignments(run.compiled, run.result.assignments, run.positions)
+    kernel_ok, kinds = _kernel_recheck(run.compiled, run.result, final)
+    rows = build_rows(program, run.compiled, run.positions, people)
+    return _Judged(
+        run,
+        rows,
+        plan_violations(program, run.compiled, rows, check_plan(program, rows)),
+        kernel_ok,
+        kinds,
+        _objective(run.compiled.problem, final, config),
+    )
+
+
+def _look_again(
+    program: OKRProgram, config: SolveConfig, levers: Adjustments, judged: _Judged, *, any_plan: bool
+) -> SecondLook | None:
+    """The second model on an accepted plan, or on a program the kernel found no plan of.
+
+    None when there is nothing to ask: the greedy solver claims no proof, a plan the checks refuse
+    and an error of the kernel are defects to show, not verdicts to improve on.
+    """
+    none_found = judged.run.result.status in (SolverStatus.INFEASIBLE, SolverStatus.TIMEOUT)
+    if config.solver != "cpsat" or not (none_found or (judged.ok and not any_plan)):
+        return None
+    in_hand = Schedule(
+        judged.run.positions,
+        {row.task_id: row.mode_code for row in judged.rows if row.mode_code is not None},
+        {row.task_id: row.bound for row in judged.rows},
+    )
+    return second_look(
+        program,
+        levers,
+        config.objective,
+        in_hand if judged.ok else None,
+        limit_s=config.time_limit_s,
+        seed=config.seed,
+        any_plan=any_plan,
+    )
+
+
+def _better(
+    program: OKRProgram, config: SolveConfig, levers: Adjustments, judged: _Judged, look: SecondLook | None
+) -> _Judged | None:
+    """The plan the second model found, when both checks accept it and it beats the one in hand."""
+    if look is None or look.found is None:
+        return None
+    other = _judge(program, config, _found_run(program, config, levers, look.found), look.found.people)
+    return other if other.ok and (not judged.ok or other.value < judged.value) else None
+
+
+def _found_run(program: OKRProgram, config: SolveConfig, levers: Adjustments, found: Schedule) -> SolveRun:
+    """A plan of the second model on the kernel's problem for its people and modes, compacted.
+
+    It says nothing about other choices, so the run is ``restricted``.
+    """
+    finish = config.objective == "finish"
+    pooled = compile_program(program, levers, edge_mode=config.edge_mode, finish=finish)
+    ways = named_ways(program, pooled, found.people, found.modes)
+    compiled = compile_program(program, levers, edge_mode=config.edge_mode, finish=finish, ways=ways)
+    positions = found.dates
+    if config.compact:
+        positions = compact(program, compiled, positions, levers.due_override)
+    placed = ScheduleResult(
+        solver_name="second model",
+        status=SolverStatus.FEASIBLE,
+        assignments=_assignments(compiled, positions),
+    )
+    return SolveRun(compiled, placed, positions, 1, restricted=True)
+
+
 # ---------- assembly ----------
 
 
-def finish_plan(
+def _finish(
     program: OKRProgram,
     config: SolveConfig,
-    run: SolveRun,
+    answer: _Answer,
+    judged: _Judged,
+    look: SecondLook | None,
     *,
     scenario_id: str,
     label: str,
     adjustments: Adjustments,
-    people: dict[str, dict[str, str]] | None = None,
-    whole: Sequence[SolveRun] = (),
-    unproven: str = "",
+    unproven: str,
 ) -> PlanResult:
-    """The plan of ``run`` with ``people`` named for its skills, checked twice and stamped.
-
-    ``whole``: the solves over every choice of people that came before ``run``, the pooled one
-    first. Their bound is what the plan is measured against: the best plan for people named
-    beforehand is OPTIMAL only when no other choice of people can beat it. ``unproven``: what
-    the levers rest on that no solve proved; an optimum under them is not one of the program.
-    """
-    compiled, result, positions, solved = run.compiled, run.result, run.positions, run.solved
-    status = result.status
-    kernel_ok, kernel_kinds = False, list[str]()
-    gap: float | None = None
-    if solved:
-        final = _final_assignments(compiled, result.assignments, positions)
-        kernel_ok, kernel_kinds = _kernel_recheck(compiled, result, final)
-        proven = [_objective_bound(solve, config) for solve in (run, *whole)]
-        bounds = [bound for bound in proven if bound is not None]
-        if bounds and not unproven:
-            value = _objective(compiled.problem, final, config)
-            # A plan below a proven bound would mean that the solver's proof is wrong.
-            gap = _gap(value, max(bounds)) if value >= max(bounds) else None
-    rows = build_rows(program, compiled, positions, people or {}) if solved else []
-    violations = plan_violations(program, compiled, rows, check_plan(program, rows) if solved else [])
-    hard = [v for v in violations if v.severity is Severity.HARD]
-    ok = solved and kernel_ok and not hard
-    claim = _claim(status, ok, config, solved, proof=not run.restricted, optimal=gap == 0.0)
-    detail = run.solver_error or ("; ".join(kernel_kinds) if solved and not kernel_ok else "")
-    if claim is Claim.FEASIBLE and status is SolverStatus.OPTIMAL:
-        detail = _why_not_optimal(run, unproven)
-    if status is SolverStatus.TIMEOUT and not solved and not detail:
-        detail = "no plan found within the solver time limit"
-        if run.restricted:
-            detail += "; the model was restricted heuristically (fixpoint lifts or skill binding)"
-    if result.metadata.get("unsupported_model") == "modes":
-        claim = Claim.UNSUPPORTED_MODEL
-        detail = detail or str(result.metadata.get("detail") or "")
-    if status is SolverStatus.INFEASIBLE and claim is not Claim.INFEASIBLE:
-        detail = detail or (
-            "no plan found, but infeasibility is NOT proven: "
-            + (
-                "the model was restricted heuristically (fixpoint lifts or skill binding)"
-                if run.restricted
-                else "heuristic solver"
-            )
-        )
-    outcome = Outcome(
-        ok=ok,
-        claim=claim,
-        solver_status=status.value,
-        solver_config=config.solver_config(),
-        kernel_verified=kernel_ok,
-        domain_hard_violations=len(hard),
-        gap=gap if ok else None,
-        detail=detail,
-    )
-    if rows:
-        _mark_critical(program, compiled, rows)
-    kpi = compute_kpi(program, compiled, rows) if rows else None
-    config_payload = {"solve": asdict(config), "adjustments": asdict(adjustments)}
-    plan_result = PlanResult(
+    """``judged`` with its verdict, figures and stamps: the plan that leaves the planner."""
+    run, bound = judged.run, answer.bound(config)
+    if judged.rows:
+        _mark_critical(program, run.compiled, judged.rows)
+    result = PlanResult(
         scenario_id=scenario_id,
         label=label,
-        tasks=rows,
-        violations=violations,
-        outcome=outcome,
-        kpi=kpi,
+        tasks=judged.rows,
+        violations=judged.violations,
+        outcome=_verdict(config, answer, judged, look, unproven),
+        kpi=compute_kpi(program, run.compiled, judged.rows) if judged.rows else None,
         metadata={
-            "iterations": run.iterations,
-            "edge_mode": compiled.edge_mode,
-            "kernel_operations": len(compiled.problem.operations),
-            "kernel_closures": len(compiled.closures.operations),
-            "kernel_edges": len(compiled.problem.precedence_edges),
-            "kernel_orders": len(compiled.problem.orders),
-            "axis_days": len(compiled.axis),
-            "solve_ms": result.duration_ms,
-            "determinism_violated": any(
-                bool(solve.result.metadata.get("determinism_violated", False)) for solve in [*whole, run]
-            ),
-            "infeasible_windows": compiled.infeasible_windows[:20],
+            "iterations": answer.run.iterations,
+            "edge_mode": run.compiled.edge_mode,
+            "kernel_operations": len(run.compiled.problem.operations),
+            "kernel_closures": len(run.compiled.closures.operations),
+            "kernel_edges": len(run.compiled.problem.precedence_edges),
+            "kernel_orders": len(run.compiled.problem.orders),
+            "axis_days": len(run.compiled.axis),
+            "solve_ms": sum(solve.result.duration_ms for solve in answer.solves),
+            "determinism_violated": bool(look and look.on_clock)
+            or any(solve.result.metadata.get("determinism_violated", False) for solve in answer.solves),
+            "infeasible_windows": run.compiled.infeasible_windows[:20],
+            **answer.facts,
         },
     )
-    plan_result.evidence = evidence_stamp(
+    if judged.ok:
+        # What the gap of the verdict is made of, in the units of ``_objective``.
+        result.metadata["objective"] = {"value": judged.value, "kernel_bound": bound}
+    if look is not None:
+        # "refused": the second model found a plan that a check does not accept or that is no better,
+        # so the two models read the program differently. That is a defect to report, not a plan.
+        found = "none" if look.found is None else "refused" if run is answer.run else "better"
+        result.metadata["second_look"] = {"plan": found, "bound": look.bound, "work": round(look.work, 3)}
+        if found == "better":
+            result.metadata["skill_binding"] = "second_look"
+    result.evidence = evidence_stamp(
         input_hash=fingerprint(program),
-        config=config_payload,
+        config={"solve": asdict(config), "adjustments": asdict(adjustments)},
         data_provenance=program.provenance.kind.value,
-        extra={"plan_hash": plan_hash(plan_result)},
+        extra={"plan_hash": plan_hash(result)},
     )
-    made_here(plan_result)
-    return plan_result
+    made_here(result)
+    return result
+
+
+def _verdict(
+    config: SolveConfig, answer: _Answer, judged: _Judged, look: SecondLook | None, unproven: str
+) -> Outcome:
+    """What is proven about ``judged``, and by how many of the two models."""
+    run, exact = judged.run, config.solver == "cpsat"
+    claim, proofs, gap, detail = Claim.ERROR, 0, None, run.solver_error
+    if judged.ok and not exact:
+        claim = Claim.HEURISTIC_FEASIBLE
+    elif judged.ok:
+        proven = [answer.bound(config), None if look is None else look.bound]
+        # No plan is below a value of 0, so a bound of 0 says something about such a plan only.
+        bounds = [bound for bound in proven if bound or (bound == 0 and judged.value == 0)]
+        sound = [bound for bound in bounds if bound <= judged.value]
+        if unproven:
+            detail = unproven
+        elif sound:
+            gap = _gap(judged.value, max(sound))
+            proofs = sum(bound == judged.value for bound in sound)
+        claim = Claim.OPTIMAL if gap == 0.0 else Claim.FEASIBLE
+        if len(sound) < len(bounds) or answer.no_plan:
+            detail = REFUTED_PROOF
+    elif run.solved:
+        claim, detail = Claim.REJECTED, detail or "; ".join(judged.kernel_kinds)
+    elif run.result.metadata.get("unsupported_model") == "modes":
+        claim, detail = Claim.UNSUPPORTED_MODEL, detail or str(run.result.metadata.get("detail") or "")
+    elif run.result.status is not SolverStatus.ERROR:
+        proofs = int(exact and answer.no_plan) + int(look is not None and look.no_plan)
+        if proofs:
+            claim = Claim.INFEASIBLE
+        elif run.result.status is SolverStatus.TIMEOUT:
+            detail = "no plan found within the solver time limit"
+        elif exact:
+            detail = "no plan found, but infeasibility is NOT proven: the solver saw a part of the choices"
+        else:
+            detail = detail or "no plan found, but infeasibility is NOT proven: heuristic solver"
+    return Outcome(
+        ok=judged.ok,
+        claim=claim,
+        proofs=proofs,
+        solver_status=run.result.status.value,
+        solver_config=config.solver_config(),
+        kernel_verified=judged.kernel_ok,
+        domain_hard_violations=judged.hard,
+        gap=gap,
+        detail=detail,
+    )
 
 
 def plan_violations(
@@ -749,7 +885,7 @@ def rebuild_rows(program: OKRProgram, result: PlanResult) -> tuple[list[TaskPlan
 
     Only ``task_id``, ``start``, ``finish``, ``mode_code`` and ``bound`` are read
     from the stored rows; every other field comes from the program and the
-    stored levers, the way ``finish_plan`` derives it. The publish gate
+    stored levers, the way the planner derives it. The publish gate
     requires the stored rows to equal these. Raises ``ValueError``,
     ``KeyError`` or ``TypeError`` when the stored rows or levers cannot be
     read against the program.
@@ -794,38 +930,6 @@ def rebuild_rows(program: OKRProgram, result: PlanResult) -> tuple[list[TaskPlan
 def plan_hash(result: PlanResult) -> str:
     """Hash of the plan content (dates, binding, violations, verdict); labels excluded."""
     return fingerprint(result.model_dump(mode="json", include={"tasks", "violations", "outcome"}))
-
-
-def _claim(
-    status: SolverStatus, ok: bool, config: SolveConfig, solved: bool, *, proof: bool, optimal: bool = False
-) -> Claim:
-    """``optimal``: the plan meets the bound CP-SAT proved over every choice (``_objective_bound``)."""
-    if status is SolverStatus.INFEASIBLE:
-        # Only exact CP-SAT on the unrestricted model proves infeasibility.
-        return Claim.INFEASIBLE if proof and config.solver == "cpsat" else Claim.ERROR
-    if not solved:
-        return Claim.ERROR
-    if not ok:
-        return Claim.REJECTED
-    if config.solver == "greedy":
-        return Claim.HEURISTIC_FEASIBLE
-    # The bound is one of the kernel objective on the compiled problem; the left-shift can only
-    # improve that objective, so the plan as published is measured, not the raw solution.
-    return Claim.OPTIMAL if optimal else Claim.FEASIBLE
-
-
-def _why_not_optimal(run: SolveRun, unproven: str) -> str:
-    """The solver finished with an optimum that is not one of the program: what it left out."""
-    if run.iterations > 1:
-        return (
-            f"windows edge mode raised start windows over {run.iterations} passes: "
-            "the last solve is optimal for those windows only, so optimality is not proven"
-        )
-    if unproven:
-        return unproven
-    if run.restricted:
-        return "the best plan for the people named; a better choice of people is not ruled out"
-    return "the objective does not fit 64 bits: the kernel minimised the makespan only"
 
 
 def build_rows(

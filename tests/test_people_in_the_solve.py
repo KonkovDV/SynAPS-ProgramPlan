@@ -2,7 +2,7 @@
 
 Every case was found by comparing plans of random programs with a second model written from the
 rules of the domain, and cut down to the few tasks that matter. They cover the three steps of
-naming people (``planner._plan``): dates for the groups, dates for the people named, and dates
+naming people (``planner._solve``): dates for the groups, dates for the people named, and dates
 and people in one solve.
 """
 

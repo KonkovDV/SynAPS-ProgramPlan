@@ -31,6 +31,7 @@ from synaps_programplan.model import OKRProgram, TaskStatus, okr_finishes
 from synaps_programplan.planner import NothingToPlan, SolveConfig, plan, without_plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import Claim, PlanResult
+from synaps_programplan.wording import verdict
 
 
 @dataclass
@@ -414,6 +415,8 @@ def compare(program: OKRProgram, plans: list[PlanResult]) -> list[dict[str, obje
             "label": result.label,
             "ok": verified,
             "claim": result.outcome.claim.value,
+            "proofs": result.outcome.proofs if verified else 0,
+            "says": verdict(result.outcome, published=verified),
             "duplicate_of": result.metadata.get("duplicate_of"),
         }
         if what_if is not None or result.metadata.get("what_if") is not None:

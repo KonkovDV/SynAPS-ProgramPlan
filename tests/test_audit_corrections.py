@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from synaps_programplan import planner
 from synaps_programplan.checker import check_plan
 from synaps_programplan.cli import main
 from synaps_programplan.compiler import compile_program
@@ -38,6 +39,7 @@ from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import Claim, PlanResult, Severity, TaskPlan
 from synaps_programplan.scenarios import run_scenarios
+from synaps_programplan.second_model import SecondLook
 from tests.conftest import START, dep, person, program, stand, task, uses
 
 CONFIG = SolveConfig(time_limit_s=10)
@@ -247,7 +249,7 @@ def test_a_stand_that_cannot_hold_the_approved_starts_lets_only_the_work_in_its_
     assert stable.task("Z").shift_wd == 0
 
 
-def test_windows_raised_between_passes_prove_no_optimum() -> None:
+def test_windows_raised_between_passes_prove_no_optimum(monkeypatch: pytest.MonkeyPatch) -> None:
     # Without the link the shortest jobs go first, so the windows mode has to raise B's window,
     # and the second solve is optimal only for that raised window: 25 against the true 24.
     jobs = [
@@ -258,10 +260,18 @@ def test_windows_raised_between_passes_prove_no_optimum() -> None:
     prog = program(jobs, [dep("A", "B")], resources=[stand()])
     native = _published(prog)
     assert native.outcome.claim is Claim.OPTIMAL
-    windows = _published(prog, SolveConfig(time_limit_s=10, edge_mode="windows"))
+    config = SolveConfig(time_limit_s=10, edge_mode="windows")
+    # The second model has the link: it finds the better plan, and its proof is the only one.
+    windows = _published(prog, config)
     assert windows.metadata["iterations"] > 1
-    assert (windows.outcome.claim, windows.outcome.solver_status) == (Claim.FEASIBLE, "optimal")
-    assert "optimality is not proven" in windows.outcome.detail
+    assert (windows.outcome.claim, windows.outcome.proofs) == (Claim.OPTIMAL, 1)
+    assert windows.metadata["second_look"]["plan"] == "better"
+    assert windows.metadata["objective"]["value"] == native.metadata["objective"]["value"]
+    # Without it nothing is proven, whatever the solver says of its raised windows.
+    monkeypatch.setattr(planner, "second_look", lambda *args, **settings: SecondLook())
+    alone = _published(prog, config).outcome
+    assert (alone.claim, alone.solver_status, alone.proofs) == (Claim.FEASIBLE, "optimal", 0)
+    assert alone.gap is None
 
 
 def test_work_started_on_a_day_off_keeps_its_actual_start() -> None:

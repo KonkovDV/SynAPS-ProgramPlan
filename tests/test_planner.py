@@ -7,7 +7,7 @@ from synaps.model import SolverStatus
 
 from synaps_programplan.checker import check_plan
 from synaps_programplan.model import CapacityException, ExceptionReason, TaskStatus
-from synaps_programplan.planner import SolveConfig, _claim, plan
+from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.result import Claim, PlanResult, Severity
 from synaps_programplan.scenarios import priority_plan
 from tests.conftest import dep, needs, person, program, stand, task, uses
@@ -229,12 +229,17 @@ def test_priority_scenario_serves_the_important_okr_first() -> None:
     assert priority_plan(program([task("x", 1)]), FAST) is None
 
 
-def test_unproven_infeasibility_is_not_claimed() -> None:
-    cpsat = SolveConfig()
-    assert _claim(SolverStatus.INFEASIBLE, False, cpsat, False, proof=True) is Claim.INFEASIBLE
-    assert _claim(SolverStatus.INFEASIBLE, False, cpsat, False, proof=False) is Claim.ERROR
-    greedy = SolveConfig(solver="greedy")
-    assert _claim(SolverStatus.INFEASIBLE, False, greedy, False, proof=True) is Claim.ERROR
+def test_the_greedy_solver_does_not_claim_that_there_is_no_plan() -> None:
+    week, greedy = date(2026, 10, 9), SolveConfig(solver="greedy")
+    prog = program([task(name, 3, demands=uses("st"), deadline=week) for name in "ab"], resources=[stand()])
+    proven = plan(prog, FAST).outcome
+    assert (proven.claim, proven.proofs) == (Claim.INFEASIBLE, 2)
+    guessed = plan(prog, greedy).outcome
+    assert (guessed.ok, guessed.claim, guessed.proofs) == (False, Claim.ERROR, 0)
+    # A window too short for its work is seen before any solve; the reason is kept, not the claim.
+    short = plan(program([task("a", 6, deadline=week)]), greedy).outcome
+    assert (short.claim, short.proofs) == (Claim.ERROR, 0)
+    assert short.detail.startswith("a: ")
 
 
 def test_same_seed_same_plan_hash() -> None:

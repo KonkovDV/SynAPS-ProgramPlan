@@ -65,6 +65,7 @@ from synaps_programplan.report import render_html, report_data
 from synaps_programplan.result import PlanResult, Severity
 from synaps_programplan.signing import sealed_json
 from synaps_programplan.versions import NAME, VERSION
+from synaps_programplan.wording import verdict
 
 LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"]
 # Requests here are edits and decisions: a few hundred kilobytes at most.
@@ -487,6 +488,7 @@ def create_app(bench: Workbench) -> FastAPI:
             "scenario": scenario_id,
             "ok": result.outcome.ok,
             "claim": result.outcome.claim.value,
+            "says": verdict(result.outcome, published=error is None),
             "detail": result.outcome.detail,
             "mode": replan.get("mode", body.mode),
             "requested_mode": body.mode,

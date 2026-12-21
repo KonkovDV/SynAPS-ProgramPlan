@@ -27,7 +27,7 @@ from synaps_programplan.readiness import readiness_map
 from synaps_programplan.result import PlanResult
 from synaps_programplan.scenarios import compare
 from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_COMMIT, VERSION
-from synaps_programplan.wording import described, verdict
+from synaps_programplan.wording import described
 
 
 def report_data(
@@ -61,19 +61,23 @@ def report_data(
         for r in program.resources
     ]
     scenarios: list[dict[str, Any]] = []
-    for result in plans:
+    comparison = compare(program, plans)
+    for result, compared in zip(plans, comparison, strict=True):
+        refused = attestation_error(program, result)
         entry: dict[str, Any] = {
             "id": result.scenario_id,
             "label": result.label,
-            "ok": result.outcome.ok,
+            "ok": refused is None,
             "claim": result.outcome.claim.value,
+            "says": compared["says"],
             "detail": result.outcome.detail,
             "evidence": result.evidence,
         }
-        publishable = attestation_error(program, result) is None
-        entry["ok"] = publishable
-        if publishable:
-            entry["says"] = verdict(result.outcome)
+        if compared["ok"] and refused is not None:
+            entry["what_if"] = True  # solved on a changed program: its figures are in the comparison
+        elif refused is not None and result.outcome.ok:
+            entry["detail"] = refused
+        if refused is None:
             explanations = {e.task_id: e.model_dump(mode="json") for e in result.explanations}
             entry["tasks"] = [
                 {
@@ -156,7 +160,7 @@ def report_data(
             for row in program.changeovers
         ],
         "scenarios": scenarios,
-        "comparison": compare(program, plans),
+        "comparison": comparison,
         "conflicts": [c.as_dict() for c in analysis.conflicts] if analysis else [],
         "quality": [q.as_dict() for q in analysis.quality] if analysis else [],
         "witness": witness,

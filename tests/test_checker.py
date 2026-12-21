@@ -13,7 +13,7 @@ import synaps_programplan.checker as checker_module
 from synaps_programplan.checker import check_plan
 from synaps_programplan.compiler import compile_program
 from synaps_programplan.model import OKRProgram, TaskStatus
-from synaps_programplan.planner import SolveConfig, _warm_start, plan
+from synaps_programplan.planner import SolveConfig, _assignments, plan
 from synaps_programplan.result import PlanResult, Severity, TaskPlan
 from synaps_programplan.synthetic import SyntheticSpec, generate
 from tests.conftest import dep, needs, person, program, stand, task, uses
@@ -51,7 +51,7 @@ def _kernel_feasible(prog: OKRProgram, rows: list[TaskPlan]) -> bool:
     compiled = compile_program(prog)
     hint = {row.task_id: (row.start_index, row.end_index) for row in rows if row.task_id in compiled.windows}
     result = ScheduleResult(
-        solver_name="oracle", status=SolverStatus.FEASIBLE, assignments=_warm_start(compiled, hint)
+        solver_name="oracle", status=SolverStatus.FEASIBLE, assignments=_assignments(compiled, hint)
     )
     return verify_schedule_result(compiled.problem, result).feasible
 

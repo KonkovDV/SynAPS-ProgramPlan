@@ -57,7 +57,7 @@ from synaps_programplan.calendar import (
     reference_anchor,
     started_work_left,
 )
-from synaps_programplan.levers import Adjustments
+from synaps_programplan.levers import Adjustments, reserved_units
 from synaps_programplan.model import (
     Demand,
     Dependency,
@@ -526,7 +526,7 @@ def _booking_table(
         for skill_id in held:
             members[skill_id].append(resource.id)
     reserved = {
-        resource.id: max(1, int(resource.capacity_units * scale[resource.id]))
+        resource.id: reserved_units(resource.capacity_units, scale[resource.id])
         for resource in program.resources
         if scale.get(resource.id, 1.0) != 1.0
     }

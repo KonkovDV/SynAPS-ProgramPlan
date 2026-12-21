@@ -18,7 +18,7 @@ from datetime import date
 
 from synaps_programplan.calendar import DayCounter, WorkCalendar
 from synaps_programplan.model import FTE_UNITS, OKRProgram, ResourceKind
-from synaps_programplan.result import Claim, Outcome, Violation
+from synaps_programplan.result import REFUTED_PROOF, Claim, Outcome, Violation
 
 _ID = r"(?P<{}>\S+?)"
 _DAY = r"(?P<{}>\d{{4}}-\d{{2}}-\d{{2}})"
@@ -88,22 +88,49 @@ class Names:
         return f" ({first:%d.%m.%Y}–{last:%d.%m.%Y})"
 
 
-def verdict(outcome: Outcome) -> str:
-    """What the verdict of an accepted plan says, for the planner; the stored detail of any other."""
-    if not outcome.ok:
-        return outcome.detail
-    if outcome.claim is Claim.OPTIMAL:
-        return "доказано: по цели расчёта лучшего плана нет"
-    if outcome.claim is Claim.HEURISTIC_FEASIBLE:
+_UNPROVEN = "что его нет, не доказано"
+# The verdict of a program without an accepted plan, by its claim or by the solver's status.
+_NO_PLAN = {
+    Claim.REJECTED.value: "расчёт дал план с нарушениями, проверка его не приняла",
+    Claim.UNSUPPORTED_MODEL.value: "быстрый метод не выбирает режимы исполнения работ: нужен точный расчёт",
+    "timeout": f"план не найден за отведённое время; {_UNPROVEN}",
+    "infeasible": f"план не найден; {_UNPROVEN}",
+}
+
+
+def verdict(outcome: Outcome, *, published: bool = True) -> str:
+    """What the verdict says to the planner. ``Outcome.detail`` is its reason in technical terms.
+
+    ``published`` is False when the outcome claims acceptance and the publish gate refuses the plan.
+    """
+    if outcome.ok and not published:
+        return "план не прошёл проверку перед публикацией и не принят"
+    says = _verdict_says(outcome)
+    if outcome.ok and outcome.detail == REFUTED_PROOF:
+        return f"{says}; один из расчётов ошибся: он «доказал», что такого плана нет, и его вывод не учтён"
+    return says
+
+
+def _verdict_says(outcome: Outcome) -> str:
+    claim = outcome.claim
+    by = "двумя независимыми расчётами" if outcome.proofs == 2 else "одним из двух независимых расчётов"
+    if claim is Claim.OPTIMAL:
+        return f"доказано {by}: по цели расчёта лучшего плана нет"
+    if claim is Claim.INFEASIBLE:
+        return f"доказано {by}: плана, который выполняет все требования, нет"
+    if claim is Claim.HEURISTIC_FEASIBLE:
         return "план построен быстрым методом, оценки «насколько можно лучше» нет"
-    if outcome.gap is None:
-        return "план проверен, но насколько он хуже лучшего, решатель не оценил"
-    # An upper bound: rounded up, so the figure on the screen never promises more than was proven.
-    tenths = -(-round(outcome.gap * 10_000) // 10)
-    return (
-        "доказано: лучший план может быть лучше этого не больше чем на "
-        f"{tenths // 10},{tenths % 10} % по цели расчёта"
-    )
+    if claim is Claim.FEASIBLE and outcome.gap is None:
+        return "план проверен, но насколько он хуже лучшего, расчёт не оценил"
+    if claim is Claim.FEASIBLE and outcome.gap is not None:
+        # An upper bound: rounded up, so the figure on the screen never promises more than was proven.
+        tenths = -(-round(outcome.gap * 10_000) // 10)
+        return (
+            "доказано: лучший план может быть лучше этого не больше чем на "
+            f"{tenths // 10},{tenths % 10} % по цели расчёта"
+        )
+    says = _NO_PLAN.get(claim.value) or _NO_PLAN.get(outcome.solver_status)
+    return says or f"расчёт не выполнен: {outcome.detail}"
 
 
 def _day(text: str) -> str:

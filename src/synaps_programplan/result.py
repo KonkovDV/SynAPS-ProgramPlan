@@ -73,6 +73,11 @@ class Claim(StrEnum):
     UNSUPPORTED_MODEL = "UNSUPPORTED_MODEL"
 
 
+# ``Outcome.detail`` of an accepted plan that one of the two models "proved" impossible or worse than
+# the best. The plan passed both checks, so it is that proof that is wrong.
+REFUTED_PROOF = "a solver proved that there is no plan this good: the plan refutes that proof"
+
+
 class Outcome(_Strict):
     ok: bool
     claim: Claim
@@ -80,9 +85,12 @@ class Outcome(_Strict):
     solver_config: str
     kernel_verified: bool
     domain_hard_violations: int
+    # How many of the two models proved the verdict: 1 or 2 for OPTIMAL and INFEASIBLE, 0 for the
+    # others, which claim no proof.
+    proofs: int = Field(default=0, ge=0, le=2)
     # How much better the objective of the best plan can be, as a share of this plan's: the
-    # distance to the lower bound CP-SAT proved over every choice. 0.0 for OPTIMAL; None when
-    # nothing is proven (the greedy solver, start windows raised between passes).
+    # distance to the highest lower bound either model proved over every choice. 0.0 for OPTIMAL;
+    # None when nothing is proven (the greedy solver, levers that rest on a guess).
     gap: float | None = None
     detail: str = ""
 

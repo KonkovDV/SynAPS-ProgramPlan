@@ -102,8 +102,10 @@ def _verdict_error(plan: PlanResult) -> str | None:
             f"plan verdict {outcome.claim.value} does not follow from solver {solver} "
             f"with status {outcome.solver_status}"
         )
-    if outcome.claim is Claim.OPTIMAL and outcome.gap != 0.0:
-        return f"plan verdict OPTIMAL contradicts its gap to the proven bound ({outcome.gap})"
+    if (outcome.claim is Claim.OPTIMAL) != (outcome.gap == 0.0):
+        return f"plan verdict {outcome.claim.value} contradicts its gap to the proven bound ({outcome.gap})"
+    if (outcome.claim is Claim.OPTIMAL) != (outcome.proofs > 0):
+        return f"plan verdict {outcome.claim.value} contradicts its number of proofs ({outcome.proofs})"
     if not outcome.kernel_verified or outcome.domain_hard_violations != 0:
         return "plan verdict is accepted without the kernel check or with hard violations"
     return None
