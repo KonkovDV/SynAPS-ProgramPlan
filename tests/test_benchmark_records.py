@@ -84,3 +84,26 @@ def test_the_demo_times_in_the_texts_are_the_timing_record() -> None:
     assert f"пять вариантов считаются за {seconds} с" in questions
     value = (ROOT / "docs" / "customer-value.md").read_text(encoding="utf-8")
     assert f"пересчитана за {replan_s} с: сдвинулось {moved['moved']} работ" in value
+
+
+def test_the_rcpspmax_records_are_of_the_pinned_kernel_and_the_tables_quote_them() -> None:
+    qa = (ROOT / "docs" / "quality-assurance.md").read_text(encoding="utf-8")
+    table = {line.split(" | ")[0].strip("| "): line for line in qa.splitlines() if line.startswith("| j")}
+    total = 0
+    for name in ("j10", "j20", "j30"):
+        record = json.loads((ROOT / "benchmarks" / f"rcpspmax_{name}.json").read_text(encoding="utf-8"))
+        assert record["kernel_commit"] == SYNAPS_COMMIT, name
+        summary = record["summary"]
+        assert summary["false_claims"] == 0 and summary["unanswered"] == 0, name
+        assert summary["infeasible_proven"] == summary["reference_infeasible"], name
+        assert summary["feasible_found"] == summary["reference_feasible"], name
+        total += summary["instances"]
+        row = table[name]
+        found = f"{summary['feasible_found']} из {summary['reference_feasible']}"
+        proven = f"{summary['infeasible_proven']} из {summary['reference_infeasible']}"
+        assert f"| {summary['instances']} | {found} | {proven} | " in row, name
+        assert f"{summary['matched_optimum']} из {summary['with_optimum']}" in row, name
+        assert row.endswith(f"| {summary['mean_seconds']:.2f} с |".replace(".", ",")), name
+    assert total == 810
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert f"| RCPSP/max j10, j20, j30 | {total} |" in readme

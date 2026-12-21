@@ -1,4 +1,6 @@
 {
+ "measured_on": "2026-12-21",
+ "kernel_commit": "d4837ab395170f786fae40791ceda9fc4c9b191d",
  "summary": {
   "instances": 270,
   "accepted": 185,
@@ -14,11 +16,16 @@
   "max_gap_pct": 3.77,
   "open_reference": 64,
   "open_at_or_below_best_known": 61,
+  "below_best_known": 27,
+  "with_best_known": 185,
+  "matched_best_known": 154,
+  "mean_gap_to_best_known_pct": -0.51,
+  "max_gap_to_best_known_pct": 3.77,
   "mean_lb_dev_pct": 27.22,
   "unanswered": 0,
   "false_claims": 0,
-  "mean_seconds": 0.48,
-  "max_seconds": 8.63,
+  "mean_seconds": 0.49,
+  "max_seconds": 9.13,
   "time_limit_s": 10,
   "seed": 42
  },
@@ -26,7 +33,7 @@
   {
    "instance": "PSP1",
    "reference": "infeasible",
-   "seconds": 0.04,
+   "seconds": 0.03,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -53,7 +60,7 @@
     84,
     104
    ],
-   "seconds": 2.01,
+   "seconds": 2.1,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 101,
@@ -73,7 +80,7 @@
   {
    "instance": "PSP6",
    "reference": "infeasible",
-   "seconds": 0.36,
+   "seconds": 0.33,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -81,7 +88,7 @@
   {
    "instance": "PSP7",
    "reference": "infeasible",
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -89,7 +96,7 @@
   {
    "instance": "PSP8",
    "reference": "infeasible",
-   "seconds": 0.2,
+   "seconds": 0.18,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -198,7 +205,7 @@
     49,
     49
    ],
-   "seconds": 0.04,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 49,
@@ -225,7 +232,7 @@
   {
    "instance": "PSP18",
    "reference": "infeasible",
-   "seconds": 0.18,
+   "seconds": 0.16,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -274,7 +281,7 @@
     78,
     78
    ],
-   "seconds": 0.04,
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
@@ -304,7 +311,7 @@
     35,
     39
    ],
-   "seconds": 0.05,
+   "seconds": 0.04,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 39,
@@ -319,7 +326,7 @@
     78,
     78
    ],
-   "seconds": 0.04,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 78,
@@ -379,7 +386,7 @@
     62,
     62
    ],
-   "seconds": 0.03,
+   "seconds": 0.04,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 62,
@@ -406,7 +413,7 @@
   {
    "instance": "PSP31",
    "reference": "infeasible",
-   "seconds": 0.24,
+   "seconds": 0.21,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -417,7 +424,7 @@
     86,
     114
    ],
-   "seconds": 0.37,
+   "seconds": 0.36,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 113,
@@ -432,7 +439,7 @@
     81,
     135
    ],
-   "seconds": 7.41,
+   "seconds": 7.59,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 114,
@@ -444,7 +451,7 @@
   {
    "instance": "PSP34",
    "reference": "infeasible",
-   "seconds": 0.43,
+   "seconds": 0.37,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -455,7 +462,7 @@
     135,
     135
    ],
-   "seconds": 0.08,
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 135,
@@ -478,7 +485,7 @@
     84,
     119
    ],
-   "seconds": 7.84,
+   "seconds": 8.3,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 119,
@@ -493,7 +500,7 @@
     63,
     93
    ],
-   "seconds": 4.49,
+   "seconds": 4.69,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 90,
@@ -516,7 +523,7 @@
     80,
     120
    ],
-   "seconds": 5.7,
+   "seconds": 6.01,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 113,
@@ -531,7 +538,7 @@
     40,
     47
    ],
-   "seconds": 0.15,
+   "seconds": 0.16,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 46,
@@ -591,7 +598,7 @@
     49,
     56
    ],
-   "seconds": 0.09,
+   "seconds": 0.1,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 54,
@@ -606,7 +613,7 @@
     42,
     51
    ],
-   "seconds": 0.18,
+   "seconds": 0.2,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 47,
@@ -697,7 +704,7 @@
     44,
     46
    ],
-   "seconds": 0.04,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 46,
@@ -727,7 +734,7 @@
     49,
     49
    ],
-   "seconds": 0.05,
+   "seconds": 0.04,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 49,
@@ -787,7 +794,7 @@
     44,
     58
    ],
-   "seconds": 0.15,
+   "seconds": 0.16,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 55,
@@ -802,7 +809,7 @@
     39,
     47
    ],
-   "seconds": 0.17,
+   "seconds": 0.21,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 46,
@@ -822,7 +829,7 @@
   {
    "instance": "PSP62",
    "reference": "infeasible",
-   "seconds": 0.46,
+   "seconds": 0.44,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -830,7 +837,7 @@
   {
    "instance": "PSP63",
    "reference": "infeasible",
-   "seconds": 0.3,
+   "seconds": 0.27,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -841,7 +848,7 @@
     141,
     169
    ],
-   "seconds": 5.35,
+   "seconds": 5.3,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 169,
@@ -856,7 +863,7 @@
     144,
     162
    ],
-   "seconds": 8.63,
+   "seconds": 9.13,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 162,
@@ -868,7 +875,7 @@
   {
    "instance": "PSP66",
    "reference": "infeasible",
-   "seconds": 0.07,
+   "seconds": 0.06,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -879,7 +886,7 @@
     91,
     130
    ],
-   "seconds": 7.44,
+   "seconds": 7.74,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 130,
@@ -894,7 +901,7 @@
     123,
     174
    ],
-   "seconds": 6.93,
+   "seconds": 7.26,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 174,
@@ -914,7 +921,7 @@
   {
    "instance": "PSP70",
    "reference": "infeasible",
-   "seconds": 0.1,
+   "seconds": 0.09,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -925,7 +932,7 @@
     51,
     56
    ],
-   "seconds": 0.06,
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 54,
@@ -937,7 +944,7 @@
   {
    "instance": "PSP72",
    "reference": "infeasible",
-   "seconds": 0.14,
+   "seconds": 0.13,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -948,7 +955,7 @@
     53,
     53
    ],
-   "seconds": 4.1,
+   "seconds": 4.72,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 55,
@@ -978,7 +985,7 @@
     52,
     65
    ],
-   "seconds": 0.18,
+   "seconds": 0.19,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 61,
@@ -993,7 +1000,7 @@
     56,
     72
    ],
-   "seconds": 0.3,
+   "seconds": 0.34,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
@@ -1008,7 +1015,7 @@
     43,
     48
    ],
-   "seconds": 0.74,
+   "seconds": 0.85,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 46,
@@ -1023,7 +1030,7 @@
     56,
     64
    ],
-   "seconds": 0.07,
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 61,
@@ -1068,7 +1075,7 @@
     36,
     36
    ],
-   "seconds": 0.04,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 36,
@@ -1083,7 +1090,7 @@
     48,
     48
    ],
-   "seconds": 0.04,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 48,
@@ -1113,7 +1120,7 @@
     51,
     51
    ],
-   "seconds": 0.05,
+   "seconds": 0.04,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 51,
@@ -1173,7 +1180,7 @@
     68,
     68
    ],
-   "seconds": 0.04,
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
@@ -1269,7 +1276,7 @@
   {
    "instance": "PSP96",
    "reference": "infeasible",
-   "seconds": 3.59,
+   "seconds": 3.33,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -1303,7 +1310,7 @@
     95,
     95
    ],
-   "seconds": 0.15,
+   "seconds": 0.14,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 95,
@@ -1318,7 +1325,7 @@
     90,
     90
    ],
-   "seconds": 0.24,
+   "seconds": 0.23,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 90,
@@ -1330,7 +1337,7 @@
   {
    "instance": "PSP101",
    "reference": "infeasible",
-   "seconds": 0.32,
+   "seconds": 0.27,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -1368,7 +1375,7 @@
   {
    "instance": "PSP104",
    "reference": "infeasible",
-   "seconds": 0.04,
+   "seconds": 0.03,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -1492,7 +1499,7 @@
     47,
     47
    ],
-   "seconds": 0.04,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 47,
@@ -1537,7 +1544,7 @@
     39,
     39
    ],
-   "seconds": 0.05,
+   "seconds": 0.07,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 39,
@@ -1552,7 +1559,7 @@
     142,
     142
    ],
-   "seconds": 0.05,
+   "seconds": 0.04,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 142,
@@ -1609,7 +1616,7 @@
   {
    "instance": "PSP121",
    "reference": "infeasible",
-   "seconds": 0.06,
+   "seconds": 0.05,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -1617,7 +1624,7 @@
   {
    "instance": "PSP122",
    "reference": "infeasible",
-   "seconds": 0.08,
+   "seconds": 0.07,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -1643,7 +1650,7 @@
     87,
     133
    ],
-   "seconds": 3.22,
+   "seconds": 3.28,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 133,
@@ -1671,7 +1678,7 @@
   {
    "instance": "PSP127",
    "reference": "infeasible",
-   "seconds": 0.06,
+   "seconds": 0.05,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -1697,7 +1704,7 @@
     83,
     145
    ],
-   "seconds": 0.46,
+   "seconds": 0.47,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 145,
@@ -1732,7 +1739,7 @@
   {
    "instance": "PSP132",
    "reference": "infeasible",
-   "seconds": 0.05,
+   "seconds": 0.04,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -1758,7 +1765,7 @@
     43,
     59
    ],
-   "seconds": 0.78,
+   "seconds": 0.87,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 57,
@@ -1864,7 +1871,7 @@
     70,
     70
    ],
-   "seconds": 0.04,
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
@@ -1909,7 +1916,7 @@
     70,
     70
    ],
-   "seconds": 0.06,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
@@ -1939,7 +1946,7 @@
     50,
     50
    ],
-   "seconds": 0.05,
+   "seconds": 0.04,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 50,
@@ -1992,7 +1999,7 @@
     142,
     157
    ],
-   "seconds": 5.38,
+   "seconds": 5.51,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 158,
@@ -2004,7 +2011,7 @@
   {
    "instance": "PSP152",
    "reference": "infeasible",
-   "seconds": 0.7,
+   "seconds": 0.6,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2015,7 +2022,7 @@
     163,
     176
    ],
-   "seconds": 6.24,
+   "seconds": 6.42,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 178,
@@ -2030,7 +2037,7 @@
     103,
     134
    ],
-   "seconds": 6.34,
+   "seconds": 6.53,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 135,
@@ -2045,7 +2052,7 @@
     125,
     154
    ],
-   "seconds": 4.38,
+   "seconds": 4.3,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 154,
@@ -2057,7 +2064,7 @@
   {
    "instance": "PSP156",
    "reference": "infeasible",
-   "seconds": 1.73,
+   "seconds": 1.15,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2065,7 +2072,7 @@
   {
    "instance": "PSP157",
    "reference": "infeasible",
-   "seconds": 0.07,
+   "seconds": 0.06,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2081,7 +2088,7 @@
   {
    "instance": "PSP159",
    "reference": "infeasible",
-   "seconds": 0.7,
+   "seconds": 0.58,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2089,7 +2096,7 @@
   {
    "instance": "PSP160",
    "reference": "infeasible",
-   "seconds": 0.12,
+   "seconds": 0.1,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2100,7 +2107,7 @@
     155,
     155
    ],
-   "seconds": 0.07,
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 155,
@@ -2130,7 +2137,7 @@
     47,
     54
    ],
-   "seconds": 0.21,
+   "seconds": 0.23,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 53,
@@ -2142,7 +2149,7 @@
   {
    "instance": "PSP164",
    "reference": "infeasible",
-   "seconds": 0.06,
+   "seconds": 0.05,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2153,7 +2160,7 @@
     58,
     70
    ],
-   "seconds": 0.22,
+   "seconds": 0.23,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
@@ -2183,7 +2190,7 @@
     106,
     112
    ],
-   "seconds": 0.05,
+   "seconds": 0.04,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 112,
@@ -2198,7 +2205,7 @@
     41,
     45
    ],
-   "seconds": 4.21,
+   "seconds": 4.9,
    "claim": "FEASIBLE",
    "ok": true,
    "makespan": 44,
@@ -2210,7 +2217,7 @@
   {
    "instance": "PSP169",
    "reference": "infeasible",
-   "seconds": 0.8,
+   "seconds": 0.68,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2281,7 +2288,7 @@
     59,
     60
    ],
-   "seconds": 0.06,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 60,
@@ -2386,7 +2393,7 @@
     158,
     158
    ],
-   "seconds": 0.09,
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 158,
@@ -2406,7 +2413,7 @@
   {
    "instance": "PSP183",
    "reference": "infeasible",
-   "seconds": 0.33,
+   "seconds": 0.28,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2604,7 +2611,7 @@
   {
    "instance": "PSP199",
    "reference": "infeasible",
-   "seconds": 0.04,
+   "seconds": 0.05,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2627,7 +2634,7 @@
   {
    "instance": "PSP201",
    "reference": "infeasible",
-   "seconds": 0.63,
+   "seconds": 0.52,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2713,7 +2720,7 @@
     127,
     127
    ],
-   "seconds": 0.05,
+   "seconds": 0.04,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 127,
@@ -2755,7 +2762,7 @@
   {
    "instance": "PSP210",
    "reference": "infeasible",
-   "seconds": 0.25,
+   "seconds": 0.2,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2771,7 +2778,7 @@
   {
    "instance": "PSP212",
    "reference": "infeasible",
-   "seconds": 0.69,
+   "seconds": 0.6,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2779,7 +2786,7 @@
   {
    "instance": "PSP213",
    "reference": "infeasible",
-   "seconds": 0.4,
+   "seconds": 0.37,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2787,7 +2794,7 @@
   {
    "instance": "PSP214",
    "reference": "infeasible",
-   "seconds": 0.64,
+   "seconds": 0.52,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2826,7 +2833,7 @@
   {
    "instance": "PSP218",
    "reference": "infeasible",
-   "seconds": 0.44,
+   "seconds": 0.36,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2834,7 +2841,7 @@
   {
    "instance": "PSP219",
    "reference": "infeasible",
-   "seconds": 0.05,
+   "seconds": 0.04,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2853,7 +2860,7 @@
     183,
     183
    ],
-   "seconds": 0.06,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 183,
@@ -2868,7 +2875,7 @@
     92,
     92
    ],
-   "seconds": 0.07,
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 92,
@@ -2910,7 +2917,7 @@
   {
    "instance": "PSP225",
    "reference": "infeasible",
-   "seconds": 0.42,
+   "seconds": 0.37,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2952,7 +2959,7 @@
     172,
     172
    ],
-   "seconds": 0.07,
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 172,
@@ -3042,7 +3049,7 @@
     136,
     136
    ],
-   "seconds": 0.04,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 136,
@@ -3117,7 +3124,7 @@
     141,
     141
    ],
-   "seconds": 0.07,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 141,
@@ -3129,7 +3136,7 @@
   {
    "instance": "PSP241",
    "reference": "infeasible",
-   "seconds": 0.07,
+   "seconds": 0.06,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -3145,7 +3152,7 @@
   {
    "instance": "PSP243",
    "reference": "infeasible",
-   "seconds": 0.95,
+   "seconds": 0.85,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -3156,7 +3163,7 @@
     96,
     153
    ],
-   "seconds": 1.64,
+   "seconds": 1.58,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 153,
@@ -3187,7 +3194,7 @@
     106,
     175
    ],
-   "seconds": 0.78,
+   "seconds": 0.76,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 175,
@@ -3202,7 +3209,7 @@
     164,
     164
    ],
-   "seconds": 0.09,
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 164,
@@ -3253,7 +3260,7 @@
   {
    "instance": "PSP253",
    "reference": "infeasible",
-   "seconds": 0.06,
+   "seconds": 0.05,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -3279,7 +3286,7 @@
     164,
     164
    ],
-   "seconds": 0.07,
+   "seconds": 0.06,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 164,
@@ -3291,7 +3298,7 @@
   {
    "instance": "PSP256",
    "reference": "infeasible",
-   "seconds": 0.79,
+   "seconds": 0.75,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -3299,7 +3306,7 @@
   {
    "instance": "PSP257",
    "reference": "infeasible",
-   "seconds": 0.12,
+   "seconds": 0.13,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -3307,7 +3314,7 @@
   {
    "instance": "PSP258",
    "reference": "infeasible",
-   "seconds": 0.06,
+   "seconds": 0.07,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -3315,7 +3322,7 @@
   {
    "instance": "PSP259",
    "reference": "infeasible",
-   "seconds": 0.24,
+   "seconds": 0.2,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -3334,7 +3341,7 @@
     184,
     184
    ],
-   "seconds": 0.09,
+   "seconds": 0.08,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 184,
@@ -3379,7 +3386,7 @@
     69,
     69
    ],
-   "seconds": 0.04,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 69,
@@ -3454,7 +3461,7 @@
     83,
     83
    ],
-   "seconds": 0.06,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 83,
