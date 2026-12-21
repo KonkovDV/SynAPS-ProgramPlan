@@ -1,4 +1,6 @@
 {
+ "measured_on": "2026-12-21",
+ "kernel_commit": "d4837ab395170f786fae40791ceda9fc4c9b191d",
  "summary": {
   "instances": 270,
   "accepted": 187,
@@ -14,11 +16,16 @@
   "max_gap_pct": 0.0,
   "open_reference": 0,
   "open_at_or_below_best_known": 0,
+  "below_best_known": 0,
+  "with_best_known": 187,
+  "matched_best_known": 187,
+  "mean_gap_to_best_known_pct": 0.0,
+  "max_gap_to_best_known_pct": 0.0,
   "mean_lb_dev_pct": 31.66,
   "unanswered": 0,
   "false_claims": 0,
   "mean_seconds": 0.02,
-  "max_seconds": 0.39,
+  "max_seconds": 0.4,
   "time_limit_s": 10,
   "seed": 42
  },
@@ -29,7 +36,7 @@
     26,
     26
    ],
-   "seconds": 0.06,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 26,
@@ -280,7 +287,7 @@
     39,
     39
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 39,
@@ -438,7 +445,7 @@
   {
    "instance": "PSP32",
    "reference": "infeasible",
-   "seconds": 0.01,
+   "seconds": 0.02,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -449,7 +456,7 @@
     70,
     70
    ],
-   "seconds": 0.03,
+   "seconds": 0.04,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 70,
@@ -578,7 +585,7 @@
     29,
     29
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 29,
@@ -638,7 +645,7 @@
     35,
     35
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 35,
@@ -881,7 +888,7 @@
     49,
     49
    ],
-   "seconds": 0.39,
+   "seconds": 0.4,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 49,
@@ -1057,7 +1064,7 @@
     40,
     40
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 40,
@@ -1072,7 +1079,7 @@
     21,
     21
    ],
-   "seconds": 0.02,
+   "seconds": 0.05,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 21,
@@ -1411,7 +1418,7 @@
     24,
     24
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 24,
@@ -1771,7 +1778,7 @@
     41,
     41
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 41,
@@ -1801,7 +1808,7 @@
     67,
     67
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 67,
@@ -1824,7 +1831,7 @@
     44,
     44
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 44,
@@ -1839,7 +1846,7 @@
     45,
     45
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 45,
@@ -1854,7 +1861,7 @@
     55,
     55
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 55,
@@ -2327,7 +2334,7 @@
     57,
     57
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 57,
@@ -2471,7 +2478,7 @@
     77,
     77
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 77,
@@ -2687,7 +2694,7 @@
   {
    "instance": "PSP205",
    "reference": "infeasible",
-   "seconds": 0.01,
+   "seconds": 0.02,
    "claim": "INFEASIBLE",
    "ok": false,
    "false_claim": false
@@ -2784,7 +2791,7 @@
     53,
     53
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 53,
@@ -2860,7 +2867,7 @@
     59,
     59
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 59,
@@ -2883,7 +2890,7 @@
     38,
     38
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 38,
@@ -2928,7 +2935,7 @@
     91,
     91
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 91,
@@ -2951,7 +2958,7 @@
     68,
     68
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 68,
@@ -2966,7 +2973,7 @@
     59,
     59
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 59,
@@ -2996,7 +3003,7 @@
     73,
     73
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 73,
@@ -3011,7 +3018,7 @@
     58,
     58
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 58,
@@ -3026,7 +3033,7 @@
     51,
     51
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 51,
@@ -3041,7 +3048,7 @@
     46,
     46
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 46,
@@ -3141,7 +3148,7 @@
     47,
     47
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 47,
@@ -3318,7 +3325,7 @@
     52,
     52
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 52,
@@ -3394,7 +3401,7 @@
     63,
     63
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 63,
@@ -3409,7 +3416,7 @@
     64,
     64
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 64,
@@ -3470,7 +3477,7 @@
     36,
     36
    ],
-   "seconds": 0.02,
+   "seconds": 0.03,
    "claim": "OPTIMAL",
    "ok": true,
    "makespan": 36,

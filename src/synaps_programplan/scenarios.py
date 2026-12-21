@@ -26,7 +26,7 @@ from datetime import date
 
 from synaps_programplan.compiler import compile_program, reference_index
 from synaps_programplan.model import OKRProgram, TaskStatus
-from synaps_programplan.planner import Adjustments, SolveConfig, plan
+from synaps_programplan.planner import Adjustments, SolveConfig, _stability_targets, plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import PlanResult
 
@@ -53,15 +53,17 @@ class ScenarioSet:
 
 def shared_resources(program: OKRProgram) -> list[str]:
     users: dict[str, set[str]] = defaultdict(set)
-    members = {r.id: r for r in program.resources}
+    holders: dict[str, list[str]] = defaultdict(list)
+    for resource in program.resources:
+        for skill in set(resource.skills):
+            holders[skill].append(resource.id)
     for task in program.tasks:
         for demand in task.all_demands():
             if demand.resource_id is not None:
                 users[demand.resource_id].add(task.project_id)
             elif demand.skill_id is not None:
-                for rid, resource in members.items():
-                    if demand.skill_id in resource.skills:
-                        users[rid].add(task.project_id)
+                for rid in holders.get(demand.skill_id, []):
+                    users[rid].add(task.project_id)
     return sorted(rid for rid, projects in users.items() if len(projects) > 1)
 
 
@@ -250,17 +252,25 @@ def run_scenarios(
     plans.append(base)
 
     shared = shared_resources(program)
+    capacity = {resource.id: resource.capacity_units for resource in program.resources}
     resource_plan: PlanResult | None = None
     for scale in (reserve, (1 + reserve) / 2):
+        # The compiler keeps max(1, floor(capacity x scale)) units: a resource of two units or more
+        # loses at least the share asked for, a resource of one unit keeps its unit.
+        withheld = {rid: capacity[rid] - max(1, int(capacity[rid] * scale)) for rid in shared}
         resource_plan = plan(
             program,
             config,
             scenario_id="B",
-            label=f"B · Ресурсы (резерв {round(100 * (1 - scale))}% на общих ресурсах)",
+            label=f"B · Ресурсы (резерв от {round(100 * (1 - scale))}% на общих ресурсах от 2 ед.)",
             adjustments=Adjustments(capacity_scale=dict.fromkeys(shared, scale)),
             warm_start=base,
         )
         resource_plan.metadata["capacity_reserve"] = round(1 - scale, 3)
+        resource_plan.metadata["capacity_reserve_units"] = withheld
+        resource_plan.metadata["capacity_reserve_share"] = round(
+            sum(withheld.values()) / max(1, sum(capacity[rid] for rid in shared)), 3
+        )
         if resource_plan.outcome.ok:
             break
     if resource_plan is not None:
@@ -286,14 +296,32 @@ def run_scenarios(
         if base.outcome.ok and base.tasks:
             finish = max(row.end_index for row in base.tasks if row.task_id in _active(program))
             cap = int(finish * (1 + epsilon)) + 1
+            caps = dict.fromkeys(_active(program), cap)
             balanced = plan(
                 program,
                 stable_config,
                 scenario_id="D",
                 label=f"D · Баланс (срок ≤ A+{round(100 * epsilon)}%, мин. отклонений)",
-                adjustments=Adjustments(extra_hi=dict.fromkeys(_active(program), cap)),
+                adjustments=Adjustments(extra_hi=caps),
                 warm_start=base,
             )
+            if not balanced.outcome.ok:
+                # The stability objective also keeps every task no earlier than its approved start.
+                # With the finish cap that has no plan when approved dates run past A + eps, though
+                # A itself meets the cap: D then minimises the delay against the approved finishes only.
+                first = balanced.outcome.claim.value
+                balanced = plan(
+                    program,
+                    stable_config,
+                    scenario_id="D",
+                    label=(
+                        f"D · Баланс (срок ≤ A+{round(100 * epsilon)}%, мин. опозданий; "
+                        "раньше утверждённого — можно)"
+                    ),
+                    adjustments=Adjustments(extra_hi=caps, due_override=_stability_targets(program, {})),
+                    warm_start=base,
+                )
+                balanced.metadata["balance_fallback"] = {"approved_starts_held": False, "first_claim": first}
             balanced.metadata["finish_cap_index"] = cap
             plans.append(balanced)
 

@@ -39,8 +39,14 @@ See [security and data](docs/security-and-data.md) and the
 ## <a id="supply-chain"></a>Supply chain
 
 Dependency versions are pinned: `requirements.lock`, and
-`requirements-hashed.txt` with SHA-256 hashes; the component list is
-`sbom.cdx.json`. On every change to `main` and weekly, `pip-audit` checks the
-dependencies against vulnerability databases and gitleaks scans the whole git
-history for secrets (`.github/workflows/security.yml`); CodeQL checks the code
-and the CI workflows (`.github/workflows/codeql.yml`).
+`requirements-hashed.txt` with SHA-256 hashes, the installer in
+`requirements-pip.txt`; the component list is `sbom.cdx.json`. On every change
+to `main` and weekly, `pip-audit` checks the dependencies against vulnerability
+databases and gitleaks scans the whole git history for secrets, with the
+reasoned exceptions of `.gitleaks.toml` (`.github/workflows/security.yml`);
+CodeQL checks the code and the CI workflows (`.github/workflows/codeql.yml`). A
+pull request that adds a dependency with a known high-severity vulnerability or
+under GPL-3.0 or AGPL-3.0 is stopped by `.github/workflows/dependency-review.yml`.
+CI actions are pinned by commit SHA and moved weekly by Dependabot. CI builds the
+wheelhouse, compares its hashes with `requirements-hashed.txt` and checks the
+container image without network.

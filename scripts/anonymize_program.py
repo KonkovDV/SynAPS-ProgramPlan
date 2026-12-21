@@ -33,6 +33,14 @@ keeps weekdays. Holidays of the production calendar (RU_PRODUCTION) stay where
 they are, so a copy of such a program may plan a few days differently; a
 program on FIVE_DAY or SEVEN_DAY plans the same.
 
+What the copy still gives away. One constant shift does not hide the dates:
+work is planned on working days, and on the production calendar usually only
+one shift puts every date of the copy on a working day, so whoever holds the
+copy and the calendar gets the real dates back. The order of codes is the
+alphabetical order of the names they replace. The copy hides names and texts,
+not the calendar position of the programme; dates that must stay secret need
+a copy with relative dates, which this script does not make.
+
 A field this script does not know stops it, so a new field of the program
 model is never copied through unseen.
 """
@@ -42,6 +50,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import sys
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
@@ -431,9 +440,15 @@ def anonymize_with_key(payload: dict[str, Any], shift_days: int) -> tuple[dict[s
 
 
 def write_key(rows: list[list[str]], path: Path) -> None:
-    """Write the key as CSV that opens in a spreadsheet as text, not formulas."""
+    """Write the key as CSV that opens in a spreadsheet as text, not formulas.
+
+    The key undoes the anonymization, so only its owner may read it (0600).
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    if hasattr(os, "fchmod"):
+        os.fchmod(descriptor, 0o600)  # a key file that was there already keeps no wider rights
+    with open(descriptor, "w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(["kind", "code", "original"])
         writer.writerows([kind, code, _inert(value)] for kind, code, value in rows)

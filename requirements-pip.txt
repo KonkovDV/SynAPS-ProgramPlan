@@ -1,0 +1,5 @@
+# The installer of the offline install. Written by scripts/fetch_wheelhouse.py.
+# venv on RED OS 7.3 brings pip 20.2.2: it reads no manylinux_2_24 or newer tag (PEP 600).
+#   python -m pip install --no-index --find-links wheelhouse --require-hashes -r requirements-pip.txt
+pip==26.3.1 \
+    --hash=sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb

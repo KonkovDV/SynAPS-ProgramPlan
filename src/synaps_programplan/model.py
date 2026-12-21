@@ -204,6 +204,15 @@ class Task(_Strict):
                 raise ValueError(f"task {self.id} duration_wd must be the shortest mode ({shortest})")
         if self.status is TaskStatus.DONE and (self.actual_start is None or self.actual_finish is None):
             raise ValueError(f"DONE task {self.id} needs actual_start and actual_finish")
+        if (
+            self.actual_start is not None
+            and self.actual_finish is not None
+            and self.actual_finish < self.actual_start
+        ):
+            raise ValueError(
+                f"task {self.id} has actual_finish {self.actual_finish} "
+                f"before actual_start {self.actual_start}"
+            )
         if self.status is TaskStatus.IN_PROGRESS and self.actual_start is None:
             raise ValueError(f"IN_PROGRESS task {self.id} needs actual_start")
         if self.percent_complete is not None:
@@ -520,6 +529,7 @@ class OKRProgram(_Strict):
         if self.program.horizon_start < date(2000, 1, 3):
             raise ValueError("program horizon starts before 2000-01-03, which the calendar does not support")
         _resource_days_within_limit(self)
+        _skill_days_within_limit(self)
         issues: list[str] = []
         _unique(issues, "calendar", [row.id for row in self.calendars])
         _unique(issues, "project", [row.id for row in self.projects])
@@ -571,6 +581,7 @@ class OKRProgram(_Strict):
                     issues.append(f"risk driver {driver.id} references unknown task {task_id}")
         _identity_issues(issues, self, projects, tasks, resources)
         _stand_issues(issues, self, resources)
+        _actual_date_issues(issues, self)
         if issues:
             raise ValueError("; ".join(issues))
         issues.extend(_graph_issues(self))
@@ -634,6 +645,33 @@ def _resource_days_within_limit(program: OKRProgram) -> None:
             f"рабочих дней горизонта = {_grouped(count * days)} ресурсо-дней, "
             f"предел {_grouped(limit)} (SYNAPS_PROGRAMPLAN_MAX_RESOURCE_DAYS). "
             "Сократите горизонт планирования или число ресурсов."
+        )
+
+
+# Each skill a task asks for becomes a pool whose daily availability is summed over its
+# holders, so the compile also costs skill holdings times working days. Four times the
+# resource-days limit leaves room for four skills per resource at that limit.
+MAX_SKILL_DAYS = 20_000_000
+
+
+def skill_holdings(program: OKRProgram) -> int:
+    """Skills held, counted once per resource: the members of every skill pool together."""
+    return sum(len(set(resource.skills)) for resource in program.resources)
+
+
+def _skill_days_within_limit(program: OKRProgram) -> None:
+    limit = _limit("SYNAPS_PROGRAMPLAN_MAX_SKILL_DAYS", MAX_SKILL_DAYS)
+    count = skill_holdings(program)
+    calendar_days = (program.program.horizon_end - program.program.planning_start).days + 1
+    if count * calendar_days <= limit:
+        return
+    days = planning_workdays(program)
+    if count * days > limit:
+        raise ValueError(
+            f"Программа слишком велика для расчёта: {_grouped(count)} навыков у ресурсов × "
+            f"{_grouped(days)} рабочих дней горизонта = {_grouped(count * days)}, "
+            f"предел {_grouped(limit)} (SYNAPS_PROGRAMPLAN_MAX_SKILL_DAYS). "
+            "Сократите горизонт планирования или число навыков у ресурсов."
         )
 
 
@@ -747,6 +785,29 @@ def _identity_issues(
             issues.append(
                 f"task {task.id} names test article {named.id} "
                 f"but does not occupy resource {named.resource_id}"
+            )
+
+
+def _actual_date_issues(issues: list[str], program: OKRProgram) -> None:
+    """Actual dates are the past: work cannot have started or finished after the status date.
+
+    The plan holds started work to its actual start and runs the rest from the
+    status date, so a start after that date would print a task that ends before
+    it starts; finished work is not booked on any resource, so a finish after it
+    would hide a busy stand or person from the check.
+    """
+    status = program.program.planning_start
+    for task in program.tasks:
+        if task.status is TaskStatus.PLANNED:
+            continue
+        if task.actual_start is not None and task.actual_start > status:
+            issues.append(
+                f"task {task.id} ({task.status.value}) has actual_start {task.actual_start} "
+                f"after the status date {status}"
+            )
+        if task.status is TaskStatus.DONE and task.actual_finish is not None and task.actual_finish > status:
+            issues.append(
+                f"task {task.id} (DONE) has actual_finish {task.actual_finish} after the status date {status}"
             )
 
 

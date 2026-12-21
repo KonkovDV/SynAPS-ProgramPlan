@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import logging
 import os
 import time
 from collections import OrderedDict, deque
@@ -50,15 +51,15 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from synaps_programplan.auth import TokenStore
+from synaps_programplan.auth import LOCAL, Principal, TokenStore
 from synaps_programplan.checker import check_plan
 from synaps_programplan.conflicts import analyze
 from synaps_programplan.dcma import assess
 from synaps_programplan.edits import check_moves
-from synaps_programplan.isolate import ComputeTimeout, limit_time, run_isolated
+from synaps_programplan.isolate import ComputeFailed, ComputeTimeout, limit_time, run_isolated
 from synaps_programplan.model import OKRProgram, resource_days
-from synaps_programplan.montecarlo import simulate
-from synaps_programplan.planner import SolveConfig, plan
+from synaps_programplan.montecarlo import RiskTimeout, simulate
+from synaps_programplan.planner import MAX_SEED, SolveConfig, plan
 from synaps_programplan.publish import attestation_error, require_attestation
 from synaps_programplan.quality import quality_report
 from synaps_programplan.result import PlanResult, Severity
@@ -72,6 +73,7 @@ MAX_BODY_BYTES = 32 * 1024 * 1024
 _TOO_LARGE = "request body is larger than 32 MiB"
 _LOCAL_HOST_NAMES = frozenset({"localhost", "127.0.0.1", "[::1]"})
 _FORWARDING_HEADERS = ("forwarded", "x-forwarded-for", "x-real-ip")
+_LOG = logging.getLogger(__name__)
 
 RATE_WINDOW_S = 60.0
 # Refused requests, per peer address. Past this many addresses the least
@@ -82,6 +84,13 @@ _HITS: OrderedDict[str, deque[float]] = OrderedDict()
 # Accepted requests, per token user, or "local": no more keys than token users.
 _USER_HITS: OrderedDict[str, deque[float]] = OrderedDict()
 _RATE_LOCK = Lock()
+
+# What each computation asks of the caller's role (auth.PERMISSIONS): any role may
+# analyze, check and run the risk model, only the planner makes a plan.
+_PATH_ACTIONS = {"/analyze": "check", "/solve": "repair", "/check": "check", "/risk": "check"}
+# Users with a computation running. One at a time each: a user, local mode
+# included, holds at most one of the MAX_JOBS slots; the next request gets 429.
+_BUSY_USERS: set[str] = set()
 
 # Computations at once (SYNAPS_PROGRAMPLAN_MAX_JOBS); the next request gets 503.
 MAX_JOBS = 2
@@ -206,10 +215,11 @@ def _host_name(header: str) -> str:
     return value.partition(":")[0]
 
 
-def _authenticate(request: Request) -> tuple[str | None, JSONResponse | None]:
-    """The user the rate limit counts the request against, or the refusal.
+def _authenticate(request: Request) -> tuple[Principal | None, JSONResponse | None]:
+    """Who sent the request (the rate limit counts it against that user), or the refusal.
 
-    Without tokens only a local client is answered; anything else also needs HTTPS.
+    Without tokens only a local client is answered, as the local planner;
+    anything else also needs HTTPS.
     """
     local = _is_local(request)
     if not local and request.url.scheme != "https":
@@ -224,10 +234,34 @@ def _authenticate(request: Request) -> tuple[str | None, JSONResponse | None]:
         principal = tokens.authenticate(token)
         if principal is None:
             return None, JSONResponse(status_code=401, content={"detail": "token rejected"})
-        return principal.user, None
+        return principal, None
     if not local:
         return None, JSONResponse(status_code=401, content={"detail": "remote API requires a token"})
-    return "local", None
+    return LOCAL, None
+
+
+def _forbidden(principal: Principal, scope: Scope) -> JSONResponse | None:
+    """403 when the caller's role may not run the computation of this path."""
+    action = _PATH_ACTIONS.get(scope["path"]) if scope["method"] == "POST" else None
+    if action is None or principal.may(action):
+        return None
+    detail = f"role {principal.role.value} may not call {scope['path']}: a plan is made by the planner"
+    return JSONResponse(status_code=403, content={"detail": detail})
+
+
+@contextmanager
+def _user_slot(user: str) -> Iterator[bool]:
+    """True while ``user`` runs this computation, False when one of theirs is already running."""
+    with _JOBS_LOCK:
+        admitted = user not in _BUSY_USERS
+        if admitted:
+            _BUSY_USERS.add(user)
+    try:
+        yield admitted
+    finally:
+        if admitted:
+            with _JOBS_LOCK:
+                _BUSY_USERS.discard(user)
 
 
 def _capped(receive: Receive) -> Receive:
@@ -266,15 +300,35 @@ class _RequestGate:
             await self.app(scope, receive, send)
             return
         request = Request(scope)
-        user, refusal = _authenticate(request)
+        principal, refusal = _authenticate(request)
         # A refused request is counted against its peer address, an accepted one against its user.
-        refusal = _too_many_requests(request, user) or refusal
+        refusal = _too_many_requests(request, principal.user if principal else None) or refusal
+        if refusal is None and principal is not None:
+            refusal = _forbidden(principal, scope)
         if refusal is None:
             refusal = _declared_body_too_large(request) or _not_json(request)
         if refusal is not None:
             await refusal(scope, receive, send)
             return
-        await self.app(scope, _capped(receive), send)
+        assert principal is not None  # every refusal above returned
+        if scope["method"] != "POST" or scope["path"] not in _PATH_ACTIONS:
+            await self.app(scope, _capped(receive), send)
+            return
+        # The slot is held until the answer is sent: a client that hangs up does not stop the
+        # computation, so it keeps the slot until the computation ends or its time limit stops it.
+        with _user_slot(principal.user) as admitted:
+            if not admitted:
+                busy = JSONResponse(
+                    status_code=429,
+                    content={
+                        "detail": "Расчёт этого пользователя уже идёт: одновременно идёт один расчёт "
+                        "на пользователя. Повторите запрос, когда он закончится."
+                    },
+                    headers={"Retry-After": "5"},
+                )
+                await busy(scope, receive, send)
+                return
+            await self.app(scope, _capped(receive), send)
 
 
 app.add_middleware(_RequestGate)
@@ -282,16 +336,18 @@ app.add_middleware(_RequestGate)
 
 class SolveRequest(BaseModel):
     program: dict[str, Any]
-    solver: str = "greedy"
+    # The command line's solver: the greedy dispatcher proves nothing, refuses modes and builds no
+    # plan on the larger study programmes. The limit stays short: the answer waits for the solve.
+    solver: str = "cpsat"
     time_limit_s: int = Field(default=8, ge=1, le=120)
-    seed: int = 42
+    seed: int = Field(default=42, ge=0, le=MAX_SEED)
 
 
 class RiskRequest(BaseModel):
     program: dict[str, Any]
     plan: dict[str, Any]
     runs: int = Field(default=100, ge=1, le=2000)
-    seed: int = 42
+    seed: int = Field(default=42, ge=0, le=MAX_SEED)
 
 
 class CheckRequest(BaseModel):
@@ -469,7 +525,17 @@ def risk(body: bytes) -> dict[str, object]:
     try:
         accepted = PlanResult.model_validate(request.plan)
         require_attestation(program, accepted)
-        report = simulate(program, accepted, runs=request.runs, seed=request.seed)
+        # The same limit as the child process: in this process too the draws stop at it.
+        timeout_s = _limit("SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S", JOB_TIMEOUT_S)
+        report = simulate(program, accepted, runs=request.runs, seed=request.seed, time_limit_s=timeout_s)
+    except RiskTimeout as exc:
+        raise HTTPException(
+            status_code=504,
+            detail=(
+                f"Расчёт риска остановлен: выборки не уложились в {exc.limit_s:g} с "
+                "(SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S). Уменьшите число прогонов runs."
+            ),
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return report.as_dict()
@@ -503,6 +569,10 @@ def _run_job(job: str, body: bytes) -> tuple[int, bytes]:
         status, content = 200, _JOB_FUNCTIONS[job](body)
     except HTTPException as exc:
         status, content = exc.status_code, {"detail": exc.detail}
+    except ArithmeticError as exc:
+        # A date such as 9999-12-31 or a number past what the calendar and the solver hold.
+        status = 422
+        content = {"detail": f"Дата или число в запросе вне допустимого диапазона ({type(exc).__name__})."}
     return status, _render(content)
 
 
@@ -561,7 +631,11 @@ def _dispatch(job: str, body: bytes) -> Response:
                     else "лимит решателя time_limit_s + 30 с"
                 )
                 return _answer(504, f"Расчёт остановлен: процесс не уложился в {exc.limit_s:g} с ({source}).")
-            except (RuntimeError, ValueError) as exc:
+            except (ComputeFailed, ValueError) as exc:
+                # The text of the job's own exception may hold internals: it goes to the service log.
+                _LOG.error("computation %s failed in its child process: %s", job, exc)
+                return _answer(500, "Расчёт завершился внутренней ошибкой; подробности — в журнале службы.")
+            except RuntimeError as exc:
                 return _answer(500, f"Процесс расчёта завершился с ошибкой: {exc}")
             status, content = int(raw[:3]), raw[3:]
     return Response(content=content, status_code=status, media_type="application/json")

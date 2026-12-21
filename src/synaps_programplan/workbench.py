@@ -35,10 +35,9 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from starlette.datastructures import Headers
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from synaps_programplan.auth import PROXY_SECRET_ENV, Principal, TokenStore, proxy_principal
@@ -153,8 +152,16 @@ class Workbench:
                 or not path.exists()
             ):
                 continue
-            result = load_plan(path)
-            if not result.outcome.ok or plan_hash(result) != record["plan_hash"]:
+            try:
+                result = load_plan(path)
+            except ValueError:
+                # A save cut short (power, disk, memory) must not keep the service from starting.
+                continue
+            if (
+                result.scenario_id != scenario_id
+                or not result.outcome.ok
+                or plan_hash(result) != record["plan_hash"]
+            ):
                 continue
             if any(v.severity is Severity.HARD for v in check_plan(self.program, result.tasks)):
                 continue
@@ -230,6 +237,10 @@ def _authenticate(bench: Workbench, headers: Headers) -> Principal:
         if proxied is None:
             raise HTTPException(status_code=401, detail="proxy authentication rejected")
         return proxied
+    if not bench.tokens.enabled and any(name in headers for name in _FORWARDING_HEADERS):
+        # Local mode is one planner at this machine. A request a proxy forwarded comes from
+        # someone else: without tokens or the proxy secret it gets no role at all.
+        raise HTTPException(status_code=401, detail="a forwarded request needs tokens or the proxy secret")
     authorization = headers.get("authorization") or ""
     token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else None
     found = bench.tokens.authenticate(token)
@@ -239,6 +250,7 @@ def _authenticate(bench: Workbench, headers: Headers) -> Principal:
 
 
 _IDENTITY_HEADERS = ("x-synaps-proxy-secret", "x-remote-user", "x-remote-role", "authorization")
+_FORWARDING_HEADERS = ("forwarded", "x-forwarded-for", "x-real-ip")
 
 
 def _attachment(stem: str, suffix: str) -> dict[str, str]:
@@ -351,11 +363,39 @@ def _journal(bench: Workbench, **record: Any) -> dict[str, Any]:
         raise HTTPException(status_code=409, detail=f"decision journal failed verification: {exc}") from exc
 
 
+def _host_name(header: str) -> str:
+    """``Host`` without its port, in lower case: ``[::1]:8765`` is ``::1``."""
+    value = header.strip().lower()
+    if value.startswith("["):
+        end = value.find("]")
+        return value[1:end] if end > 0 else ""
+    return value.partition(":")[0]
+
+
+class _LoopbackHost:
+    """In local mode only a request naming a loopback host is answered (400 otherwise).
+
+    A page whose host name resolves to 127.0.0.1 is refused that way. Starlette's
+    own check cuts ``[::1]:8765`` at its first colon, so it refused the IPv6 loopback.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            hosts = [value for name, value in scope["headers"] if name == b"host"]
+            if len(hosts) != 1 or _host_name(hosts[0].decode("latin-1")) not in LOOPBACK_HOSTS:
+                await PlainTextResponse("Invalid host header", status_code=400)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 def create_app(bench: Workbench) -> FastAPI:
     app = FastAPI(title=f"{NAME} workbench", version=VERSION, docs_url=None, redoc_url=None)
     app.state.bench = bench
     if not bench.tokens.enabled:
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOOPBACK_HOSTS)
+        app.add_middleware(_LoopbackHost)
     app.add_middleware(_RequestGate, bench=bench)
 
     @app.middleware("http")

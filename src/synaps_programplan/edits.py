@@ -20,6 +20,7 @@ from synaps_programplan.compiler import Compiled, compile_program, reference_ind
 from synaps_programplan.explanations import explain
 from synaps_programplan.model import OKRProgram, ResourceKind, TaskStatus
 from synaps_programplan.planner import Adjustments, SolveConfig, _mark_critical, compute_kpi, plan
+from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import PlanResult, Severity, TaskPlan
 from synaps_programplan.wording import described
 
@@ -67,8 +68,15 @@ def _move_row(
 
 
 def apply_moves(program: OKRProgram, base: PlanResult, moves: dict[str, date]) -> list[TaskPlan]:
-    if not base.outcome.ok:
-        raise ValueError("only an accepted plan (outcome.ok) can be edited")
+    """Rows of ``base`` with the moved tasks on their new dates.
+
+    ``base`` must pass the publish gate on ``program``: its dates are kept as
+    they are and, in a replan, they set what "fewest changes" is measured
+    against, so an edited file or a plan of another program is refused.
+    """
+    rejected = attestation_error(program, base)
+    if rejected:
+        raise ValueError(f"only a plan that passes the publish gate can be edited: {rejected}")
     known = {row.task_id for row in base.tasks}
     unknown = sorted(set(moves) - known)
     if unknown:

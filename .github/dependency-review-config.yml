@@ -1,0 +1,11 @@
+# A pull request that adds a dependency with a known high or critical vulnerability, or under a
+# licence that would bind the closed-network delivery (GPL-3.0, AGPL-3.0), fails the review.
+# MPXJ is LGPL-2.1 and stays allowed: it is an optional extra, its terms are in NOTICE.
+fail-on-severity: high
+deny-licenses:
+  - AGPL-3.0-only
+  - AGPL-3.0-or-later
+  - GPL-3.0-only
+  - GPL-3.0-or-later
+retry-on-snapshot-warnings: true
+retry-on-snapshot-warnings-timeout: 180

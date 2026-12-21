@@ -271,7 +271,13 @@ _RULES: dict[str, list[tuple[re.Pattern[str], Render]]] = {
         (
             _p("task {t:t} is {n:late} wd past its due date {d:due}"),
             lambda m, n, v: f"{n.task(m['t'])} позже планового срока {_day(m['due'])} на {m['late']} р.д.",
-        )
+        ),
+        (
+            _p("task {t:t} is {n:late} wd past the due date {d:due} of its OKR"),
+            lambda m, n, v: (
+                f"{n.task(m['t'])} позже планового срока ОКР {_day(m['due'])} на {m['late']} р.д."
+            ),
+        ),
     ],
     "PINNED_MOVED": [(_p("task {t:t} moved from its fixed date"), _moved)],
     "FROZEN_MOVED": [(_p("task {t:t} moved from its fixed date"), _moved)],

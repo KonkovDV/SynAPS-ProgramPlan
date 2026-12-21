@@ -22,6 +22,7 @@ from synaps_programplan.model import (
     Task,
     TaskStatus,
 )
+from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import PlanResult, TaskPlan
 
 
@@ -39,8 +40,15 @@ def roll_forward(
     *,
     freeze_wd: int = 0,
 ) -> OKRProgram:
-    if not plan.outcome.ok:
-        raise ValueError("only an accepted plan (outcome.ok) can be rolled forward")
+    """The program at ``status_date``, with ``plan`` as what happened before it and as the baseline.
+
+    The plan's dates become actual dates, so the plan must pass the publish gate
+    on ``program`` (hashes, the independent check and, with a key, the signature):
+    an edited file or a plan of another program would otherwise turn into history.
+    """
+    rejected = attestation_error(program, plan)
+    if rejected:
+        raise ValueError(f"only a plan that passes the publish gate can be rolled forward: {rejected}")
     if status_date < program.program.planning_start:
         raise ValueError("new status date precedes the current one")
     calendar = program_calendar(program)
@@ -57,6 +65,8 @@ def roll_forward(
                     actual_start=row.start,
                     actual_finish=row.finish,
                     remaining_wd=None,
+                    # Finished work is 100 % done; a program that never stored a percent stays without one.
+                    percent_complete=None if task.percent_complete is None else 100,
                     **_settled_mode(task, row),
                 )
             elif row.start < status_date and not row.is_milestone:
@@ -65,6 +75,8 @@ def roll_forward(
                     status=TaskStatus.IN_PROGRESS,
                     actual_start=task.actual_start or row.start,
                     remaining_wd=remaining,
+                    # The stored percent predates the new status date; progress now follows remaining_wd.
+                    percent_complete=None,
                     **_settled_mode(task, row),
                 )
         tasks.append(task.model_copy(update=update))

@@ -39,8 +39,14 @@ Yandex Cloud AI Studio. В закрытом контуре эти перемен
 ## <a id="supply-chain"></a>Цепочка поставки
 
 Версии зависимостей зафиксированы: `requirements.lock` и
-`requirements-hashed.txt` с хешами SHA-256; перечень компонентов —
-`sbom.cdx.json`. При каждом изменении `main` и раз в неделю `pip-audit`
-проверяет зависимости по базам уязвимостей, gitleaks — всю историю git на
-секреты (`.github/workflows/security.yml`), CodeQL — код и сценарии CI
-(`.github/workflows/codeql.yml`).
+`requirements-hashed.txt` с хешами SHA-256, установщик — `requirements-pip.txt`;
+перечень компонентов — `sbom.cdx.json`. При каждом изменении `main` и раз в
+неделю `pip-audit` проверяет зависимости по базам уязвимостей, gitleaks — всю
+историю git на секреты с исключениями из `.gitleaks.toml`
+(`.github/workflows/security.yml`), CodeQL — код и сценарии CI
+(`.github/workflows/codeql.yml`). Pull request, который добавляет зависимость с
+известной уязвимостью высокой степени или под лицензией GPL-3.0 и AGPL-3.0,
+останавливает `.github/workflows/dependency-review.yml`. Действия CI закреплены
+по SHA коммита, Dependabot обновляет их раз в неделю. CI собирает набор колёс,
+сверяет его хеши с `requirements-hashed.txt` и проверяет образ контейнера без
+сети.

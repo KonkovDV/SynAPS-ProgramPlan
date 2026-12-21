@@ -28,7 +28,7 @@ from pathlib import Path
 
 from defusedxml import ElementTree as SafeET
 
-from synaps_programplan.io import number
+from synaps_programplan.io import number, xml_text
 from synaps_programplan.model import (
     FTE_UNITS,
     Demand,
@@ -609,4 +609,9 @@ def write_plan_mspdi(
             ET.SubElement(item, _q("TaskUID")).text = str(uid[row.task_id])
             ET.SubElement(item, _q("ResourceUID")).text = str(resource_uid[demand.resource_id])
             ET.SubElement(item, _q("Units")).text = str(demand.units / FTE_UNITS)
+    # Names come from imported files: a control character XML cannot hold would make the file
+    # unreadable for MS Project and for this importer.
+    for element in root.iter():
+        if element.text:
+            element.text = xml_text(element.text)
     ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)

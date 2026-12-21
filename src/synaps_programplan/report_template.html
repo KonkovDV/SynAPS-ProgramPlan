@@ -125,7 +125,7 @@ const PROV={synthetic:"учебные",open_data:"открытые",customer_ano
 function boot(data,pick){D=data;
  projColor={};D.projects.forEach((p,i)=>projColor[p.id]=PCOL[i%PCOL.length]);
  projName=Object.fromEntries(D.projects.map(p=>[p.id,p.code]));resName=Object.fromEntries(D.resources.map(r=>[r.id,r.code]));
- $("sub").textContent=`Дата статуса ${fmt(D.program.status_date)} · данные: ${PROV[D.program.provenance]||D.program.provenance} · SynAPS-ProgramPlan ${D.versions.version} · ядро SynAPS ${String(D.versions.synaps).slice(0,12)} · лабораторный прототип, подтверждённый уровень ${D.versions.trl}`+(WB()?` · рабочее место: ${WB().user} (${WB().role})`:"");
+ $("sub").textContent=`Дата статуса ${fmt(D.program.status_date)} · данные: ${PROV[D.program.provenance]||D.program.provenance} · SynAPS-ProgramPlan ${D.versions.version} · ядро SynAPS ${String(D.versions.synaps).slice(0,12)} · лабораторный прототип, уровень ${D.versions.trl} по ISO 16290 по нашей оценке`+(WB()?` · рабочее место: ${WB().user} (${WB().role})`:"");
  banner();cmp();
  const okScen=D.scenarios.filter(s=>s.ok);
  const scenNote=s=>s.ok?"":(s.claim==="FEASIBLE"||s.claim==="OPTIMAL"||s.claim==="HEURISTIC_FEASIBLE"?" — только в таблице":" — "+s.claim);

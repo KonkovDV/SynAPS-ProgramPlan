@@ -1,0 +1,9 @@
+#!/bin/sh
+# Before a push: the numbers in the texts against evidence.json, banned claims and every
+# Markdown link, so that CI does not turn red on them. Enable with `make hooks`;
+# skip once with `git push --no-verify`.
+set -e
+PYTHON="${PYTHON:-python}"
+"$PYTHON" scripts/build_evidence.py --check
+"$PYTHON" scripts/lint_claims.py
+"$PYTHON" scripts/check_links.py

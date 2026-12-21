@@ -53,3 +53,15 @@ def test_a_banned_phrase_split_across_runs_of_a_deck_is_found(
 
 def test_the_repository_has_no_banned_claims() -> None:
     assert _lint().main() == 0
+
+
+def test_only_the_quoted_card_condition_may_name_trl_6(tmp_path: Path) -> None:
+    lint = _lint()
+    six = "TRL " + "6"  # built here, so this file does not carry the phrase it tests
+    quoted = tmp_path / "quoted.md"
+    quoted.write_text(f"Условие карточки — {six.replace(' ', '&nbsp;')}+, наш уровень — 4.", encoding="utf-8")
+    claimed = tmp_path / "claimed.md"
+    claimed.write_text(f"Условие карточки — {six}+, и мы его выполняем: {six} подтверждён.", encoding="utf-8")
+    banned = [line.strip() for line in (ROOT / "BANNED_CLAIMS.txt").read_text(encoding="utf-8").splitlines()]
+    assert not [phrase for phrase in banned if phrase and phrase in lint.text_of(quoted)]
+    assert six in [phrase for phrase in banned if phrase and phrase in lint.text_of(claimed)]

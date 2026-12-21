@@ -10,7 +10,7 @@ from starlette.requests import Request
 
 from synaps_programplan import api
 from synaps_programplan.api import app
-from synaps_programplan.isolate import ComputeTimeout
+from synaps_programplan.isolate import ComputeFailed, ComputeTimeout
 from synaps_programplan.model import MAX_RESOURCE_DAYS, OKRProgram, planning_workdays, resource_days
 from synaps_programplan.synthetic import SyntheticSpec, generate
 from tests.conftest import dep, program, stand, task
@@ -35,9 +35,11 @@ def _no_site_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         monkeypatch.delenv(name, raising=False)
     api._HITS.clear()
     api._USER_HITS.clear()
+    api._BUSY_USERS.clear()
     yield
     api._HITS.clear()
     api._USER_HITS.clear()
+    api._BUSY_USERS.clear()
 
 
 def _body(prog) -> dict:
@@ -352,6 +354,8 @@ def test_a_child_past_the_memory_cap_is_answered_503(monkeypatch: pytest.MonkeyP
         (ComputeTimeout(150), 504, "SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S"),
         (MemoryError("compute process exceeded 512 MiB"), 503, "512 МиБ"),
         (RuntimeError("compute process exited with code -9"), 500, "code -9"),
+        (ComputeFailed("in method 'SatParameters_random_seed_set' at 0x7f3a"), 500, "журнале службы"),
+        (ValueError("internal state at 0x7f3a"), 500, "журнале службы"),
     ],
 )
 def test_how_the_child_process_ended_is_the_status(
@@ -365,6 +369,7 @@ def test_how_the_child_process_ended_is_the_status(
     answer = client.post("/analyze", json=_body(program([task("a", 1)])))
     assert answer.status_code == status
     assert says in answer.json()["detail"]
+    assert "0x7f3a" not in answer.text  # the job's own text goes to the service log only
     assert api._running == 0
 
 
@@ -374,3 +379,94 @@ def test_a_streamed_body_past_the_cap_is_refused_while_it_is_read(monkeypatch: p
     response = client.post("/analyze", content=chunks, headers={"content-type": "application/json"})
     assert response.status_code == 413
     assert api._running == 0
+
+
+# ---------- roles and one computation per user ----------
+
+
+def test_only_the_planner_makes_a_plan_and_every_role_may_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    tokens = "alpha=planner:ivanov,beta=observer:petrov,gamma=manager:orlov"
+    monkeypatch.setenv("SYNAPS_PROGRAMPLAN_TOKENS", tokens)
+    remote = TestClient(app, client=("203.0.113.8", 9), base_url="https://compute.example")
+    prog = _body(program([task("a", 2), task("b", 2)], [dep("a", "b")]))
+    solve = {"program": prog, "solver": "greedy"}
+    for token in ("beta", "gamma"):
+        refused = remote.post("/solve", json=solve, headers=_bearer(token))
+        assert refused.status_code == 403
+        assert "planner" in refused.json()["detail"]
+    solved = remote.post("/solve", json=solve, headers=_bearer("alpha"))
+    assert solved.status_code == 200
+    plan = solved.json()["result"]
+    for token in ("alpha", "beta", "gamma"):
+        headers = _bearer(token)
+        assert remote.get("/version", headers=headers).status_code == 200
+        assert remote.post("/analyze", json=prog, headers=headers).status_code == 200
+        assert remote.post("/check", json={"program": prog, "plan": plan}, headers=headers).status_code == 200
+        risk = {"program": prog, "plan": plan, "runs": 5, "seed": 1}
+        assert remote.post("/risk", json=risk, headers=headers).status_code == 200
+
+
+def test_a_user_runs_one_computation_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SYNAPS_PROGRAMPLAN_TOKENS", "alpha=planner:ivanov,beta=observer:petrov")
+    remote = TestClient(app, client=("203.0.113.8", 9), base_url="https://compute.example")
+    prog = _body(program([task("a", 1)]))
+    api._BUSY_USERS.add("ivanov")  # a computation of ivanov is running
+    busy = remote.post("/analyze", json=prog, headers=_bearer("alpha"))
+    assert busy.status_code == 429
+    assert busy.headers["retry-after"] == "5"
+    assert "один расчёт" in busy.json()["detail"]
+    assert remote.get("/version", headers=_bearer("alpha")).status_code == 200  # no computation
+    assert remote.post("/analyze", json=prog, headers=_bearer("beta")).status_code == 200
+    assert sorted(api._BUSY_USERS) == ["ivanov"]
+    api._BUSY_USERS.clear()
+    assert remote.post("/analyze", json=prog, headers=_bearer("alpha")).status_code == 200
+    # The slot is given back after an answer of any kind, a refused body included.
+    assert remote.post("/analyze", json=[1], headers=_bearer("alpha")).status_code == 422
+    assert not api._BUSY_USERS
+
+
+def test_local_mode_is_one_user_with_one_computation(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(api, "_BUSY_USERS", {"local"})
+    assert client.post("/analyze", json=_body(program([task("a", 1)]))).status_code == 429
+
+
+def test_two_computations_of_one_user_at_once_get_one_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    started, release = threading.Event(), threading.Event()
+    answers: list[int] = []
+
+    def slow(_body: bytes) -> dict[str, bool]:
+        started.set()
+        release.wait(10)
+        return {"done": True}
+
+    monkeypatch.setitem(api._JOB_FUNCTIONS, "analyze", slow)
+    first = threading.Thread(target=lambda: answers.append(client.post("/analyze", json={}).status_code))
+    first.start()
+    assert started.wait(10)
+    assert client.post("/analyze", json={}).status_code == 429
+    release.set()
+    first.join(10)
+    assert answers == [200]
+    assert not api._BUSY_USERS and api._running == 0
+
+
+# ---------- numbers and dates out of range ----------
+
+
+@pytest.mark.parametrize("seed", [-1, 2**31, 2**63])
+def test_a_seed_past_32_bits_is_a_422(seed: int) -> None:
+    prog = _body(program([task("a", 1)]))
+    refused = client.post("/solve", json={"program": prog, "seed": seed, "time_limit_s": 1})
+    assert refused.status_code == 422
+    assert refused.json()["detail"][0]["loc"] == ["body", "seed"]
+    largest = {"program": prog, "seed": api.MAX_SEED, "time_limit_s": 1}
+    assert client.post("/solve", json=largest).status_code == 200
+
+
+def test_a_date_past_the_calendar_is_a_422_not_a_crash() -> None:
+    prog = _body(program([task("a", 1)]))
+    prog["projects"][0]["deadline"] = "9999-12-31"
+    answer = client.post("/analyze", json=prog)
+    assert answer.status_code == 422, answer.text

@@ -62,6 +62,7 @@ import bisect
 import math
 import operator
 import random
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
@@ -71,6 +72,7 @@ from synaps_programplan.calendar import WorkdayAxis
 from synaps_programplan.compiler import Compiled, anchor_is_end_dst, anchor_is_end_src, compile_program
 from synaps_programplan.cpm import cpm
 from synaps_programplan.model import Dependency, OKRProgram, RiskDriver, Task, TaskStatus, _anchor_offset
+from synaps_programplan.planner import lateness_targets, plan_levers
 from synaps_programplan.result import PlanResult, TaskPlan
 
 # Draws per analysis unless the caller says otherwise. On the demo plan A the
@@ -342,6 +344,14 @@ class _Model:
     milestones: list[str] = field(default_factory=list)
 
 
+class RiskTimeout(TimeoutError):
+    """The draws passed ``time_limit_s`` of ``simulate``: the run stops between two draws."""
+
+    def __init__(self, limit_s: float) -> None:
+        super().__init__(f"risk draws exceeded their time limit of {limit_s:g} s")
+        self.limit_s = limit_s
+
+
 def simulate(
     program: OKRProgram,
     plan: PlanResult,
@@ -351,7 +361,10 @@ def simulate(
     low_factor: float = 0.8,
     high_factor: float = 1.5,
     rank_drivers: bool = True,
+    time_limit_s: float | None = None,
 ) -> RiskResult:
+    """Draws of the accepted ``plan``; ``time_limit_s`` stops them with ``RiskTimeout``."""
+    deadline = None if time_limit_s is None else (time.monotonic() + time_limit_s, time_limit_s)
     if not plan.outcome.ok:
         raise ValueError("risk uses only an accepted plan (outcome.ok)")
     if runs < 1:
@@ -360,7 +373,9 @@ def simulate(
         raise ValueError("risk factors need 0 < low_factor <= 1 <= high_factor")
     model, unbound = _model(program, plan)
     drivers = program.risk_drivers
-    sample = _run(model, drivers, frozenset(), runs, seed, low_factor, high_factor, with_cpm=True)
+    sample = _run(
+        model, drivers, frozenset(), runs, seed, low_factor, high_factor, with_cpm=True, deadline=deadline
+    )
     axis = model.compiled.axis
     past = model.horizon + 1
     label = _beyond_label(sample.dropped)
@@ -369,12 +384,13 @@ def simulate(
         return {key: _quantile(values, level, past, axis, label) for key, level in _LEVELS}
 
     milestones: list[MilestoneRisk] = []
+    dates = lateness_targets(program)
     for task in program.tasks:
         if task.duration_wd != 0:
             continue
         values = sample.finishes.get(task.id, [])
         found = quantiles(values)
-        target = task.hard_finish or task.due_date
+        target, hard = dates[task.id]
         milestones.append(
             MilestoneRisk(
                 task.id,
@@ -384,7 +400,7 @@ def simulate(
                 found["p90"].value,
                 len(values),
                 target=target,
-                hard=task.hard_finish is not None,
+                hard=hard,
                 on_time_share=round(sample.on_time[task.id] / runs, 3) if task.id in model.targets else None,
                 quantiles=found,
                 beyond_runs=sum(1 for value in values if value >= past),
@@ -393,7 +409,7 @@ def simulate(
     finish = quantiles(sample.program_ends)
     impacts: list[DriverImpact] = []
     if rank_drivers and drivers:
-        impacts = _driver_impacts(model, drivers, sample, runs, seed, low_factor, high_factor)
+        impacts = _driver_impacts(model, drivers, sample, runs, seed, low_factor, high_factor, deadline)
     criticality: dict[str, float] = {}
     if sample.scheduled:
         criticality = {
@@ -425,13 +441,22 @@ def _driver_impacts(
     seed: int,
     low_factor: float,
     high_factor: float,
+    deadline: tuple[float, float] | None = None,
 ) -> list[DriverImpact]:
     axis = model.compiled.axis
     past = model.horizon + 1
     p80_all = _rank(sample.program_ends, 0.8)
     without = {
         driver.id: _run(
-            model, drivers, frozenset({driver.id}), runs, seed, low_factor, high_factor, with_cpm=False
+            model,
+            drivers,
+            frozenset({driver.id}),
+            runs,
+            seed,
+            low_factor,
+            high_factor,
+            with_cpm=False,
+            deadline=deadline,
         ).program_ends
         for driver in drivers
     }
@@ -628,7 +653,11 @@ def _runs_needed(p: float, confidence: float = CONFIDENCE) -> int:
 
 
 def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
-    compiled = compile_program(program)
+    # The plan's own levers: start windows (stability holds work no earlier than approved, a
+    # manual edit pins a task, a variant caps finishes) and the capacity reserve of variant B.
+    # Plan A has none, so its draws are released exactly as before.
+    levers = plan_levers(program, plan)
+    compiled = compile_program(program, extra_lo=levers.extra_lo, extra_hi=levers.extra_hi)
     axis = compiled.axis
     tasks = {task.id: task for task in program.tasks}
     rows = {row.task_id: row for row in plan.tasks}
@@ -636,14 +665,20 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
     needs, unbound = _needs(tasks, rows)
     targets: dict[str, int] = {}
     hard_targets: dict[str, int] = {}
+    project_deadline = {project.id: project.deadline for project in program.projects}
+    dates = lateness_targets(program)
     for task in program.tasks:
         if task.status is TaskStatus.DONE:
             continue
-        target = task.hard_finish or task.due_date
+        # The date lateness counts from: the planned one when there is one (``planner.lateness_targets``).
+        target, _hard = dates[task.id]
         if target is not None:
             targets[task.id] = axis.boundary_after(target)
-        if task.hard_finish is not None:
-            hard_targets[task.id] = axis.boundary_after(task.hard_finish)
+        # Every directive date the plan meets: the task's own and the deadline of its OKR,
+        # which the compiler puts on every task of the OKR.
+        bounds = [day for day in (task.hard_finish, project_deadline.get(task.project_id)) if day is not None]
+        if bounds:
+            hard_targets[task.id] = axis.boundary_after(min(bounds))
     lower = {task_id: window.lo for task_id, window in compiled.windows.items()}
     base = {task_id: _planned_duration(task, rows.get(task_id), compiled) for task_id, task in tasks.items()}
     stand = {
@@ -661,7 +696,10 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
         lower=lower,
         targets=targets,
         hard_targets=hard_targets,
-        template={rid: list(days) for rid, days in compiled.availability.items()},
+        template={
+            rid: _reserved(program, rid, days, levers.capacity_scale)
+            for rid, days in compiled.availability.items()
+        },
         horizon=len(axis),
         history={
             row.task_id: (row.start_index, row.end_index)
@@ -678,6 +716,15 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
         ],
     )
     return model, unbound
+
+
+def _reserved(program: OKRProgram, resource_id: str, days: list[int], scale: dict[str, float]) -> list[int]:
+    """Daily units the draws may use: availability, cut to the capacity a variant reserve leaves."""
+    if resource_id not in scale:
+        return list(days)
+    capacity = next(item.capacity_units for item in program.resources if item.id == resource_id)
+    cap = max(1, int(capacity * scale[resource_id]))
+    return [min(cap, units) for units in days]
 
 
 def _links(
@@ -732,11 +779,15 @@ def _run(
     high_factor: float,
     *,
     with_cpm: bool,
+    deadline: tuple[float, float] | None = None,
 ) -> _Runs:
+    """``runs`` draws; ``deadline`` (monotonic time, limit in seconds) stops them with ``RiskTimeout``."""
     rng = random.Random(seed)
     out = _Runs()
     past = model.horizon + 1
     for _ in range(runs):
+        if deadline is not None and time.monotonic() > deadline[0]:
+            raise RiskTimeout(deadline[1])
         raw = _draw(rng, model, low_factor, high_factor)
         multiplier: dict[str, float] = defaultdict(lambda: 1.0)
         occurrence = _occurrence_draws(drivers, rng)
@@ -785,7 +836,15 @@ def _critical(model: _Model, placed: dict[str, int], durations: dict[str, int]) 
     """Zero-float work of one draw by the plan's rule (``planner._mark_critical``)."""
     active = {task_id for task_id in placed if model.tasks[task_id].status is not TaskStatus.DONE}
     spans = {task_id: durations[task_id] for task_id in active}
-    arcs = [arc for arc in _constraints(model.program, durations) if arc[0] in active and arc[1] in active]
+    # The links the scheme enforces (``_links``): links into the start of started work and from
+    # its actual start are not arcs between two draws, as in ``planner._mark_critical``.
+    arcs = [
+        (edge.src_task_id, edge.dst_task_id, offset + edge.lag_wd)
+        for edges in model.incoming.values()
+        for edge in edges
+        if edge.src_task_id in active and edge.dst_task_id in active
+        for offset in (_anchor_offset(edge.type, durations[edge.src_task_id], durations[edge.dst_task_id]),)
+    ]
     arcs.extend(_resource_links(model, placed, spans))
     lower = {task_id: placed[task_id] for task_id in active}
     upper = {task_id: model.upper[task_id] for task_id in active if task_id in model.upper}
@@ -932,8 +991,10 @@ def _place(model: _Model, durations: dict[str, int]) -> tuple[dict[str, int], st
     placed: dict[str, int] = {}
     horizon = model.horizon
     overrun = False
-    # Jobs already on each changeover stand: (start, end, state), kept sorted by start.
-    stands: dict[str, list[tuple[int, int, str]]] = defaultdict(list)
+    # Jobs already on each changeover stand: (start, end, state, task), kept sorted by start, and the
+    # changeover before each of them, over which the kernel books the job's resources as well.
+    stands: dict[str, list[tuple[int, int, str, str]]] = defaultdict(list)
+    leads: dict[str, int] = {}
     for task_id in model.order:
         duration = durations[task_id]
         if model.tasks[task_id].status is TaskStatus.DONE:
@@ -960,6 +1021,10 @@ def _place(model: _Model, durations: dict[str, int]) -> tuple[dict[str, int], st
         while start is not None and place is not None:
             later = _stand_conflict(model, stands[place[0]], place, start, duration)
             if later is None:
+                later = _changeover_hold(
+                    model, free, stands[place[0]], leads, place, task_id, start, duration
+                )
+            if later is None:
                 break
             start = _fit(free, model.needs[task_id], later, duration, horizon)
         if start is None:
@@ -970,7 +1035,8 @@ def _place(model: _Model, durations: dict[str, int]) -> tuple[dict[str, int], st
             for day in range(start, start + duration):
                 row[day] -= units
         if place is not None:
-            bisect.insort(stands[place[0]], (start, start + duration, place[1]))
+            _book_changeover(model, free, stands[place[0]], leads, place, task_id, start, duration)
+            bisect.insort(stands[place[0]], (start, start + duration, place[1], task_id))
         placed[task_id] = start
     if not _within_max_lags(model, placed, durations):
         return placed, "max_lag"
@@ -978,7 +1044,7 @@ def _place(model: _Model, durations: dict[str, int]) -> tuple[dict[str, int], st
 
 
 def _stand_conflict(
-    model: _Model, jobs: list[tuple[int, int, str]], place: tuple[str, str], start: int, duration: int
+    model: _Model, jobs: list[tuple[int, int, str, str]], place: tuple[str, str], start: int, duration: int
 ) -> int | None:
     """Next start worth trying when ``[start, start + duration)`` breaks the stand sequence.
 
@@ -990,7 +1056,7 @@ def _stand_conflict(
     end = start + duration
     previous: tuple[int, str] | None = None
     following: tuple[int, int, str] | None = None
-    for job_start, job_end, job_state in jobs:
+    for job_start, job_end, job_state, _job in jobs:
         if job_end <= start:
             previous = (job_end, job_state)
         elif job_start >= end:
@@ -1008,6 +1074,91 @@ def _stand_conflict(
         if options or end + gap > following[0]:
             options.append(following[1])
     return min(options) if options else None
+
+
+def _neighbours(
+    jobs: list[tuple[int, int, str, str]], start: int, end: int
+) -> tuple[tuple[int, int, str, str] | None, tuple[int, int, str, str] | None]:
+    """The job right before ``[start, end)`` on a stand and the job right after it."""
+    previous: tuple[int, int, str, str] | None = None
+    for job in jobs:
+        if job[1] <= start:
+            previous = job
+        elif job[0] >= end:
+            return previous, job
+    return previous, None
+
+
+def _lead(model: _Model, resource_id: str, from_state: str, to_state: str) -> int:
+    return 0 if from_state == to_state else model.setup.get((resource_id, from_state, to_state), 0)
+
+
+def _changeover_hold(
+    model: _Model,
+    free: dict[str, list[int]],
+    jobs: list[tuple[int, int, str, str]],
+    leads: dict[str, int],
+    place: tuple[str, str],
+    task_id: str,
+    start: int,
+    duration: int,
+) -> int | None:
+    """Next start worth trying when the changeovers of this slot cannot hold their resources.
+
+    The kernel books a job's resources over the changeover before it as well
+    (``compiler.changeover_leads``): the job's own, from the job before it, and,
+    when it goes in before a job placed already, that job's new changeover from
+    it. ``None`` means both fit. The stand itself is ``_stand_conflict``'s.
+    """
+    resource_id, state = place
+    previous, following = _neighbours(jobs, start, start + duration)
+    lead = _lead(model, resource_id, previous[2], state) if previous is not None else 0
+    for need, units in model.needs[task_id]:
+        row = free[need]
+        for day in range(start - lead, start):
+            if row[day] < units:
+                return day + lead + 1
+    if following is not None:
+        next_start, next_end, next_state, next_task = following
+        grown = _lead(model, resource_id, state, next_state)
+        for need, units in model.needs[next_task]:
+            row = free[need]
+            for day in range(next_start - grown, next_start - leads.get(next_task, 0)):
+                if row[day] < units:
+                    return next_end
+    return None
+
+
+def _book_changeover(
+    model: _Model,
+    free: dict[str, list[int]],
+    jobs: list[tuple[int, int, str, str]],
+    leads: dict[str, int],
+    place: tuple[str, str],
+    task_id: str,
+    start: int,
+    duration: int,
+) -> None:
+    """Book the changeover of a job placed at ``start``, and re-book the one of the job after it."""
+    resource_id, state = place
+    previous, following = _neighbours(jobs, start, start + duration)
+    lead = _lead(model, resource_id, previous[2], state) if previous is not None else 0
+    for need, units in model.needs[task_id]:
+        row = free[need]
+        for day in range(start - lead, start):
+            row[day] -= units
+    leads[task_id] = lead
+    if following is None:
+        return
+    next_start, _next_end, next_state, next_task = following
+    old, new = leads.get(next_task, 0), _lead(model, resource_id, state, next_state)
+    for need, units in model.needs[next_task]:
+        row = free[need]
+        for day in range(next_start - new, next_start - old):
+            row[day] -= units
+        for day in range(next_start - old, next_start - new):
+            row[day] += units
+    leads[next_task] = new
 
 
 def _within_max_lags(model: _Model, placed: dict[str, int], durations: dict[str, int]) -> bool:
@@ -1055,27 +1206,28 @@ def _occurrence_draws(drivers: list[RiskDriver], rng: random.Random) -> dict[str
 def _fit(
     free: dict[str, list[int]], needs: list[tuple[str, int]], earliest: int, duration: int, horizon: int
 ) -> int | None:
+    """Earliest start from ``earliest`` with every need free over ``[start, start + duration)``.
+
+    A start whose window holds a short day of one need is skipped past that day.
+    Each need keeps how far its days are known to be free, so no day is read twice
+    for one need: the search costs needs x horizon at most, not that times the duration.
+    """
     candidate = max(0, earliest)
     last = horizon - duration
+    clear = [candidate] * len(needs)  # per need: the days from the candidate up to this one are free
     while candidate <= last:
+        end = candidate + duration
         blocked = -1
-        for resource_id, units in needs:
+        for index, (resource_id, units) in enumerate(needs):
             row = free[resource_id]
-            for day in range(candidate, candidate + duration):
-                if row[day] < units:
-                    blocked = day
-                    break
+            day = max(clear[index], candidate)
+            while day < end and row[day] >= units:
+                day += 1
+            clear[index] = day
+            if day < end:
+                blocked = day
+                break
         if blocked < 0:
             return candidate
         candidate = blocked + 1
     return None
-
-
-def _constraints(program: OKRProgram, durations: dict[str, int]) -> list[tuple[str, str, int]]:
-    out: list[tuple[str, str, int]] = []
-    for edge in program.dependencies:
-        if not edge.hard:
-            continue
-        base = _anchor_offset(edge.type, durations[edge.src_task_id], durations[edge.dst_task_id])
-        out.append((edge.src_task_id, edge.dst_task_id, base + edge.lag_wd))
-    return out

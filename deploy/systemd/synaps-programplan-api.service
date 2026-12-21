@@ -1,0 +1,68 @@
+# Вычислительный HTTP SynAPS-ProgramPlan (/analyze, /solve, /check, /risk) как служба systemd.
+# Ничего не хранит. Установка — как у рабочего места, docs/admin-guide.md, раздел «Служба systemd».
+# Каждый расчёт идёт в отдельном процессе с потолком памяти SYNAPS_PROGRAMPLAN_MEMORY_MB.
+# Токены — в своём файле api-secrets.env: ключей подписи плана и журнала у сервиса нет, план он не подписывает.
+
+[Unit]
+Description=SynAPS-ProgramPlan computation service: analyze, solve, check, risk
+Documentation=https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/admin-guide.md
+After=network.target
+
+[Service]
+Type=exec
+User=synaps-programplan
+Group=synaps-programplan
+# Its own tokens (0600, root only). The signing keys stay with the workbench at the planner's desk.
+EnvironmentFile=/etc/synaps-programplan/api-secrets.env
+# A proxy on this host that adds no forwarding header and passes Host 127.0.0.1 looks local:
+# without tokens every request through it would be answered, so the service does not start that way.
+ExecStartPre=/bin/sh -c 'test -n "$${SYNAPS_PROGRAMPLAN_TOKENS}" || { echo "api-secrets.env does not set SYNAPS_PROGRAMPLAN_TOKENS" >&2; exit 1; }'
+Environment=SYNAPS_PROGRAMPLAN_MEMORY_MB=4096
+Environment=SYNAPS_PROGRAMPLAN_MAX_JOBS=2
+Environment=SYNAPS_PROGRAMPLAN_RATE_PER_MIN=60
+# The body is read before the job slot is checked: concurrency is capped here as well as on the proxy.
+ExecStart=/opt/synaps-programplan/bin/python -m uvicorn synaps_programplan.api:app \
+    --host 127.0.0.1 --port 8000 --limit-concurrency 8 --no-server-header --log-level warning
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateMounts=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+# The child of each computation lowers its own address-space limit (setrlimit): @resources stays allowed.
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+DevicePolicy=closed
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=12G
+TasksMax=512
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

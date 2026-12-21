@@ -1,0 +1,41 @@
+{
+ "measured_on": "2026-12-21",
+ "kernel_commit": "d4837ab395170f786fae40791ceda9fc4c9b191d",
+ "host": {
+  "platform": "Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39",
+  "python": "3.12.3"
+ },
+ "time_limit_s": 8,
+ "seed": 7,
+ "tasks": 112,
+ "variants": {
+  "count": 5,
+  "seconds": 30.3,
+  "claims": {
+   "A": "OPTIMAL",
+   "B": "FEASIBLE",
+   "C": "FEASIBLE",
+   "D": "FEASIBLE",
+   "P": "OPTIMAL"
+  }
+ },
+ "replan": {
+  "task": "okr1.TZ.1",
+  "shift_wd": 5,
+  "moved_to": "2026-12-21",
+  "claim": "OPTIMAL",
+  "ok": true,
+  "seconds": 1.1,
+  "moved": {
+   "tasks": 112,
+   "moved": 77,
+   "pinned": 1,
+   "downstream": 39,
+   "resource": 37,
+   "other": 0,
+   "weighted_shift_wd": 71526,
+   "stand_order_changes": 0,
+   "frozen_moved": 0
+  }
+ }
+}

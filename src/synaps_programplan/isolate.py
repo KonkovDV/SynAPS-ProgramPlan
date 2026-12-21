@@ -59,6 +59,10 @@ _TIME_LIMIT = b"T"
 _to_parent: Connection[bytes, bytes] | None = None
 
 
+class ComputeFailed(RuntimeError):
+    """The job raised an exception in the child; its text is for the service log, not a client."""
+
+
 class ComputeTimeout(TimeoutError):
     """The child passed its time limit, ``limit_s`` seconds after it started."""
 
@@ -110,8 +114,8 @@ def run_isolated(
     ``functools.partial`` of one), so the child can import it. Raises
     ``MemoryError`` when the child passes ``memory_mb``, ``ComputeTimeout``
     after ``timeout_s`` or the shorter limit the job set with ``limit_time``,
-    ``ValueError`` when the job raised one and ``RuntimeError`` for any other
-    failure of the child.
+    ``ValueError`` when the job raised one, ``ComputeFailed`` when it raised
+    anything else and ``RuntimeError`` when the child ended without a result.
     """
     if memory_mb < 1:
         raise ValueError("memory_mb must be at least 1")
@@ -174,7 +178,7 @@ def run_isolated(
         failure = json.loads(raw)
         if failure.get("value_error"):
             raise ValueError(str(failure.get("message", "")))
-        raise RuntimeError(str(failure.get("message", "")))
+        raise ComputeFailed(str(failure.get("message", "")))
     if process.exitcode == OUT_OF_MEMORY_EXIT:
         raise MemoryError(f"compute process exceeded {memory_mb} MiB")
     if process.exitcode not in (0, None):

@@ -105,7 +105,13 @@ def proxy_principal(secret_header: str | None, user: str | None, role: str | Non
     answers 401.
     """
     expected = os.environ.get(PROXY_SECRET_ENV)
-    if not expected or not secret_header or not hmac.compare_digest(expected, secret_header):
+    # Bytes, not str: compare_digest refuses non-ASCII text with TypeError, and a header in
+    # another script must be a rejection (401), not a crash (500).
+    if (
+        not expected
+        or not secret_header
+        or not hmac.compare_digest(expected.encode("utf-8"), secret_header.encode("utf-8", "surrogateescape"))
+    ):
         return None
     if not user or not role:
         return None

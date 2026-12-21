@@ -6,6 +6,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -28,10 +30,13 @@ def test_a_hand_edited_test_count_is_reported() -> None:
     assert gaps
 
 
-def test_show_directory_matches_the_evidence_record() -> None:
+def test_show_directory_matches_the_evidence_record(monkeypatch: pytest.MonkeyPatch) -> None:
     demo = ROOT / "out" / "demo"
     if not demo.is_dir():
         return
+    # The README command builds the show without a plan key: its plans are compared unsigned,
+    # also in the run where every other plan is signed (make check after make demo).
+    monkeypatch.delenv("SYNAPS_PROGRAMPLAN_PLAN_KEY", raising=False)
     module = _script()
     evidence = json.loads((ROOT / "evidence.json").read_text(encoding="utf-8"))
     assert module.demo_record(demo) == evidence["demo"]

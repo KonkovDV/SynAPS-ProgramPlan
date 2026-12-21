@@ -69,17 +69,18 @@ def test_max_lag_from_finished_work_drops_a_late_successor() -> None:
 
     prog = program(
         [
+            # Finished on the Friday before the status date: actual dates are never in the future.
             task(
                 "a",
                 3,
                 status=TaskStatus.DONE,
-                actual_start=date(2026, 10, 5),
-                actual_finish=date(2026, 10, 7),
+                actual_start=date(2026, 9, 30),
+                actual_finish=date(2026, 10, 2),
             ),
             task("c", 1),
             task("b", 1),
         ],
-        [dep("a", "b", lag=0, max_lag_wd=0), dep("c", "b")],
+        [dep("a", "b", lag=0, max_lag_wd=3), dep("c", "b")],
         risk_drivers=[
             RiskDriver(id="R", name="stretch", probability=1, low=8, mode=8, high=8, task_ids=["c"])
         ],

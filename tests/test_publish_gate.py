@@ -75,6 +75,10 @@ def test_report_export_and_cli_check_do_not_publish_unaccepted_dates(tmp_path: P
     exported = tmp_path / "out.xml"
     assert main(["export", str(program_path), str(plan_path), "--out", str(exported)]) == 1
     assert not exported.exists()
+    # risk answers like check and export: no accepted plan is 1, an input error would be 2.
+    risk_out = tmp_path / "risk.json"
+    assert main(["risk", str(program_path), str(plan_path), "--runs", "5", "--out", str(risk_out)]) == 1
+    assert not risk_out.exists()
     payload = report_data(loaded, [rejected], analysis=None)
     assert payload["scenarios"][0]["ok"] is False
     assert "tasks" not in payload["scenarios"][0]

@@ -4,8 +4,7 @@ on:
   push:
   pull_request:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -13,7 +12,11 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: Tests, documents and site (Python 3.12)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,29 +39,68 @@ jobs:
           SYNAPS_PROGRAMPLAN_TEST_PLAN_KEY: ci-signing-check
       - run: python scripts/build_evidence.py --check
       - run: python scripts/lint_claims.py
+      - run: python scripts/check_links.py
       - run: python scripts/build_site.py _site
       - run: ruff check src tests scripts
       - run: ruff format --check src tests scripts
       - run: mypy src
 
-  test-py311:
-    # Системный Python в Astra Linux SE 1.8 - 3.11. Ядро SynAPS в метаданных требует 3.12,
-    # поэтому проверка версии отключена, а constraints-py311.txt держит NumPy и pandas
-    # на выпусках с колёсами для 3.11.
-    runs-on: ubuntu-latest
+  test-other-python:
+    name: Tests on Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The system Python of Astra Linux SE 1.8 and RED OS 8. The kernel's metadata asks for 3.12,
+          # so the version check is off and constraints-py311.txt keeps NumPy and pandas on releases
+          # with wheels for 3.11.
+          - python: "3.11"
+            pip_flags: --ignore-requires-python -c constraints-py311.txt
+          - python: "3.13"
+            pip_flags: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
       - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
           java-version: "17"
-      - name: Install on Python 3.11
+      - name: Install on Python ${{ matrix.python }}
+        env:
+          PIP_FLAGS: ${{ matrix.pip_flags }}
         run: |
-          pip install --ignore-requires-python -c constraints-py311.txt -e ".[dev,mpp]"
+          # shellcheck disable=SC2086 # the flags are words
+          pip install $PIP_FLAGS -e ".[dev,mpp]"
       - run: python -m pytest tests -q
       - run: mypy src
+
+  image:
+    # The delivery path: the offline wheelhouse, the image on Astra Linux SE 1.8 installed from it
+    # against requirements-hashed.txt, and the demonstration in that image with no network, a
+    # read-only root, no capabilities and uid 10001, compared with evidence.json.
+    name: Container image on Astra Linux SE 1.8, offline and read-only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # The kernel wheel is built from the pinned commit and must come out byte for byte as committed;
+      # every wheel from PyPI must carry a committed hash too.
+      - name: Offline wheelhouse for Linux and Python 3.11, every hash already in requirements-hashed.txt
+        run: python scripts/fetch_wheelhouse.py --target linux-cp311 --check
+      - run: docker build --tag synaps-programplan:ci .
+      - run: make image-smoke IMAGE=synaps-programplan:ci

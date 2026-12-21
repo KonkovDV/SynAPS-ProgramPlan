@@ -37,6 +37,11 @@ from typing import IO, Any
 
 GENESIS = "0" * 64
 ACTIONS = ("accept", "reject", "check", "repair")
+# Notes of a check without the journal key.
+SIGNATURES_NOT_CHECKED = "signatures not checked: the journal is signed and no key was given"
+AUTHENTICITY_NOT_CHECKED = (
+    "authenticity not checked: no journal key was given, and a journal rewritten whole verifies too"
+)
 NOT_WITNESSED = "last record not yet witnessed: the writer stopped before it updated the head witness"
 
 
@@ -124,6 +129,17 @@ def _shared(path: Path) -> Iterator[None]:
         yield
 
 
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """A JSON object whose keys are all different: with a repeated key, ``grep`` and a reader
+    see the first value while the parser keeps the last one."""
+    record: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in record:
+            raise ValueError(f"key {key!r} appears twice")
+        record[key] = value
+    return record
+
+
 def _parse(data: bytes, name: str) -> list[dict[str, Any]]:
     """Records of a journal file. Only a newline ends a record: a reason may hold U+2028."""
     try:
@@ -135,9 +151,11 @@ def _parse(data: bytes, name: str) -> list[dict[str, Any]]:
         if not line.strip():
             continue
         try:
-            record = json.loads(line)
+            record = json.loads(line, object_pairs_hook=_unique_keys)
         except json.JSONDecodeError as exc:
             raise ValueError(f"{name} line {number}: not a JSON record ({exc.msg})") from exc
+        except ValueError as exc:
+            raise ValueError(f"{name} line {number}: {exc}") from exc
         if not isinstance(record, dict):
             raise ValueError(f"{name} line {number}: a journal record must be a JSON object")
         records.append(record)
@@ -366,8 +384,10 @@ def verify_journal(path: Path, *, anchor: str | None = None, key: str | None = N
         return check
     if anchor is not None and anchor != _head(records, len(records)):
         return JournalCheck(False, len(records), None, "external anchor does not match the last record")
-    if signing_key is None and _signed(records, witness):
-        unchecked = "signatures not checked: the journal is signed and no key was given"
+    if signing_key is None:
+        # Without a key the chain proves only that the file agrees with itself: whoever rewrites
+        # it whole, or strips the signatures of a signed one, writes a chain that agrees too.
+        unchecked = SIGNATURES_NOT_CHECKED if _signed(records, witness) else AUTHENTICITY_NOT_CHECKED
         return JournalCheck(True, check.records, note="; ".join(filter(None, [check.note, unchecked])))
     return check
 

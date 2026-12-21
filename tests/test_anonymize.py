@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -286,7 +287,12 @@ def test_the_key_is_written_only_on_request_and_reads_the_copy_back(tmp_path: Pa
     assert main([str(source), "--shift-days", "7", "--out", str(target)]) == 0
     # Without --key-out nothing but the copy is written.
     assert sorted(path.name for path in tmp_path.iterdir()) == ["out.json", "program.json"]
+    key.parent.mkdir()
+    key.write_text("old", encoding="utf-8")
+    key.chmod(0o644)
     assert main([str(source), "--shift-days", "7", "--out", str(target), "--key-out", str(key)]) == 0
+    if os.name == "posix":
+        assert key.stat().st_mode & 0o777 == 0o600  # the key undoes the copy: its owner only
     text = target.read_text(encoding="utf-8")
     assert secret not in text
     copy = json.loads(text)

@@ -31,7 +31,7 @@ from synaps_programplan.edits import check_moves, repair_with_moves
 from synaps_programplan.evidence import fingerprint
 from synaps_programplan.explanations import attach_counterfactuals, explain, infeasibility_witness
 from synaps_programplan.io import file_sha256, load_plan, load_program, save_plan, save_program
-from synaps_programplan.io.excel import read_excel, write_template
+from synaps_programplan.io.excel import TEMPLATE_SHEETS, read_excel, write_template
 from synaps_programplan.io.mpp import read_mpp
 from synaps_programplan.io.mspdi import ImportReport, read_mspdi, write_plan_mspdi
 from synaps_programplan.io.plan_excel import write_plan_excel
@@ -40,8 +40,8 @@ from synaps_programplan.journal import read_journal, verify_journal
 from synaps_programplan.merge import merge_projects, read_aliases_csv, read_links_csv
 from synaps_programplan.model import OKRProgram, Provenance, ProvenanceKind
 from synaps_programplan.montecarlo import DEFAULT_RUNS, RiskResult, simulate
-from synaps_programplan.planner import SolveConfig, plan
-from synaps_programplan.publish import attestation_error, require_attestation
+from synaps_programplan.planner import MAX_SEED, SolveConfig, plan
+from synaps_programplan.publish import attestation_error
 from synaps_programplan.report import build_report
 from synaps_programplan.result import PlanResult, Severity
 from synaps_programplan.scenarios import WhatIf, compare, program_for_plan, run_scenarios
@@ -98,7 +98,7 @@ def _config(args: argparse.Namespace) -> SolveConfig:
 def _solve_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--solver", choices=["cpsat", "greedy"], default="cpsat")
     parser.add_argument("--time-limit", type=int, default=20)
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--seed", type=_seed, default=42)
     parser.add_argument("--objective", choices=["finish", "due", "stability"], default="finish")
     parser.add_argument("--edge-mode", choices=["native", "windows"], default="native")
 
@@ -220,7 +220,7 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 def cmd_template(args: argparse.Namespace) -> int:
     write_template(args.out)
-    _print({"out": str(args.out), "sheets": 10})
+    _print({"out": str(args.out), "sheets": len(TEMPLATE_SHEETS)})
     return 0
 
 
@@ -300,6 +300,12 @@ def cmd_check(args: argparse.Namespace) -> int:
 def cmd_replan(args: argparse.Namespace) -> int:
     program = load_program(args.program)
     base = load_plan(args.plan)
+    # The edited plan keeps the dates of this one: like check and export, a plan the gate refuses is
+    # "no accepted plan" (1), whatever the outcome stored in it says.
+    rejected = attestation_error(program, base)
+    if rejected:
+        _print({"error": rejected})
+        return 1
     moves = _moves(args.moves)
     unknown = sorted(set(moves) - {row.task_id for row in base.tasks})
     if unknown:
@@ -563,6 +569,12 @@ def cmd_export(args: argparse.Namespace) -> int:
 def cmd_repair(args: argparse.Namespace) -> int:
     program = load_program(args.program)
     previous = load_plan(args.plan)
+    # Its dates become the actual dates and the baseline of the new program: a plan the gate refuses
+    # (edited, unsigned where plans are signed, or of another program) must not become history.
+    rejected = attestation_error(program, previous)
+    if rejected:
+        _print({"error": rejected})
+        return 1
     rolled = roll_forward(program, previous, args.status_date, freeze_wd=args.freeze_wd)
     disruption = Disruption(
         delay_wd=dict(_pair(item) for item in args.delay),
@@ -593,7 +605,11 @@ def _unavailable(text: str) -> tuple[str, date, date]:
 def cmd_risk(args: argparse.Namespace) -> int:
     program = load_program(args.program)
     accepted = load_plan(args.plan)
-    require_attestation(program, accepted)
+    # Like check and export: a plan the gate refuses is "no accepted plan" (1), not an input error (2).
+    rejected = attestation_error(program, accepted)
+    if rejected:
+        _print({"error": rejected})
+        return 1
     report = simulate(program, accepted, runs=args.runs, seed=args.seed)
     payload = report.as_dict()
     if args.out:
@@ -711,6 +727,17 @@ def cmd_version(_: argparse.Namespace) -> int:
 _RISK_RUNS_HELP = f"раздел риска: число выборок, обычно {DEFAULT_RUNS}; по умолчанию 0 — без раздела"
 
 
+def _seed(text: str) -> int:
+    """A seed for CP-SAT and the risk draws: a whole number from 0 to 2^31 - 1."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if not 0 <= value <= MAX_SEED:
+        raise argparse.ArgumentTypeError(f"{value} is outside 0..{MAX_SEED}")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="SynAPS-ProgramPlan", description="SynAPS-ProgramPlan: сводный план программы ОКР"
@@ -721,7 +748,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("synth", help="сгенерировать синтетическую программу")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--projects", type=int, default=4)
-    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--seed", type=_seed, default=7)
     p.add_argument("--slack", type=float, default=1.8)
     p.add_argument("--infeasible", action="store_true")
     p.set_defaults(func=cmd_synth)
@@ -849,7 +876,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--witness", type=Path)
     p.add_argument("--risk-runs", type=int, default=0, help=_RISK_RUNS_HELP)
     p.add_argument("--risk-scenario", help="вариант для раздела риска (по умолчанию первый принятый)")
-    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--seed", type=_seed, default=42)
     p.add_argument("--out", type=Path, required=True)
     p.set_defaults(func=cmd_report)
 
@@ -877,7 +904,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--runs", type=int, default=DEFAULT_RUNS, help=f"число выборок (по умолчанию {DEFAULT_RUNS})"
     )
-    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--seed", type=_seed, default=42)
     p.add_argument("--out", type=Path, help="сохранить результат в JSON")
     p.add_argument("--brief", action="store_true", help="без индекса критичности по каждой работе")
     p.set_defaults(func=cmd_risk)
@@ -885,7 +912,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("demo", help="демонстрация одной командой")
     p.add_argument("--out-dir", type=Path, default=Path("out/demo"))
     p.add_argument("--projects", type=int, default=4)
-    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--seed", type=_seed, default=7)
     p.add_argument("--time-limit", type=int, default=10)
     p.add_argument("--counterfactuals", type=int, default=3)
     p.add_argument(

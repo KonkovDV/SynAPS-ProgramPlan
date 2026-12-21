@@ -1,0 +1,77 @@
+# Рабочее место SynAPS-ProgramPlan как служба systemd (Astra Linux SE 1.8, РЕД ОС 8 и 7.3).
+# Установка и настройка: docs/admin-guide.md, раздел «Служба systemd».
+#
+#   install -m 0644 synaps-programplan-workbench.service /etc/systemd/system/
+#   install -d -m 0755 /etc/synaps-programplan
+#   install -m 0644 workbench.conf /etc/synaps-programplan/
+#   install -m 0600 secrets.env.example /etc/synaps-programplan/secrets.env   # и заполнить: без
+#   токенов или секрета прокси и без ключа журнала служба не запускается
+#   systemctl daemon-reload && systemctl enable --now synaps-programplan-workbench
+#
+# Служба слушает только адрес петли; TLS и корпоративный вход делает обратный прокси контура.
+
+[Unit]
+Description=SynAPS-ProgramPlan workbench: consolidated R&D programme plan
+Documentation=https://github.com/KonkovDV/SynAPS-ProgramPlan/blob/main/docs/admin-guide.md
+After=network.target
+
+[Service]
+Type=exec
+User=synaps-programplan
+Group=synaps-programplan
+# Paths and the address (0644), then the tokens, the proxy secret and the keys (0600, root only).
+EnvironmentFile=/etc/synaps-programplan/workbench.conf
+EnvironmentFile=/etc/synaps-programplan/secrets.env
+# Without tokens or the proxy secret every request from loopback is the local planner, and behind
+# a proxy on this host every request comes from loopback. Without the journal key the journal
+# proves only that it agrees with itself. The service does not start either way.
+ExecStartPre=/bin/sh -c 'test -n "$${SYNAPS_PROGRAMPLAN_TOKENS}$${SYNAPS_PROGRAMPLAN_PROXY_SECRET}" || { echo "secrets.env sets neither SYNAPS_PROGRAMPLAN_TOKENS nor SYNAPS_PROGRAMPLAN_PROXY_SECRET" >&2; exit 1; }; test -n "$${SYNAPS_PROGRAMPLAN_JOURNAL_KEY}" || { echo "secrets.env does not set SYNAPS_PROGRAMPLAN_JOURNAL_KEY" >&2; exit 1; }'
+StateDirectory=synaps-programplan
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/synaps-programplan
+ExecStart=/opt/synaps-programplan/bin/SynAPS-ProgramPlan serve ${PROGRAM} $PLANS \
+    --journal ${JOURNAL} --save-dir ${SAVE_DIR} --host ${HOST} --port ${PORT} $EXTRA_ARGS
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# The workbench writes only its state directory: the journal, its seal and the edited variants.
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateMounts=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+DevicePolicy=closed
+IPAddressDeny=any
+IPAddressAllow=localhost
+# A replan is one CP-SAT solve in this process; the cap stops a runaway program, not a normal one.
+MemoryMax=8G
+TasksMax=512
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

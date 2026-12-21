@@ -11,12 +11,16 @@ python -m pip install -e ".[dev,mpp]"   # mpp — чтение MPP через MP
 ## <a id="before-a-pull-request"></a>Перед отправкой pull request
 
 ```bash
+make check   # или по отдельности:
 python -m pytest tests -q
 python scripts/build_evidence.py --check
 python scripts/lint_claims.py
+python scripts/check_links.py
 ruff check src tests scripts && ruff format --check src tests scripts
 mypy src
 ```
+
+`make hooks` включает проверку цифр, запрещённых формулировок и ссылок перед каждым `git push`. Изменения поставки (`Dockerfile`, `deploy/`, `requirements*`) проверяют ещё `make wheelhouse os-check image image-smoke` на машине с Docker. Короткие правила репозитория — в [`AGENTS.md`](AGENTS.md).
 
 ## <a id="conventions"></a>Соглашения
 

@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 from ortools.sat.python import cp_model
 
-from synaps_programplan.compiler import Compiled
+from synaps_programplan.compiler import Compiled, changeover_leads
 from synaps_programplan.model import OKRProgram
 
 
@@ -53,10 +53,12 @@ def bind_exact(
     demands = {
         task_id: tasks[task_id].demands_for(compiled.selected_mode.get(task_id)) for task_id in positions
     }
+    # A job on a changeover stand holds its resources over the changeover before it too.
+    leads = changeover_leads(compiled, positions)
     for task_id, (start, end) in positions.items():
         for demand in demands[task_id]:
             if demand.resource_id is not None:
-                for day in range(max(0, start), min(horizon, end)):
+                for day in range(max(0, start - leads.get(task_id, 0)), min(horizon, end)):
                     free[demand.resource_id][day] -= demand.units
 
     items: list[tuple[str, str, int, int, int]] = []
@@ -64,6 +66,7 @@ def bind_exact(
     for task_id, (start, end) in sorted(positions.items()):
         if end <= start:
             continue
+        start -= leads.get(task_id, 0)
         # One person per skill and task (``TaskPlan.bound``): two demands for the same
         # skill are one item, as the checker books both on the person it names.
         needed: dict[str, int] = defaultdict(int)

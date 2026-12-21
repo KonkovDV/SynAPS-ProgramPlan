@@ -767,13 +767,20 @@ def _resources(
     demanded_skills = sorted(
         {d.skill_id for t in program.tasks for d in t.all_demands() if d.skill_id is not None}
     )
+    # Holders of each skill in one pass: looking every skill up in every resource's list costs
+    # skills x resources x skills per resource, minutes on a program of thousands of skills.
+    holders: dict[str, list[str]] = defaultdict(list)
+    for resource in program.resources:
+        for skill_id in set(resource.skills):
+            holders[skill_id].append(resource.id)
+    units_of = {resource.id: resource.capacity_units for resource in program.resources}
     for skill_id in demanded_skills:
-        members = sorted(r.id for r in program.resources if skill_id in r.skills)
+        members = sorted(holders.get(skill_id, []))
         skill_members[skill_id] = members
         if not members:
             continue
         skill_aux[skill_id] = sid("skill", skill_id)
-        pool = sum(r.capacity_units for r in program.resources if r.id in members)
+        pool = sum(units_of[member] for member in members)
         aux.append(
             AuxiliaryResource(
                 id=skill_aux[skill_id],
@@ -832,6 +839,30 @@ def _stand_layout(
     return placement, matrix
 
 
+def changeover_leads(compiled: Compiled, positions: dict[str, tuple[int, int]]) -> dict[str, int]:
+    """Working days of changeover right before each job on a changeover stand.
+
+    The kernel runs such a stand as one machine and books every resource of a
+    job over ``[start - changeover, end)``: the changeover from the state of the
+    job before it on that stand. A job with no job before it, or after one in the
+    same state, has none and is left out.
+    """
+    jobs: dict[str, list[tuple[int, str]]] = defaultdict(list)
+    for task_id, (resource_id, _state) in compiled.stand_task.items():
+        span = positions.get(task_id)
+        if span is not None and span[1] > span[0]:
+            jobs[resource_id].append((span[0], task_id))
+    leads: dict[str, int] = {}
+    for resource_id, sequence in jobs.items():
+        sequence.sort()
+        for (_start, previous), (_next, task_id) in zip(sequence, sequence[1:], strict=False):
+            states = (compiled.stand_task[previous][1], compiled.stand_task[task_id][1])
+            gap = 0 if states[0] == states[1] else compiled.changeover_wd.get((resource_id, *states), 0)
+            if gap > 0:
+                leads[task_id] = gap
+    return leads
+
+
 def _stand_centers(placement: dict[str, tuple[str, str]]) -> list[WorkCenter]:
     return [
         WorkCenter(id=sid("wc", "stand", resource_id), code=f"stand:{resource_id}", capability_group="stand")
@@ -866,12 +897,17 @@ def _kernel_modes(task: Task, largest: dict[str, int]) -> list[KernelMode]:
         return []
     out: list[KernelMode] = []
     for mode in staffable_modes(task, largest) or task.modes:
-        requirements: list[KernelDemand] = []
+        # Two demands on one resource or skill are one requirement of their sum, as for a task
+        # without modes (``_resources``) and in ``_mode_demand``.
+        units: dict[UUID, int] = {}
         for demand in mode.demands:
             aux_id = (
                 sid("res", demand.resource_id) if demand.resource_id else sid("skill", demand.skill_id or "")
             )
-            requirements.append(KernelDemand(aux_resource_id=aux_id, quantity_needed=demand.units))
+            units[aux_id] = units.get(aux_id, 0) + demand.units
+        requirements = [
+            KernelDemand(aux_resource_id=aux_id, quantity_needed=count) for aux_id, count in units.items()
+        ]
         out.append(KernelMode(code=mode.code, duration_min=mode.duration_wd, requirements=requirements))
     return out
 
@@ -894,7 +930,7 @@ def _mode_demand(
                     if demand.resource_id
                     else sid("skill", demand.skill_id or "")
                 )
-                bucket[aux_id] = demand.units
+                bucket[aux_id] = bucket.get(aux_id, 0) + demand.units
             out[task_id][mode.code] = bucket
     return out
 

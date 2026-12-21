@@ -18,6 +18,8 @@
 
 A consolidated schedule for a programme of development projects. Several projects, shared people and test stands, links and deadlines come together in one plan, and that plan is checked twice. Every moved task carries a reason. Every milestone carries a measure of how likely it is to slip.
 
+For ОДК (United Engine Corporation): what the system gives for each requirement of request №1, what proves it today, what the pilot will show and how it compares with world practice in programme scheduling — in [`docs/customer-value.md`](docs/customer-value.md) (Russian).
+
 ## What it is for
 
 When a programme is kept as a set of separate project plans, the consolidated schedule is assembled by hand. That takes days, and a clash over a shared stand usually appears only after the plans have been merged. Showing that a mandated deadline cannot be met, and naming the requirements that conflict, is hardly possible in that process. After any edit it is unclear why everything else moved.
@@ -55,10 +57,10 @@ The scheduler has been measured on the public sets used by research groups and s
 | PSPLIB j30, 30 activities | 480 | All 480 plans accepted. On 476 the duration equals the known optimum; optimality is proved for 472. Mean gap to the optimum 0.013%, mean time 0.21 s |
 | PSPLIB j60, 60 activities | 480 | All 480 plans accepted, optimality proved for 405. 414 match the best known solution, mean gap 0.78%, mean time 1.49 s |
 | PSPLIB j120, 120 activities | 600 | All 600 plans accepted, optimality proved for 257. 260 match the best known solution, mean gap 4.80%, mean time 7.34 s |
-| RCPSP/max j10, j20, j30 | 810 | Start-to-start links, minimum and maximum lags. Every instance known to be infeasible is proved infeasible. Known optima match on every instance except one |
+| RCPSP/max j10, j20, j30 | 810 | Start-to-start links, minimum and maximum lags. Every infeasible instance is recognised with a proof. Known optima (Schutt et al., 2013) are matched on all j10 and j20 instances and on 176 of 180 j30 instances; no `OPTIMAL` verdict is false |
 | Study programmes | 3 sizes | Load test of 18.12.2026 with people named. CP-SAT accepts a plan for 16 and 32 projects (784 and 1,568 activities, 3.5 and 4.9 min); for 64 projects (3,136 activities) it finds none within the limit. The greedy dispatcher builds no plan on these programmes |
 
-Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 503.
+Runs use a 10 s solver limit per instance (60 s per solver call for the study programmes), one thread and a fixed random seed. Commands and the full tables are in [`docs/quality-assurance.md`](docs/quality-assurance.md). Automated tests: 587.
 
 ## What the programme manager gets
 
@@ -100,7 +102,7 @@ Every verdict and every violation code is in [`docs/reference-codes.md`](docs/re
 
 ## Try it
 
-Python 3.11 or newer. The commands below are for 3.12 and newer. On 3.11 (the system Python of Astra Linux SE 1.8 and RED OS 8; on RED OS 7.3 the `python3.11` package) install from a clone with `pip install --ignore-requires-python -c constraints-py311.txt -e ".[api]"`, or offline from the wheelhouse. Why the flag is needed and how to install in a closed network is in the [administrator's guide](docs/admin-guide.md#python-на-astra-linux-и-ред-ос) (Russian).
+Python 3.11 or newer. The commands below are for 3.12 and newer. On 3.11 (the system Python of Astra Linux SE 1.8 and RED OS 8; on RED OS 7.3 the `python3.11` package) install from a clone with `pip install --ignore-requires-python -c constraints-py311.txt -e ".[api]"`, or offline from the wheelhouse. Why the flag is needed and how to install in a closed network is in the [administrator's guide](docs/admin-guide.md#python-на-astra-linux-и-ред-ос) (Russian). The offline install is checked on Astra Linux SE 1.8.7, RED OS 8.0.3 and 7.3.7 in containers from the vendors' base images ([record](benchmarks/os_install.json)); a container image on Astra Linux SE 1.8 and systemd units come with the delivery.
 
 ```text
 pip install "SynAPS-ProgramPlan[api] @ git+https://github.com/KonkovDV/SynAPS-ProgramPlan.git"
@@ -109,7 +111,7 @@ SynAPS-ProgramPlan doctor --demo out/demo
 SynAPS-ProgramPlan serve out/demo/program.json out/demo/plan_A.json out/demo/plan_D.json --journal out/demo/decisions.jsonl --risk-runs 1000 --seed 7
 ```
 
-`demo` builds the demonstration in the next section. `doctor` computes nothing: it checks the install and matches every built plan against the programme by hash. Exit code 0 means the machine is ready. `serve` opens the planner's desk at `http://127.0.0.1:8765/`. It is the same report, and from it you edit the plan, reschedule, record a decision and keep the journal. `--seed 7` is the seed `demo` uses for the risk samples, so the desk shows the same P80 as the report, to the day. Another seed moves P80 by a few working days, within the 95% confidence interval the report prints next to it.
+`demo` builds the demonstration in the next section. `doctor` computes nothing: it checks the install and matches every built plan against the programme by hash. Exit code 0 means the machine is ready. `serve` opens the planner's desk at `http://127.0.0.1:8765/`. It is the same report, and from it you edit the plan, reschedule, record a decision and keep the journal. `--seed 7` is the seed `demo` uses for the risk samples, so the desk shows the same P80 as the report, to the day. Another seed moves P80 by a few working days, usually within the 95% confidence interval the report prints next to it.
 
 ## Demonstration
 
@@ -124,7 +126,7 @@ The command above writes `out/demo` (the directory is not in git):
 
 The same build is on the [project site](https://konkovdv.github.io/SynAPS-ProgramPlan/#demo) (in Russian): both reports open in a browser and the MS Project and Excel exports download, with nothing to install.
 
-Open both HTML files before the meeting. The order of the screens and the MS Project round trip are in the [demonstration script](docs/acceptance/demo-script.md) (Russian). Installing on the customer's machine, offline included, checking it, and what to do if something fails are in the [stand guide](docs/acceptance/demo-stand.md) (Russian). Running the command again with a different time limit, or on a machine of different speed, may produce a different plan: keep the files built by this command.
+Open both HTML files before the meeting. The order of the screens and the MS Project round trip are in the [demonstration script](docs/acceptance/demo-script.md) (Russian). Installing on the customer's machine, offline included, checking it, and what to do if something fails are in the [stand guide](docs/acceptance/demo-stand.md) (Russian). Running the command again with a different time limit gives a different plan. A machine of different speed gives the same plan as long as the solver stops on its deterministic time rather than on the wall-clock safety: on Astra Linux and RED OS all seven plans matched by hash. Keep the files built by this command for the show anyway.
 
 On this build the Deadlines alternative is accepted as `OPTIMAL`: programme finish 1 November 2028, milestone tardiness 142 working days against the planned dates, 78 tasks moved. People are named in two steps: first by skill, then re-solved with the named people. `OPTIMAL` here is the optimum for that staffing; on other rows it is optimality for that alternative's own objective. The status date of the study programme is 14 December 2026. The two right-hand columns of the table are the effect on loading: under Deadlines the specialist pools peak at 100% and on 238 working days at least one pool has no spare capacity; under Resources the peak is 75% with no such day, at the price of a finish on 5 March 2029. No alternative shows a plan that exceeds capacity, and every skill demand has a named person.
 
@@ -143,7 +145,7 @@ The P80 of the programme finish under the accepted plan is 14 June 2029; the 95%
 | 7. Report | `SynAPS-ProgramPlan report program.json out/plan_A.json out/plan_D.json --risk-runs 1000 --out report.html` | Comparison, Gantt, loading, risk, reasons for moves |
 | 8. Planner's desk | `SynAPS-ProgramPlan serve program.json out/plan_A.json out/plan_D.json --journal decisions.jsonl` | Edit, check, reschedule, decisions, journal |
 | 9. Check edits without the server | `SynAPS-ProgramPlan check program.json out/plan_A.json --moves edits_A.json`, then `replan … --moves edits_A.json --out plan_R1.json` | Violations introduced by the edits, and a new plan with those edits held fixed |
-| 10. Back to MS Project and Excel | `SynAPS-ProgramPlan export program.json out/plan_A.json --out plan_A.xml` or `--out plan_A.xlsx` | XML for MS Project: dates, links, resources, deadlines, baseline 0, the horizon bounds and the plan hash; a strict re-import of this file succeeds. The Excel workbook: the plan, milestones, readiness of critical elements, loading, skill pools, notes and the facts of the run, each sheet an Excel table |
+| 10. Back to MS Project and Excel | `SynAPS-ProgramPlan export program.json out/plan_A.json --out plan_A.xml` or `--out plan_A.xlsx` | XML for MS Project: dates, links, resources, deadlines, baseline 0, the horizon bounds and the plan hash; a strict re-import of this file succeeds. The Excel workbook: the plan, milestones, readiness of critical elements, loading, skill pools, notes and the facts of the run; every data sheet is an Excel table, the facts sheet holds name–value pairs |
 | 11. A new status date | `SynAPS-ProgramPlan repair program.json out/plan_A.json --status-date 2027-03-01 --freeze-wd 10 --out plan2.json --out-program program2.json` | A plan from the new date. The next 10 working days stay put |
 | 12. Journal | `SynAPS-ProgramPlan journal decisions.jsonl --tail 5` | The latest decisions, and a check that the journal has not been altered |
 
@@ -169,7 +171,7 @@ The pilot sequence and the acceptance criteria are in [`docs/pilot-and-roadmap.m
 
 The customer is the United Engine Corporation, an integrated group that develops, builds and services gas-turbine engines, site [www.uecrus.com](https://www.uecrus.com). Request no. 1 is a consolidated schedule for a development programme that shares specialists, test stands, links and dates. The request card is open until 31 March 2027; it was checked against the [UEC request showcase](https://i.moscow/b2bshowcase/uecrus) on 14 December 2026. The requirements, the effect the customer expects and the pilot sequence are in [`docs/pilot-and-roadmap.md`](docs/pilot-and-roadmap.md) (Russian).
 
-Public sources show how the customer plans today. UEC production-planning vacancies on hh.ru ask for 1C and Excel with pivot tables; MS Project, Primavera and Spider Project appear in one vacancy, for capital construction. A 1C production and cooperation management system runs at the corporate centre and three plants. The Lyulka design bureau published a method that plans engine development by critical elements and technology readiness levels. That is why the plan goes back out as an Excel workbook, why the report carries a readiness map, and why the programme plan sits next to 1C rather than replacing it. The review, with sources and questions for stage 0, is in [`docs/customer-landscape.md`](docs/customer-landscape.md); the hostile review panel is in [`docs/acceptance/murder-board.md`](docs/acceptance/murder-board.md) (both Russian).
+Public sources show how the customer plans today. On hh.ru, a production-dispatch bureau vacancy at ОМКБ asks for 1С:УПП and an economist vacancy at ОДК–Газовые турбины for Excel with pivot tables; MS Project, Primavera and Spider Project appear in one vacancy, for capital construction. A 1C production and cooperation management system runs at the corporate centre and three plants. The Lyulka design bureau published a method that plans engine development by critical elements and technology readiness levels. That is why the plan goes back out as an Excel workbook, why the report carries a readiness map, and why the programme plan sits next to 1C rather than replacing it. The review, with sources and questions for stage 0, is in [`docs/customer-landscape.md`](docs/customer-landscape.md); the hostile review panel is in [`docs/acceptance/murder-board.md`](docs/acceptance/murder-board.md) (both Russian).
 
 ## Customer data
 
@@ -191,8 +193,8 @@ The guides below are in Russian.
 | [What UEC gets](docs/customer-value.md) | The request through the customer's eyes: roles, world practice (GAO, DCMA, NASA, GOST), real cases, what the system does not do (Russian) |
 | [Pilot](docs/pilot-and-roadmap.md) | The customer, request no. 1, the pilot stages, acceptance criteria |
 | [The customer's environment](docs/customer-landscape.md) | UEC vacancies on hh.ru, the IT landscape, the Lyulka planning method, questions for stage 0 |
-| [Administrator's guide](docs/admin-guide.md) | Offline install from hashed wheels, Python 3.11 on Astra Linux and RED OS, TLS, sign-in through a corporate proxy, the journal |
-| [Acceptance](docs/acceptance/pmi.md) | Test procedure, specification, protocol template, demonstration script, [hostile review panel](docs/acceptance/murder-board.md) |
+| [Administrator's guide](docs/admin-guide.md) | Offline install from hashed wheels, Python 3.11 on Astra Linux and RED OS, the container image, systemd units, TLS, sign-in through a corporate proxy, the journal |
+| [Acceptance](docs/acceptance/pmi.md) | Test procedure, specification, protocol template, [demonstration script](docs/acceptance/demo-script.md), [customer questions](docs/acceptance/hard-questions.md), [hostile review panel](docs/acceptance/murder-board.md) |
 | [Audit, December 2026](docs/audit-2026-12.md) | Code audit, red team, fact-check of external claims: what was found, fixed and left open |
 | [Demonstration stand](docs/acceptance/demo-stand.md) | Installing on the customer's machine, the `doctor` check, what to do if something fails |
 | [Glossary](docs/glossary.md) | Planning terms |
@@ -207,14 +209,17 @@ pip install -e ".[dev,api]"
 python -m pytest tests -q
 python scripts/build_evidence.py --check
 python scripts/lint_claims.py
+python scripts/check_links.py
 ruff check src tests scripts
 ruff format --check src tests scripts
 mypy src
 ```
 
+The same in one command: `make check`; `make hooks` runs the document checks before every `git push`. The delivery path is checked by `make wheelhouse os-check image image-smoke` (Docker needed). Rules for contributors and agents are in [`AGENTS.md`](AGENTS.md).
+
 The SynAPS kernel is pinned to commit `d4837ab395170f786fae40791ceda9fc4c9b191d`. The same commit is recorded in `src/synaps_programplan/versions.py`, `pyproject.toml` and `CLAIMS_REGISTRY.md`. `tests/test_pin.py` checks that they agree.
 
-From a checkout: `python -m synaps_programplan`. There are two services. `SynAPS-ProgramPlan serve` keeps the journal, checks roles, and outside the local address speaks only over TLS. `uvicorn synaps_programplan.api:app` stores nothing: on the local address it answers at once, from anywhere else only with a token. Public-set runs: `python scripts/bench_psplib.py <set directory> --opt <optima table> --time-limit 10 --seed 42`.
+From a checkout: `python -m synaps_programplan`. There are two services. `SynAPS-ProgramPlan serve` keeps the journal, checks roles, and outside the local address speaks only over TLS. `uvicorn synaps_programplan.api:app` stores nothing: on the local address it answers at once, from anywhere else only over HTTPS and with a token. Only the `planner` role makes a plan, and a user runs one computation at a time. The systemd units in `deploy/systemd/` do not start without their secrets. Public-set runs: `python scripts/bench_psplib.py <set directory> --opt <optima table> --time-limit 10 --seed 42`.
 
 Exit codes: `0` — a plan was accepted or the check passed, `1` — no accepted plan, or a violation was found, `2` — the input is invalid.
 
