@@ -104,15 +104,17 @@ SYSTEMS: tuple[System, ...] = (
 )
 
 
-def _install_command(system: System, proxy: str | None, ca: bool) -> str:
-    """Package manager call for the image build; proxy and CA live only in its options."""
+def _install_command(system: System, proxy: bool, ca: bool) -> str:
+    """Package manager call for the image build; proxy and CA live only in its options.
+
+    The proxy address comes from the build arguments ``http_proxy`` and ``https_proxy``:
+    Docker keeps those out of the image history, so a proxy password never lands in a layer.
+    """
     packages = " ".join(system.packages)
     if system.family == "apt":
         opts = ""
         if proxy:
-            opts += (
-                f" -o Acquire::http::Proxy={shlex.quote(proxy)} -o Acquire::https::Proxy={shlex.quote(proxy)}"
-            )
+            opts += ' -o Acquire::http::Proxy="$http_proxy" -o Acquire::https::Proxy="$https_proxy"'
         if ca:
             opts += " -o Acquire::https::CaInfo=/build/ca.pem"
         return (
@@ -122,7 +124,7 @@ def _install_command(system: System, proxy: str | None, ca: bool) -> str:
         )
     opts = ""
     if proxy:
-        opts += f" --setopt=proxy={shlex.quote(proxy)}"
+        opts += ' --setopt=proxy="$https_proxy"'
     if ca:
         opts += " --setopt=sslcacert=/build/ca.pem"
     return f"dnf{opts} -y install {packages} && dnf clean all"
@@ -137,15 +139,22 @@ def build_image(system: System, proxy: str | None, ca_file: Path | None) -> str:
             shutil.copyfile(ca_file, context / "ca.pem")
             mount = "--mount=type=bind,source=ca.pem,target=/build/ca.pem "
         (context / "Dockerfile").write_text(
-            f"FROM {system.image}\nRUN {mount}{_install_command(system, proxy, ca_file is not None)}\n",
+            f"FROM {system.image}\nRUN {mount}{_install_command(system, bool(proxy), ca_file is not None)}\n",
             encoding="utf-8",
         )
-        command = ["docker", "build", "--quiet", "--tag", tag]
-        # A proxy on this machine is reachable from a build only through the host network.
-        if proxy and (urlsplit(proxy).hostname or "") in {"127.0.0.1", "localhost", "::1"}:
-            command += ["--network", "host"]
-        _run([*command, str(context)])
+        _run([*_build_command(tag, proxy), str(context)])
     return tag
+
+
+def _build_command(tag: str, proxy: str | None) -> list[str]:
+    command = ["docker", "build", "--quiet", "--tag", tag]
+    if proxy:
+        # Predefined build arguments: absent from ``docker history`` and from the image.
+        command += ["--build-arg", f"http_proxy={proxy}", "--build-arg", f"https_proxy={proxy}"]
+        # A proxy on this machine is reachable from a build only through the host network.
+        if (urlsplit(proxy).hostname or "") in {"127.0.0.1", "localhost", "::1"}:
+            command += ["--network", "host"]
+    return command
 
 
 def _run(command: list[str]) -> str:
@@ -310,6 +319,29 @@ def _systemd_units() -> dict[str, Any]:
     return result
 
 
+def _start_gates() -> dict[str, dict[str, int]]:
+    """Exit codes of each unit's ExecStartPre under this system's /bin/sh, without and with secrets."""
+    gates: dict[str, dict[str, int]] = {}
+    for unit in UNITS:
+        text = Path(f"/src/deploy/systemd/{unit}").read_text(encoding="utf-8").replace("\\\n", " ")
+        line = next(item for item in text.splitlines() if item.startswith("ExecStartPre="))
+        script = shlex.split(line.partition("=")[2])[2].replace("$$", "$")
+        gates[unit] = {
+            label: subprocess.run(["/bin/sh", "-c", script], env=env, capture_output=True).returncode
+            for label, env in (
+                ("without_secrets", {}),
+                (
+                    "with_secrets",
+                    {
+                        "SYNAPS_PROGRAMPLAN_TOKENS": "check=planner:os-check",
+                        "SYNAPS_PROGRAMPLAN_JOURNAL_KEY": "k",
+                    },
+                ),
+            )
+        }
+    return gates
+
+
 def inside() -> int:
     out = Path("/out")
     record: dict[str, Any] = {"steps": [], "failures": [], "notes": []}
@@ -370,6 +402,7 @@ def inside() -> int:
             record["venv_pip"] = proc.stdout.split()[1]
     record["pip"] = _step(record, "pip_version", [*pip, "--version"]).stdout.split()[1]
     record["systemd"] = _systemd_units()
+    record["start_gates"] = _start_gates()
     doctor = _step(record, "doctor", [cli, "doctor"])
     record["doctor_ready"] = doctor.returncode == 0 and bool(json.loads(doctor.stdout or "{}").get("ready"))
     evidence = json.loads(Path("/src/evidence.json").read_text(encoding="utf-8"))
@@ -472,9 +505,13 @@ def main(argv: list[str] | None = None) -> int:
     for system in chosen:
         sys.stderr.write(f"{system.key}: image with {', '.join(system.packages)}\n")
         tag = build_image(system, args.proxy, args.ca_file)
-        with tempfile.TemporaryDirectory() as out_dir:
-            os.chmod(out_dir, 0o777)  # the container may write as another user
-            result = run_offline(system, tag, args.wheelhouse, Path(out_dir))
+        with tempfile.TemporaryDirectory() as private:
+            # The container may write as another user (rootless Docker, user namespaces), so the
+            # result directory is open to all; its parent is 0700, so no other user reaches it.
+            out_dir = Path(private) / "out"
+            out_dir.mkdir()
+            out_dir.chmod(0o777)
+            result = run_offline(system, tag, args.wheelhouse, out_dir)
         row = {
             "key": system.key,
             "title": system.title,

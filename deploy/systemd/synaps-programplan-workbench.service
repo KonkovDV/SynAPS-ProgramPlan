@@ -5,7 +5,7 @@
 #   install -d -m 0755 /etc/synaps-programplan
 #   install -m 0644 workbench.conf /etc/synaps-programplan/
 #   install -m 0600 secrets.env.example /etc/synaps-programplan/secrets.env   # и заполнить: без
-#   токенов или секрета прокси служба не запускается
+#   токенов или секрета прокси и без ключа журнала служба не запускается
 #   systemctl daemon-reload && systemctl enable --now synaps-programplan-workbench
 #
 # Служба слушает только адрес петли; TLS и корпоративный вход делает обратный прокси контура.
@@ -23,8 +23,9 @@ Group=synaps-programplan
 EnvironmentFile=/etc/synaps-programplan/workbench.conf
 EnvironmentFile=/etc/synaps-programplan/secrets.env
 # Without tokens or the proxy secret every request from loopback is the local planner, and behind
-# a proxy on this host every request comes from loopback: the service does not start that way.
-ExecStartPre=/bin/sh -c 'test -n "$${SYNAPS_PROGRAMPLAN_TOKENS}$${SYNAPS_PROGRAMPLAN_PROXY_SECRET}" || { echo "secrets.env sets neither SYNAPS_PROGRAMPLAN_TOKENS nor SYNAPS_PROGRAMPLAN_PROXY_SECRET" >&2; exit 1; }'
+# a proxy on this host every request comes from loopback. Without the journal key the journal
+# proves only that it agrees with itself. The service does not start either way.
+ExecStartPre=/bin/sh -c 'test -n "$${SYNAPS_PROGRAMPLAN_TOKENS}$${SYNAPS_PROGRAMPLAN_PROXY_SECRET}" || { echo "secrets.env sets neither SYNAPS_PROGRAMPLAN_TOKENS nor SYNAPS_PROGRAMPLAN_PROXY_SECRET" >&2; exit 1; }; test -n "$${SYNAPS_PROGRAMPLAN_JOURNAL_KEY}" || { echo "secrets.env does not set SYNAPS_PROGRAMPLAN_JOURNAL_KEY" >&2; exit 1; }'
 StateDirectory=synaps-programplan
 StateDirectoryMode=0750
 WorkingDirectory=/var/lib/synaps-programplan

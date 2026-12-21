@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import re
 from pathlib import Path
 
 from synaps_programplan.model import OKRProgram
@@ -26,6 +27,17 @@ def number(value: object, field: str) -> float:
     if not math.isfinite(result):
         raise ValueError(f"{field}: {value!r} is not a finite number")
     return result
+
+
+# What XML 1.0 cannot hold: C0 controls other than tab, line feed and carriage return, lone
+# surrogates, U+FFFE and U+FFFF. openpyxl refuses such a cell and an XML file with one is
+# malformed, so a name imported with one would stop the Excel and MS Project exports.
+_NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def xml_text(value: str) -> str:
+    """``value`` with every character XML cannot hold replaced by U+FFFD."""
+    return _NOT_XML.sub("\ufffd", value)
 
 
 def file_sha256(path: Path) -> str:

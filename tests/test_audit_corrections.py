@@ -6,6 +6,7 @@ import ast
 import json
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -436,3 +437,25 @@ def test_rolling_forward_settles_the_percent_complete_of_imported_work() -> None
     assert (b.status, b.percent_complete, b.remaining_wd) == (TaskStatus.IN_PROGRESS, None, 3)
     assert b.progress_percent() == 40
     assert plan(rolled, CONFIG).outcome.ok
+
+
+# ---------- the label of the resource variant ----------
+
+
+def test_the_resource_variant_says_which_reserve_it_kept() -> None:
+    from synaps_programplan.scenarios import run_scenarios
+
+    def using(task_id: str, okr: str, *names: str) -> Any:
+        return task(task_id, 2, project=okr, demands=[Demand(resource_id=name, units=1) for name in names])
+
+    # Two OKRs share a stand of one unit and a crew of ten.
+    prog = program(
+        [using("a", "p1", "s1", "crew"), using("b", "p2", "s1", "crew")],
+        resources=[stand("s1"), stand("crew", capacity=10)],
+    )
+    found = run_scenarios(prog, SolveConfig(time_limit_s=5))
+    variant = next(item for item in found.plans if item.scenario_id == "B")
+    # One unit cannot be cut by a fifth: the label speaks of resources of two units or more.
+    assert "резерв от 20% на общих ресурсах от 2 ед." in variant.label
+    assert variant.metadata["capacity_reserve_units"] == {"crew": 2, "s1": 0}
+    assert variant.metadata["capacity_reserve_share"] == round(2 / 11, 3)

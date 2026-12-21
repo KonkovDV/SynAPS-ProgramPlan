@@ -20,7 +20,7 @@ from typing import Any
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
-from synaps_programplan.io import number
+from synaps_programplan.io import number, xml_text
 from synaps_programplan.model import (
     Calendar,
     CalendarBase,
@@ -154,9 +154,10 @@ def append_text_safe(sheet: Any, values: list[Any]) -> None:
     Names and codes come from imported plans. openpyxl stores a string that
     starts with ``=`` as a formula, and Excel treats ``+``, ``-`` and ``@`` the
     same way once the cell is edited. Such a cell is written as a string with a
-    quote prefix, so ``=HYPERLINK(...)`` in a task name stays a name.
+    quote prefix, so ``=HYPERLINK(...)`` in a task name stays a name. A control
+    character a cell cannot hold becomes U+FFFD (``xml_text``).
     """
-    sheet.append(values)
+    sheet.append([xml_text(value) if isinstance(value, str) else value for value in values])
     for cell in sheet[sheet.max_row]:
         if isinstance(cell.value, str) and cell.value.startswith(_FORMULA_START):
             cell.data_type = "s"

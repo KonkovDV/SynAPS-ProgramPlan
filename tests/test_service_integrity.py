@@ -395,11 +395,14 @@ def test_a_writer_stopped_before_the_witness_leaves_a_journal_that_verifies(
         patch.setattr(journal, "_write_witness", stop)
         with pytest.raises(_Stopped):
             _decide(path, key)
+    # Without the key every check also says that it did not check authenticity.
+    unkeyed = journal.AUTHENTICITY_NOT_CHECKED if key is None else ""
     behind = verify_journal(path, key=key)
-    assert behind.ok and behind.records == 2 and behind.note == NOT_WITNESSED
+    assert behind.ok and behind.records == 2
+    assert behind.note == "; ".join(filter(None, [NOT_WITNESSED, unkeyed]))
     sealed = seal_journal(path, key=key)
     assert sealed.ok and sealed.note
-    assert verify_journal(path, key=key).note == ""
+    assert verify_journal(path, key=key).note == unkeyed
 
     with monkeypatch.context() as patch:
         patch.setattr(journal, "_write_witness", stop)
@@ -407,7 +410,7 @@ def test_a_writer_stopped_before_the_witness_leaves_a_journal_that_verifies(
             _decide(path, key)
     _decide(path, key)
     caught_up = verify_journal(path, key=key)
-    assert caught_up.ok and caught_up.records == 4 and caught_up.note == ""
+    assert caught_up.ok and caught_up.records == 4 and caught_up.note == unkeyed
 
 
 def test_a_writer_stopped_before_its_first_witness_leaves_a_journal_that_verifies(
@@ -458,7 +461,7 @@ def test_writers_in_several_processes_keep_one_chain(tmp_path: Path) -> None:
         writer.join(120)
     assert [writer.exitcode for writer in writers] == [0, 0, 0]
     check = verify_journal(path)
-    assert check.ok and check.records == 90 and check.note == "", check.reason
+    assert check.ok and check.records == 90 and check.note == journal.AUTHENTICITY_NOT_CHECKED, check.reason
     assert sorted(item.name for item in tmp_path.iterdir()) == ["decisions.jsonl", "decisions.jsonl.head"]
 
 

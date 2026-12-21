@@ -385,7 +385,8 @@ def test_a_streamed_body_past_the_cap_is_refused_while_it_is_read(monkeypatch: p
 
 
 def test_only_the_planner_makes_a_plan_and_every_role_may_check(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SYNAPS_PROGRAMPLAN_TOKENS", "alpha=planner:ivanov,beta=observer:petrov,gamma=manager:orlov")
+    tokens = "alpha=planner:ivanov,beta=observer:petrov,gamma=manager:orlov"
+    monkeypatch.setenv("SYNAPS_PROGRAMPLAN_TOKENS", tokens)
     remote = TestClient(app, client=("203.0.113.8", 9), base_url="https://compute.example")
     prog = _body(program([task("a", 2), task("b", 2)], [dep("a", "b")]))
     solve = {"program": prog, "solver": "greedy"}
@@ -416,12 +417,12 @@ def test_a_user_runs_one_computation_at_a_time(monkeypatch: pytest.MonkeyPatch) 
     assert "один расчёт" in busy.json()["detail"]
     assert remote.get("/version", headers=_bearer("alpha")).status_code == 200  # no computation
     assert remote.post("/analyze", json=prog, headers=_bearer("beta")).status_code == 200
-    assert api._BUSY_USERS == {"ivanov"}
+    assert sorted(api._BUSY_USERS) == ["ivanov"]
     api._BUSY_USERS.clear()
     assert remote.post("/analyze", json=prog, headers=_bearer("alpha")).status_code == 200
     # The slot is given back after an answer of any kind, a refused body included.
     assert remote.post("/analyze", json=[1], headers=_bearer("alpha")).status_code == 422
-    assert api._BUSY_USERS == set()
+    assert not api._BUSY_USERS
 
 
 def test_local_mode_is_one_user_with_one_computation(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -448,7 +449,7 @@ def test_two_computations_of_one_user_at_once_get_one_slot(monkeypatch: pytest.M
     release.set()
     first.join(10)
     assert answers == [200]
-    assert api._BUSY_USERS == set() and api._running == 0
+    assert not api._BUSY_USERS and api._running == 0
 
 
 # ---------- numbers and dates out of range ----------
@@ -460,7 +461,8 @@ def test_a_seed_past_32_bits_is_a_422(seed: int) -> None:
     refused = client.post("/solve", json={"program": prog, "seed": seed, "time_limit_s": 1})
     assert refused.status_code == 422
     assert refused.json()["detail"][0]["loc"] == ["body", "seed"]
-    assert client.post("/solve", json={"program": prog, "seed": api.MAX_SEED, "time_limit_s": 1}).status_code == 200
+    largest = {"program": prog, "seed": api.MAX_SEED, "time_limit_s": 1}
+    assert client.post("/solve", json=largest).status_code == 200
 
 
 def test_a_date_past_the_calendar_is_a_422_not_a_crash() -> None:

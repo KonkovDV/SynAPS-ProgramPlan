@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from synaps_programplan import journal
 from synaps_programplan.auth import proxy_principal
+from synaps_programplan.journal import append_decision, verify_journal
 from tests.test_workbench import _client
 
 
@@ -65,3 +67,74 @@ def test_a_proxy_secret_that_is_not_ascii_is_refused_not_a_crash(
 ) -> None:
     monkeypatch.setenv("SYNAPS_PROGRAMPLAN_PROXY_SECRET", "configured-secret")
     assert proxy_principal(secret, "ivanov", "planner") is None
+
+
+# ---------- the decision journal ----------
+
+
+def _record(path: Path, reason: str, key: str | None) -> None:
+    append_decision(
+        path,
+        action="reject",
+        user="petrov",
+        role="manager",
+        scenario_id="A",
+        plan_hash=None,
+        input_hash=None,
+        reason=reason,
+        key=key,
+    )
+
+
+def test_without_a_key_a_check_never_vouches_for_authenticity(tmp_path: Path) -> None:
+    path = tmp_path / "decisions.jsonl"
+    _record(path, "Не утверждаю", "journal-key")
+    # Strip every signature and rewrite the record: the chain then agrees with itself.
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    for record in lines:
+        record.pop("sig", None)
+        record.update(action="accept", user="director", reason="Утверждаю")
+        record["hash"] = journal._digest(record)
+    path.write_text("".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in lines), "utf-8")
+    journal._write_witness(path, len(lines), lines[-1]["hash"], None)
+    unkeyed = verify_journal(path)
+    assert unkeyed.ok and unkeyed.note == journal.AUTHENTICITY_NOT_CHECKED
+    assert not verify_journal(path, key="journal-key").ok
+
+
+def test_a_journal_line_with_a_repeated_key_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "decisions.jsonl"
+    _record(path, "Не утверждаю", None)
+    line = path.read_text(encoding="utf-8")
+    # A reader and grep see "accept, director"; a plain JSON parser keeps the real values.
+    path.write_text('{"action": "accept", "user": "director", ' + line[1:], encoding="utf-8")
+    with pytest.raises(ValueError, match="appears twice"):
+        verify_journal(path)
+
+
+# ---------- exports of imported names ----------
+
+
+def test_control_characters_in_names_do_not_break_the_exports(tmp_path: Path) -> None:
+    from defusedxml import ElementTree as SafeET
+    from openpyxl import load_workbook
+
+    from synaps_programplan.io.mspdi import read_mspdi, write_plan_mspdi
+    from synaps_programplan.io.plan_excel import write_plan_excel
+    from synaps_programplan.planner import SolveConfig, plan
+    from tests.conftest import dep, program, task
+
+    named = task("a", 2)
+    named.name = "Испытание\x01 стенда\x1b[31m"
+    prog = program([named, task("b", 2)], [dep("a", "b")])
+    accepted = plan(prog, SolveConfig(solver="greedy"))
+    assert accepted.outcome.ok
+    write_plan_excel(prog, accepted, tmp_path / "plan.xlsx")
+    names = [row[5] for row in load_workbook(tmp_path / "plan.xlsx")["План"].iter_rows(values_only=True)]
+    assert "Испытание\ufffd стенда\ufffd[31m" in names
+    write_plan_mspdi(prog, accepted, tmp_path / "plan.xml")
+    SafeET.parse(tmp_path / "plan.xml")  # well-formed
+    assert any(
+        t.name == "Испытание\ufffd стенда\ufffd[31m"
+        for t in read_mspdi(tmp_path / "plan.xml", code="P1").tasks
+    )

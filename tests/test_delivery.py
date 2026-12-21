@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -99,11 +100,63 @@ def test_the_api_unit_keeps_the_limit_the_child_process_sets_on_itself() -> None
     assert any(item.startswith("SYNAPS_PROGRAMPLAN_MEMORY_MB=") for item in unit["Environment"])
 
 
-def test_the_secrets_example_names_variables_and_holds_no_value() -> None:
-    lines = (UNITS / "secrets.env.example").read_text(encoding="utf-8").splitlines()
+@pytest.mark.parametrize("name", ["secrets.env.example", "api-secrets.env.example"])
+def test_the_secrets_examples_name_variables_and_hold_no_value(name: str) -> None:
+    lines = (UNITS / name).read_text(encoding="utf-8").splitlines()
     assigned = [line for line in lines if "=" in line and not line.startswith("# ")]
     assert assigned
     assert all(re.fullmatch(r"#SYNAPS_PROGRAMPLAN_[A-Z_]+=", line) for line in assigned), assigned
+
+
+def test_the_computation_service_gets_tokens_and_no_signing_key() -> None:
+    # The plan key vouches for plans of the planner's desk: the service that solves for any
+    # token holder must not hold it, nor the journal key and the proxy secret it does not use.
+    api = _unit("synaps-programplan-api.service")
+    assert api["EnvironmentFile"] == ["/etc/synaps-programplan/api-secrets.env"]
+    example = (UNITS / "api-secrets.env.example").read_text(encoding="utf-8")
+    assert re.findall(r"^#(SYNAPS_PROGRAMPLAN_[A-Z_]+)=", example, re.M) == ["SYNAPS_PROGRAMPLAN_TOKENS"]
+    workbench = _unit("synaps-programplan-workbench.service")
+    assert "/etc/synaps-programplan/secrets.env" in workbench["EnvironmentFile"]
+
+
+def _start_gate(unit: str) -> str:
+    """The shell script of the unit's ExecStartPre, with systemd's ``$$`` read as ``$``."""
+    (command,) = _unit(unit)["ExecStartPre"]
+    words = shlex.split(command)
+    assert words[:2] == ["/bin/sh", "-c"] and len(words) == 3
+    return words[2].replace("$$", "$")
+
+
+TOKENS = {"SYNAPS_PROGRAMPLAN_TOKENS": "t=planner:ivanov"}
+PROXY = {"SYNAPS_PROGRAMPLAN_PROXY_SECRET": "s"}
+JOURNAL = {"SYNAPS_PROGRAMPLAN_JOURNAL_KEY": "k"}
+
+
+@pytest.mark.skipif(not Path("/bin/sh").exists(), reason="the units run on Linux")
+@pytest.mark.parametrize(
+    ("unit", "settings", "starts"),
+    [
+        ("synaps-programplan-workbench.service", {}, False),
+        ("synaps-programplan-workbench.service", {"SYNAPS_PROGRAMPLAN_TOKENS": "", **JOURNAL}, False),
+        ("synaps-programplan-workbench.service", TOKENS, False),
+        ("synaps-programplan-workbench.service", JOURNAL, False),
+        ("synaps-programplan-workbench.service", {**TOKENS, **JOURNAL}, True),
+        ("synaps-programplan-workbench.service", {**PROXY, **JOURNAL}, True),
+        ("synaps-programplan-api.service", {}, False),
+        ("synaps-programplan-api.service", {**PROXY, **JOURNAL}, False),
+        ("synaps-programplan-api.service", TOKENS, True),
+    ],
+)
+def test_a_service_without_its_secrets_does_not_start(
+    unit: str, settings: dict[str, str], starts: bool
+) -> None:
+    # Without tokens (or, for the workbench, the proxy secret) a request from loopback is the
+    # local planner, and behind a proxy on the same host every request comes from loopback.
+    unit_keys = _unit(unit)
+    assert not any(path.startswith("-") for path in unit_keys["EnvironmentFile"])
+    gate = subprocess.run(["/bin/sh", "-c", _start_gate(unit)], env=settings, capture_output=True, text=True)
+    assert (gate.returncode == 0) is starts, gate.stderr
+    assert starts or "SYNAPS_PROGRAMPLAN_" in gate.stderr
 
 
 def test_every_system_image_is_pinned_and_the_dockerfile_uses_the_checked_astra_image() -> None:
@@ -118,14 +171,22 @@ def test_every_system_image_is_pinned_and_the_dockerfile_uses_the_checked_astra_
 def test_the_build_proxy_and_ca_reach_only_the_package_manager() -> None:
     apt = next(s for s in check_os_install.SYSTEMS if s.family == "apt")
     dnf = next(s for s in check_os_install.SYSTEMS if s.family == "dnf")
-    assert "Proxy" not in check_os_install._install_command(apt, None, False)
-    assert "proxy" not in check_os_install._install_command(dnf, None, False)
-    with_both = check_os_install._install_command(apt, "http://proxy:3128", True)
-    assert "-o Acquire::https::Proxy=http://proxy:3128" in with_both
+    assert "Proxy" not in check_os_install._install_command(apt, False, False)
+    assert "proxy" not in check_os_install._install_command(dnf, False, False)
+    with_both = check_os_install._install_command(apt, True, True)
+    assert '-o Acquire::https::Proxy="$https_proxy"' in with_both
     assert "-o Acquire::https::CaInfo=/build/ca.pem" in with_both
-    with_both = check_os_install._install_command(dnf, "http://proxy:3128", True)
-    assert "--setopt=proxy=http://proxy:3128" in with_both
+    with_both = check_os_install._install_command(dnf, True, True)
+    assert '--setopt=proxy="$https_proxy"' in with_both
     assert "--setopt=sslcacert=/build/ca.pem" in with_both
+    # The address (and any password in it) goes in build arguments that Docker keeps out of the
+    # image history, never into the text of a RUN line.
+    proxy = "http://user:secret@proxy:3128"
+    build = check_os_install._build_command("tag", proxy)
+    assert build[build.index("--build-arg") + 1] == f"http_proxy={proxy}"
+    assert f"https_proxy={proxy}" in build and "--network" not in build
+    assert "host" in check_os_install._build_command("tag", "http://127.0.0.1:3128")
+    assert check_os_install._build_command("tag", None) == ["docker", "build", "--quiet", "--tag", "tag"]
 
 
 def test_the_image_the_check_and_the_guide_install_the_same_way() -> None:

@@ -250,17 +250,25 @@ def run_scenarios(
     plans.append(base)
 
     shared = shared_resources(program)
+    capacity = {resource.id: resource.capacity_units for resource in program.resources}
     resource_plan: PlanResult | None = None
     for scale in (reserve, (1 + reserve) / 2):
+        # The compiler keeps max(1, floor(capacity x scale)) units: a resource of two units or more
+        # loses at least the share asked for, a resource of one unit keeps its unit.
+        withheld = {rid: capacity[rid] - max(1, int(capacity[rid] * scale)) for rid in shared}
         resource_plan = plan(
             program,
             config,
             scenario_id="B",
-            label=f"B · Ресурсы (резерв {round(100 * (1 - scale))}% на общих ресурсах)",
+            label=f"B · Ресурсы (резерв от {round(100 * (1 - scale))}% на общих ресурсах от 2 ед.)",
             adjustments=Adjustments(capacity_scale=dict.fromkeys(shared, scale)),
             warm_start=base,
         )
         resource_plan.metadata["capacity_reserve"] = round(1 - scale, 3)
+        resource_plan.metadata["capacity_reserve_units"] = withheld
+        resource_plan.metadata["capacity_reserve_share"] = round(
+            sum(withheld.values()) / max(1, sum(capacity[rid] for rid in shared)), 3
+        )
         if resource_plan.outcome.ok:
             break
     if resource_plan is not None:
