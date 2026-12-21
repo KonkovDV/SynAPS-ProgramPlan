@@ -104,7 +104,8 @@ def _solve_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _summary(result: PlanResult) -> dict[str, Any]:
-    kpi = result.kpi
+    """The verdict, and the figures of an accepted plan: dates that failed the check are nobody's plan."""
+    kpi = result.kpi if result.outcome.ok else None
     return {
         "scenario": result.scenario_id,
         "label": result.label,

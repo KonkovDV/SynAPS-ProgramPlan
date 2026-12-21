@@ -1,7 +1,8 @@
 """The single gate before dates leave the process.
 
-A plan is publishable only when the solver marked it accepted, the stored
-program hash is this program, the stored plan hash still matches the
+A plan is publishable only when the solver marked it accepted, it was made under
+the rules of this version (``versions.PLAN_RULES``), the stored program hash is
+this program, the stored plan hash still matches the
 dates and the verdict, the verdict agrees with the solver settings stored
 beside it, the independent checker finds no hard violation in those dates,
 every stored row is the row the planner writes for those dates, modes and
@@ -31,6 +32,7 @@ from synaps_programplan.model import OKRProgram
 from synaps_programplan.planner import compute_kpi, plan_hash, plan_violations, rebuild_rows
 from synaps_programplan.result import Claim, PlanResult, Severity, TaskPlan, Violation
 from synaps_programplan.signing import signature_error
+from synaps_programplan.versions import PLAN_RULES
 
 # Solver settings -> the solver configuration the planner runs for them.
 _SOLVER_CONFIG = {"cpsat": "CPSAT-30", "greedy": "GREED"}
@@ -52,6 +54,12 @@ def attestation_error(program: OKRProgram, plan: PlanResult) -> str | None:
     unsigned = signature_error(plan)
     if unsigned is not None:
         return unsigned
+    rules = plan.evidence.get("rules")
+    if rules != PLAN_RULES:
+        made = f"rules {rules}" if rules is not None else "an earlier version"
+        return (
+            f"plan was made under {made}, this version judges by rules {PLAN_RULES}: solve the program again"
+        )
     stamped_input = plan.evidence.get("input_hash")
     if stamped_input != fingerprint(program):
         return "plan evidence.input_hash does not match the program"

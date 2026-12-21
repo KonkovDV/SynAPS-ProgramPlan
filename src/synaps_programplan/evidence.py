@@ -13,7 +13,14 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_COMMIT, VERSION
+from synaps_programplan.versions import (
+    CLAIM_LEVEL,
+    ISO16290_TRL,
+    NAME,
+    PLAN_RULES,
+    SYNAPS_COMMIT,
+    VERSION,
+)
 
 
 def runtime_manifest() -> dict[str, str]:
@@ -75,6 +82,7 @@ def evidence_stamp(
         "name": NAME,
         "version": VERSION,
         "synaps_commit": SYNAPS_COMMIT,
+        "rules": PLAN_RULES,
         "claim_level": CLAIM_LEVEL,
         "iso16290_trl": ISO16290_TRL,
         "data_provenance": data_provenance,

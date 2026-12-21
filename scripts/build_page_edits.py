@@ -132,7 +132,9 @@ def case(seed: int) -> dict[str, Any] | None:
         return None
     rng = random.Random(seed)
     edits = [judged(program, result, _moves(rng, program, result)) for _ in range(EDITS_PER_PLAN)]
-    return {"seed": seed, "data": report_data(program, [result]), "edits": edits}
+    data = report_data(program, [result])
+    data["scenarios"][0]["evidence"] = {}  # names this machine and its Python, and judges nothing
+    return {"seed": seed, "data": data, "edits": edits}
 
 
 def broken(row: dict[str, Any]) -> Counter[str]:

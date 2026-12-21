@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import stat
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ import pytest
 from synaps_programplan import journal
 from synaps_programplan.auth import proxy_principal
 from synaps_programplan.journal import append_decision, verify_journal
+from tests.conftest import program, task
 from tests.test_workbench import _client
 
 
@@ -52,13 +54,39 @@ def test_a_saved_variant_renamed_in_its_file_is_not_restored(tmp_path: Path) -> 
     assert again.restored == []
 
 
-def test_a_plan_file_is_never_left_half_written(tmp_path: Path) -> None:
-    from synaps_programplan.io import save_plan
+def test_a_plan_file_is_never_left_half_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from synaps_programplan import io
 
     _, bench = _client(tmp_path)
     target = tmp_path / "plan_copy.json"
-    save_plan(bench.plans[0], target)
-    assert target.is_file() and not list(tmp_path.glob(".plan_copy.json.tmp"))
+    io.save_plan(bench.plans[0], target)
+    before = target.read_bytes()
+
+    def full_disk(descriptor: int) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(io.os, "fsync", full_disk)
+    changed = bench.plans[0].model_copy(update={"label": "другой план"})
+    with pytest.raises(OSError, match="No space left"):
+        io.save_plan(changed, target)
+    assert target.read_bytes() == before
+    assert not list(tmp_path.glob(".plan_copy*"))
+
+
+def test_a_saved_plan_keeps_the_link_and_the_rights_of_the_file(tmp_path: Path) -> None:
+    from synaps_programplan.io import load_plan, save_plan
+
+    _, bench = _client(tmp_path)
+    store = tmp_path / "store"
+    store.mkdir()
+    real, link = store / "plan.json", tmp_path / "current.json"
+    real.write_text("{}", encoding="utf-8")
+    real.chmod(0o600)
+    link.symlink_to(real)
+    save_plan(bench.plans[0], link)
+    assert link.is_symlink() and load_plan(real).tasks == bench.plans[0].tasks
+    assert stat.S_IMODE(real.stat().st_mode) == 0o600
+    assert sorted(path.name for path in store.iterdir()) == ["plan.json"]
 
 
 @pytest.mark.parametrize("secret", ["секрет", "s\u00e9cret"])
@@ -178,15 +206,18 @@ def test_a_sheet_that_claims_a_million_rows_is_read_or_refused_at_once(
 
     template = tmp_path / "template.xlsx"
     excel.write_template(template)
-    small, huge = tmp_path / "small.xlsx", tmp_path / "huge.xlsx"
-    _claiming(template, small, 40)
-    _claiming(template, huge, 1_048_576)
+    excel.write_excel(program([task(f"t{i}", 1) for i in range(12)]), tmp_path / "program.xlsx")
+    bottom, beyond = tmp_path / "bottom.xlsx", tmp_path / "beyond.xlsx"
+    _claiming(tmp_path / "program.xlsx", bottom, 1_048_576)
+    _claiming(template, beyond, 4_000_000_000)
     started = time.monotonic()
-    with pytest.raises(ValueError):  # the template has no program row: refused as input, not hung on
-        excel.read_excel(small)
-    monkeypatch.setattr(excel, "MAX_SHEET_ROWS", 10_000)
-    with pytest.raises(ValueError, match="more than 10000 rows"):
-        excel.read_excel(huge)
+    # One stray cell in the last row of a sheet: the rows between are empty, not a table.
+    assert len(excel.read_excel(bottom).tasks) == 12
+    with pytest.raises(ValueError, match="the last one Excel has"):
+        excel.read_excel(beyond)
+    monkeypatch.setattr(excel, "MAX_SHEET_ROWS", 11)
+    with pytest.raises(ValueError, match="more than 11 rows"):
+        excel.read_excel(bottom)
     assert time.monotonic() - started < 20
 
 

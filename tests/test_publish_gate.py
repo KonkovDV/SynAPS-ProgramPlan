@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from synaps_programplan.api import app
 from synaps_programplan.cli import main
-from synaps_programplan.io import load_program, save_plan
+from synaps_programplan.io import load_plan, load_program, save_plan
 from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.report import report_data
-from synaps_programplan.result import PlanResult
+from synaps_programplan.result import Claim, PlanResult, Severity, Violation
 from synaps_programplan.scenarios import compare
 from tests.conftest import dep, program, task
 from tests.test_cli import _solve
@@ -109,3 +110,31 @@ def test_comparison_table_does_not_show_a_rewritten_kpi() -> None:
     assert row["ok"] is False
     assert "tardiness_wd" not in row
     assert "program_finish" not in row
+
+
+def test_a_plan_of_other_rules_is_refused_as_an_old_one_not_as_an_edited_one() -> None:
+    prog = program([task("a", 2), task("b", 2)], [dep("a", "b")])
+    result = plan(prog, SolveConfig(solver="greedy"))
+    assert attestation_error(prog, result) is None
+    for rules, made in ((None, "an earlier version"), (1, "rules 1")):
+        old = result.model_copy(deep=True)
+        old.evidence.pop("rules")
+        if rules is not None:
+            old.evidence["rules"] = rules
+        error = attestation_error(prog, old)
+        assert error is not None and made in error and "solve the program again" in error
+
+
+def test_a_plan_that_failed_the_check_leaves_no_dates_in_the_file(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    broken = Violation(code="CAPACITY_EXCEEDED", severity=Severity.HARD, message="стенд занят дважды")
+    monkeypatch.setattr("synaps_programplan.planner.check_plan", lambda _program, _rows: [broken])
+    _program_path, plan_path, code = _solve(tmp_path, None)
+    assert code == 1
+    stored = load_plan(plan_path)
+    assert stored.outcome.claim is Claim.REJECTED and [v.code for v in stored.violations] == [broken.code]
+    assert stored.tasks == [] and stored.kpi is None
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["claim"] == "REJECTED"
+    assert printed["program_finish"] is None and printed["late"] is None and printed["moved"] is None

@@ -52,8 +52,10 @@ from synaps_programplan.model import (
 MAX_XLSX_FILES = 64
 MAX_XLSX_UNCOMPRESSED = 32 * 1024 * 1024
 MAX_XLSX_RATIO = 100
-# Rows read from one sheet: more than the largest table the model takes (400 000 links).
+# Rows with a key read from one sheet: more than the largest table the model takes (400 000 links).
 MAX_SHEET_ROWS = 500_000
+# The last row Excel has. openpyxl fills the gap up to the row number a file writes, whatever it is.
+LAST_ROW = 1_048_576
 # Columns read from one sheet: the widest sheet has 25, the rest of a row is never looked at.
 MAX_SHEET_COLUMNS = 64
 
@@ -496,7 +498,9 @@ def _table(book: Any, name: str) -> list[dict[str, Any]]:
     The size a sheet declares (``<dimension>``) is the file's own claim, and
     openpyxl pads every row to it: a 12 KB file can ask for a million rows of
     16 384 columns. The claim is dropped, at most ``MAX_SHEET_COLUMNS`` columns
-    are read and a sheet past ``MAX_SHEET_ROWS`` rows is refused.
+    are read, and more than ``MAX_SHEET_ROWS`` rows with a key are refused. A row
+    without one costs nothing but the look at it: a colour left at the bottom of
+    a sheet makes every row above it a row of the file.
     """
     if name not in book.sheetnames:
         return []
@@ -509,15 +513,20 @@ def _table(book: Any, name: str) -> list[dict[str, Any]]:
         return []
     while header and not header[-1]:
         header.pop()
-    out = []
+    if not header or not header[0]:
+        return []
+    out: list[dict[str, Any]] = []
     for row_number, values in enumerate(rows, start=2):
-        if row_number > MAX_SHEET_ROWS + 1:
-            raise ValueError(f"sheet {name} has more than {MAX_SHEET_ROWS} rows")
-        record = {header[i]: values[i] if i < len(values) else None for i in range(len(header)) if header[i]}
-        marker = record.get(header[0]) if header and header[0] else None
+        if row_number > LAST_ROW:
+            raise ValueError(f"sheet {name} has a row past {LAST_ROW}, the last one Excel has")
+        marker = values[0] if values else None
         if marker is None or str(marker).strip() == "" or str(marker).startswith("#"):
             continue
-        out.append(record)
+        if len(out) == MAX_SHEET_ROWS:
+            raise ValueError(f"sheet {name} has more than {MAX_SHEET_ROWS} rows")
+        out.append(
+            {header[i]: values[i] if i < len(values) else None for i in range(len(header)) if header[i]}
+        )
     return out
 
 

@@ -129,3 +129,21 @@ def test_every_moved_task_has_a_fact_that_matches_the_plan() -> None:
     assert CauseKind.MODE_SELECTION.value == "MODE_SELECTION"
     held.fact.dates = ["1999-01-01"]
     assert any("1999-01-01" in item or "даты начала" in item for item in fact_errors(prog, result))
+
+
+def test_a_start_the_stability_variant_holds_is_explained_by_that_hold() -> None:
+    """The variant keeps every task no earlier than approved: a late task there is not «free to choose»."""
+    prog = program(
+        [
+            task(
+                "z",
+                5,
+                planned_start=date(2026, 10, 19),
+                planned_finish=date(2026, 10, 23),
+                due_date=date(2026, 10, 9),
+            )
+        ]
+    )
+    result = plan(prog, SolveConfig(time_limit_s=5, objective="stability"))
+    assert result.task("z").start == date(2026, 10, 19)
+    assert [item.cause_code for item in explain(prog, result)] == ["WINDOW_SCENARIO"]

@@ -36,7 +36,14 @@ from synaps_programplan.model import (
     TaskStatus,
     required_changeover,
 )
-from synaps_programplan.planner import Adjustments, SolveConfig, adjustments_of, plan, plan_hash
+from synaps_programplan.planner import (
+    Adjustments,
+    SolveConfig,
+    adjustments_of,
+    plan,
+    plan_hash,
+    plan_levers,
+)
 from synaps_programplan.result import CauseKind, Claim, Explanation, ExplanationFact, PlanResult, TaskPlan
 from synaps_programplan.wording import LINK_WORDS, fte_share, joined, plural
 
@@ -109,7 +116,7 @@ def explain(
     if not result.outcome.ok:
         return []
     if adjustments is None:
-        adjustments = adjustments_of(result)
+        adjustments = plan_levers(program, result)
     ctx = _context(program, result, adjustments)
     late = {m.task_id for m in (result.kpi.milestones if result.kpi else []) if m.lateness_wd > 0}
     modes = {task.id for task in program.tasks if task.modes}

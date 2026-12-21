@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import secrets
+import stat
 from pathlib import Path
 
 from synaps_programplan.model import OKRProgram
@@ -68,10 +70,30 @@ def load_plan(path: Path) -> PlanResult:
 
 
 def save_plan(plan: PlanResult, path: Path) -> None:
-    """Write the plan whole or not at all: a save cut short leaves the previous file."""
-    temporary = path.with_name(f".{path.name}.tmp")
-    with temporary.open("w", encoding="utf-8") as handle:
-        handle.write(sealed_json(plan, indent=1))
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temporary, path)
+    """Write the plan whole or not at all: a save cut short leaves the previous file.
+
+    A plan that is not accepted is written with its verdict and findings and without its
+    dates: a script that reads the file and skips ``outcome.ok`` finds nothing to use.
+    """
+    if not plan.outcome.ok:
+        bare: dict[str, object] = {"tasks": [], "kpi": None, "explanations": []}
+        plan = plan.model_copy(update={**bare, "evidence": dict(plan.evidence)})
+    _write_whole(path, sealed_json(plan, indent=1))
+
+
+def _write_whole(path: Path, text: str) -> None:
+    """Replace the file a path leads to: through a link, and with the rights the file has."""
+    target = path.resolve()
+    temporary = target.with_name(f".{target.name}.{secrets.token_hex(4)}.tmp")
+    handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            if target.exists():  # before the content is there: a closed file never opens up
+                os.chmod(temporary, stat.S_IMODE(target.stat().st_mode))
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
