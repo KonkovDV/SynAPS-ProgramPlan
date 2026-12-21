@@ -62,6 +62,7 @@ import bisect
 import math
 import operator
 import random
+import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
@@ -343,6 +344,14 @@ class _Model:
     milestones: list[str] = field(default_factory=list)
 
 
+class RiskTimeout(TimeoutError):
+    """The draws passed ``time_limit_s`` of ``simulate``: the run stops between two draws."""
+
+    def __init__(self, limit_s: float) -> None:
+        super().__init__(f"risk draws exceeded their time limit of {limit_s:g} s")
+        self.limit_s = limit_s
+
+
 def simulate(
     program: OKRProgram,
     plan: PlanResult,
@@ -352,7 +361,10 @@ def simulate(
     low_factor: float = 0.8,
     high_factor: float = 1.5,
     rank_drivers: bool = True,
+    time_limit_s: float | None = None,
 ) -> RiskResult:
+    """Draws of the accepted ``plan``; ``time_limit_s`` stops them with ``RiskTimeout``."""
+    deadline = None if time_limit_s is None else (time.monotonic() + time_limit_s, time_limit_s)
     if not plan.outcome.ok:
         raise ValueError("risk uses only an accepted plan (outcome.ok)")
     if runs < 1:
@@ -361,7 +373,9 @@ def simulate(
         raise ValueError("risk factors need 0 < low_factor <= 1 <= high_factor")
     model, unbound = _model(program, plan)
     drivers = program.risk_drivers
-    sample = _run(model, drivers, frozenset(), runs, seed, low_factor, high_factor, with_cpm=True)
+    sample = _run(
+        model, drivers, frozenset(), runs, seed, low_factor, high_factor, with_cpm=True, deadline=deadline
+    )
     axis = model.compiled.axis
     past = model.horizon + 1
     label = _beyond_label(sample.dropped)
@@ -395,7 +409,7 @@ def simulate(
     finish = quantiles(sample.program_ends)
     impacts: list[DriverImpact] = []
     if rank_drivers and drivers:
-        impacts = _driver_impacts(model, drivers, sample, runs, seed, low_factor, high_factor)
+        impacts = _driver_impacts(model, drivers, sample, runs, seed, low_factor, high_factor, deadline)
     criticality: dict[str, float] = {}
     if sample.scheduled:
         criticality = {
@@ -427,13 +441,22 @@ def _driver_impacts(
     seed: int,
     low_factor: float,
     high_factor: float,
+    deadline: tuple[float, float] | None = None,
 ) -> list[DriverImpact]:
     axis = model.compiled.axis
     past = model.horizon + 1
     p80_all = _rank(sample.program_ends, 0.8)
     without = {
         driver.id: _run(
-            model, drivers, frozenset({driver.id}), runs, seed, low_factor, high_factor, with_cpm=False
+            model,
+            drivers,
+            frozenset({driver.id}),
+            runs,
+            seed,
+            low_factor,
+            high_factor,
+            with_cpm=False,
+            deadline=deadline,
         ).program_ends
         for driver in drivers
     }
@@ -756,11 +779,15 @@ def _run(
     high_factor: float,
     *,
     with_cpm: bool,
+    deadline: tuple[float, float] | None = None,
 ) -> _Runs:
+    """``runs`` draws; ``deadline`` (monotonic time, limit in seconds) stops them with ``RiskTimeout``."""
     rng = random.Random(seed)
     out = _Runs()
     past = model.horizon + 1
     for _ in range(runs):
+        if deadline is not None and time.monotonic() > deadline[0]:
+            raise RiskTimeout(deadline[1])
         raw = _draw(rng, model, low_factor, high_factor)
         multiplier: dict[str, float] = defaultdict(lambda: 1.0)
         occurrence = _occurrence_draws(drivers, rng)

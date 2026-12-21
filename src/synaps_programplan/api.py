@@ -58,7 +58,7 @@ from synaps_programplan.dcma import assess
 from synaps_programplan.edits import check_moves
 from synaps_programplan.isolate import ComputeFailed, ComputeTimeout, limit_time, run_isolated
 from synaps_programplan.model import OKRProgram, resource_days
-from synaps_programplan.montecarlo import simulate
+from synaps_programplan.montecarlo import RiskTimeout, simulate
 from synaps_programplan.planner import MAX_SEED, SolveConfig, plan
 from synaps_programplan.publish import attestation_error, require_attestation
 from synaps_programplan.quality import quality_report
@@ -525,7 +525,17 @@ def risk(body: bytes) -> dict[str, object]:
     try:
         accepted = PlanResult.model_validate(request.plan)
         require_attestation(program, accepted)
-        report = simulate(program, accepted, runs=request.runs, seed=request.seed)
+        # The same limit as the child process: in this process too the draws stop at it.
+        timeout_s = _limit("SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S", JOB_TIMEOUT_S)
+        report = simulate(program, accepted, runs=request.runs, seed=request.seed, time_limit_s=timeout_s)
+    except RiskTimeout as exc:
+        raise HTTPException(
+            status_code=504,
+            detail=(
+                f"Расчёт риска остановлен: выборки не уложились в {exc.limit_s:g} с "
+                "(SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S). Уменьшите число прогонов runs."
+            ),
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return report.as_dict()

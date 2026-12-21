@@ -266,3 +266,36 @@ def test_the_command_line_refuses_a_seed_cp_sat_cannot_take(
     assert "--seed" in capsys.readouterr().err
     largest = ["solve", "program.json", "--out", "plan.json", "--seed", "2147483647"]
     assert build_parser().parse_args(largest).seed == 2**31 - 1
+
+
+def test_the_risk_draws_stop_at_their_time_limit_in_any_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from synaps_programplan import api
+    from synaps_programplan.montecarlo import RiskTimeout, simulate
+    from synaps_programplan.planner import SolveConfig, plan
+    from synaps_programplan.signing import sealed_json
+    from tests.conftest import dep, program, task
+
+    prog = program([task("a", 2), task("b", 2)], [dep("a", "b")])
+    accepted = plan(prog, SolveConfig(solver="greedy"))
+    with pytest.raises(RiskTimeout):
+        simulate(prog, accepted, runs=5, time_limit_s=0)
+    assert simulate(prog, accepted, runs=5, time_limit_s=60).scheduled_runs == 5
+    # Without SYNAPS_PROGRAMPLAN_MEMORY_MB /risk runs in the service process: it answers 504 too.
+    monkeypatch.delenv("SYNAPS_PROGRAMPLAN_MEMORY_MB", raising=False)
+    monkeypatch.delenv("SYNAPS_PROGRAMPLAN_TOKENS", raising=False)
+    monkeypatch.delenv("SYNAPS_PROGRAMPLAN_RATE_PER_MIN", raising=False)
+    monkeypatch.setenv("SYNAPS_PROGRAMPLAN_JOB_TIMEOUT_S", "7")
+
+    def out_of_time(*_args: object, time_limit_s: float, **_kwargs: object) -> None:
+        raise RiskTimeout(time_limit_s)
+
+    monkeypatch.setattr(api, "simulate", out_of_time)
+    client = TestClient(api.app, client=("127.0.0.1", 9), base_url="http://127.0.0.1")
+    # The plan as it leaves this process: signed when the run signs plans.
+    plan_json = json.loads(sealed_json(accepted))
+    body = {"program": prog.model_dump(mode="json"), "plan": plan_json, "runs": 5}
+    answer = client.post("/risk", json=body)
+    assert answer.status_code == 504
+    assert "7 с" in answer.json()["detail"] and "runs" in answer.json()["detail"]
