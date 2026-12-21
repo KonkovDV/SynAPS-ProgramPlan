@@ -342,6 +342,8 @@ class _Model:
     fixed_lags: list[tuple[Dependency, int]] = field(default_factory=list)
     # Milestones still to come, whose finish quantiles the result reports.
     milestones: list[str] = field(default_factory=list)
+    # Tasks the scheme does not put on the dates of the plan even with the planned durations.
+    off_plan: list[str] = field(default_factory=list)
 
 
 class RiskTimeout(TimeoutError):
@@ -429,7 +431,7 @@ def simulate(
         plan_hash=plan.evidence.get("plan_hash"),
         quantiles=finish,
         dropped_runs=dict(sample.dropped),
-        warnings=_warnings(program, sample, runs, finish, impacts),
+        warnings=_warnings(program, model.off_plan, sample, runs, finish, impacts),
     )
 
 
@@ -522,12 +524,19 @@ def _gain_intervals(full: list[int], without: dict[str, list[int]], seed: int) -
 
 def _warnings(
     program: OKRProgram,
+    off_plan: list[str],
     sample: _Runs,
     runs: int,
     finish: dict[str, Quantile],
     impacts: list[DriverImpact],
 ) -> list[str]:
     out: list[str] = []
+    if off_plan:
+        named = ", ".join(off_plan[:5]) + (" и другие" if len(off_plan) > 5 else "")
+        out.append(
+            f"Схема расчёта риска ставит не на даты плана работ: {len(off_plan)} ({named}), даже при "
+            "плановых длительностях. Сравнивайте квантили между собой, а не с датами плана."
+        )
     horizon, max_lag = sample.dropped["horizon"], sample.dropped["max_lag"]
     if horizon:
         out.append(
@@ -657,7 +666,9 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
     # manual edit pins a task, a variant caps finishes) and the capacity reserve of variant B.
     # Plan A has none, so its draws are released exactly as before.
     levers = plan_levers(program, plan)
-    compiled = compile_program(program, extra_lo=levers.extra_lo, extra_hi=levers.extra_hi)
+    compiled = compile_program(
+        program, extra_lo=levers.extra_lo, extra_hi=levers.extra_hi, last_start=levers.last_start
+    )
     axis = compiled.axis
     tasks = {task.id: task for task in program.tasks}
     rows = {row.task_id: row for row in plan.tasks}
@@ -679,8 +690,8 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
         bounds = [day for day in (task.hard_finish, project_deadline.get(task.project_id)) if day is not None]
         if bounds:
             hard_targets[task.id] = axis.boundary_after(min(bounds))
-    lower = {task_id: window.lo for task_id, window in compiled.windows.items()}
     base = {task_id: _planned_duration(task, rows.get(task_id), compiled) for task_id, task in tasks.items()}
+    lower = {task_id: window.first_start(base[task_id]) for task_id, window in compiled.windows.items()}
     stand = {
         task_id: place
         for task_id, place in compiled.stand_task.items()
@@ -709,13 +720,41 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
         base=base,
         stand=stand,
         setup=dict(compiled.changeover_wd),
-        upper={task_id: window.hi for task_id, window in compiled.windows.items()},
+        upper={task_id: window.last_end(base[task_id]) for task_id, window in compiled.windows.items()},
         fixed_lags=fixed_lags,
         milestones=[
             task.id for task in program.tasks if task.duration_wd == 0 and task.status is not TaskStatus.DONE
         ],
     )
+    model.off_plan = _hold_planned_starts(model, rows)
     return model, unbound
+
+
+def _hold_planned_starts(model: _Model, rows: dict[str, TaskPlan]) -> list[str]:
+    """Release no work earlier than the plan where the plan itself waits on purpose.
+
+    With the planned durations the scheme starts work as early as it fits. A
+    plan can hold work later than that: a maximum lag to a successor that is not
+    ready, or a slot left to work that must come after a later one. Such work is
+    held at its planned start, one task at a time in the scheme's order, until
+    the planned durations give the plan back day for day. A plan with nothing
+    held (every plan without maximum lags, as a rule) is left as it is.
+
+    Returns the tasks still off their planned start: the scheme takes work in
+    one fixed order and never moves what it has placed, so a changeover that a
+    later job needs can find its people already busy.
+    """
+    wanted = {
+        task_id: rows[task_id].start_index
+        for task_id, task in model.tasks.items()
+        if task_id in rows and task.status is not TaskStatus.DONE
+    }
+    while True:
+        placed, _dropped = _place(model, model.base)
+        early = next((t for t in model.order if t in wanted and placed.get(t, wanted[t]) < wanted[t]), None)
+        if early is None:
+            return sorted(task_id for task_id, start in wanted.items() if placed.get(task_id) != start)
+        model.lower[early] = wanted[early]  # held from here on, so each task is held once
 
 
 def _reserved(program: OKRProgram, resource_id: str, days: list[int], scale: dict[str, float]) -> list[int]:
@@ -855,7 +894,16 @@ def _critical(model: _Model, placed: dict[str, int], durations: dict[str, int]) 
 def _resource_links(
     model: _Model, placed: dict[str, int], spans: dict[str, int]
 ) -> list[tuple[str, str, int]]:
-    """A -> B when B starts exactly when A releases a resource B needs, the changeover included."""
+    """A -> B when B takes a resource exactly when A releases it, the changeover before B included."""
+    jobs: dict[str, list[tuple[int, str]]] = defaultdict(list)
+    for task_id, (resource_id, _state) in model.stand.items():
+        if task_id in spans and spans[task_id] > 0:
+            jobs[resource_id].append((placed[task_id], task_id))
+    leads: dict[str, int] = {}
+    for resource_id, sequence in jobs.items():
+        sequence.sort()
+        for (_start, before), (_next, after) in zip(sequence, sequence[1:], strict=False):
+            leads[after] = _lead(model, resource_id, model.stand[before][1], model.stand[after][1])
     users: dict[str, list[str]] = defaultdict(list)
     for task_id in spans:
         for resource_id in {resource_id for resource_id, _units in model.needs[task_id]}:
@@ -867,15 +915,11 @@ def _resource_links(
             if spans[task_id] > 0:
                 by_end[placed[task_id] + spans[task_id]].append(task_id)
         for task_id in group:
-            for previous in by_end.get(placed[task_id], []):
+            lead = leads.get(task_id, 0)
+            for previous in by_end.get(placed[task_id] - lead, []):
                 if previous != task_id:
-                    links.append((previous, task_id, spans[previous]))
-    jobs: dict[str, list[tuple[int, str]]] = defaultdict(list)
-    for task_id, (resource_id, _state) in model.stand.items():
-        if task_id in spans and spans[task_id] > 0:
-            jobs[resource_id].append((placed[task_id], task_id))
+                    links.append((previous, task_id, spans[previous] + lead))
     for resource_id, sequence in jobs.items():
-        sequence.sort()
         for (prev_start, previous), (start, task_id) in zip(sequence, sequence[1:], strict=False):
             gap = model.setup.get((resource_id, model.stand[previous][1], model.stand[task_id][1]), 0)
             if gap > 0 and start == prev_start + spans[previous] + gap:
@@ -955,19 +999,21 @@ def _needs(
             continue
         row = rows.get(task_id)
         bound = row.bound if row is not None else {}
-        pairs: list[tuple[str, int]] = []
+        # Two demands on one resource (two skills on one person, a name and a skill) are one
+        # need of their sum: checked apart, each would fit where both together do not.
+        booked: dict[str, int] = defaultdict(int)
         chosen = row.mode_code if row is not None else None
         missed = bool(task.modes) and not any(mode.code == chosen for mode in task.modes)
         for demand in task.demands_for(chosen):
             if demand.resource_id is not None:
-                pairs.append((demand.resource_id, demand.units))
+                booked[demand.resource_id] += demand.units
             elif demand.skill_id is not None:
                 person = bound.get(demand.skill_id)
                 if person is None:
                     missed = True
                 else:
-                    pairs.append((person, demand.units))
-        needs[task_id] = pairs
+                    booked[person] += demand.units
+        needs[task_id] = list(booked.items())
         if missed:
             unbound.append(task_id)
     return needs, unbound
@@ -1139,11 +1185,18 @@ def _book_changeover(
     start: int,
     duration: int,
 ) -> None:
-    """Book the changeover of a job placed at ``start``, and re-book the one of the job after it."""
+    """Book the changeover of a job placed at ``start``, and re-book the one of the job after it.
+
+    The people and the equipment of the job are booked, not the stand: its jobs
+    are kept apart by ``_stand_conflict``, and a changeover booked on the stand
+    would keep out a job that goes in between and brings a shorter one.
+    """
     resource_id, state = place
     previous, following = _neighbours(jobs, start, start + duration)
     lead = _lead(model, resource_id, previous[2], state) if previous is not None else 0
     for need, units in model.needs[task_id]:
+        if need == resource_id:
+            continue
         row = free[need]
         for day in range(start - lead, start):
             row[day] -= units
@@ -1153,6 +1206,8 @@ def _book_changeover(
     next_start, _next_end, next_state, next_task = following
     old, new = leads.get(next_task, 0), _lead(model, resource_id, state, next_state)
     for need, units in model.needs[next_task]:
+        if need == resource_id:
+            continue
         row = free[need]
         for day in range(next_start - new, next_start - old):
             row[day] -= units

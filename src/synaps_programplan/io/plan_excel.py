@@ -28,6 +28,7 @@ from synaps_programplan.model import Demand, OKRProgram, Resource, ResourceKind,
 from synaps_programplan.readiness import readiness_map
 from synaps_programplan.result import PlanResult, Severity, TaskPlan
 from synaps_programplan.stages import stage_catalog
+from synaps_programplan.wording import Names, describe, verdict
 
 DATE_FORMAT = "DD.MM.YYYY"
 
@@ -43,11 +44,6 @@ _KIND = {
     ResourceKind.LAB: "лаборатория",
     ResourceKind.EQUIPMENT: "оборудование",
     ResourceKind.SOFTWARE: "ПО",
-}
-_CLAIM = {
-    "OPTIMAL": "доказан оптимум цели расчёта",
-    "FEASIBLE": "допустимый план, найден в лимите времени",
-    "HEURISTIC_FEASIBLE": "допустимый план жадного диспетчера",
 }
 _SEVERITY = {Severity.KPI: "показатель", Severity.WARNING: "предупреждение", Severity.HARD: "жёсткое"}
 
@@ -188,7 +184,10 @@ def write_plan_excel(program: OKRProgram, plan: PlanResult, path: Path) -> None:
     notes = [v for v in plan.violations if v.severity is not Severity.HARD]
     if notes:
         columns = [("Важность", 14), ("Код", 24), ("Работы", 30), ("Описание", 80)]
-        rows = [[_SEVERITY[v.severity], v.code, ", ".join(v.task_ids), v.message] for v in notes]
+        names = Names(program)
+        rows = [
+            [_SEVERITY[v.severity], v.code, ", ".join(v.task_ids), describe(v, program, names)] for v in notes
+        ]
         _sheet(book, "Замечания", "Notes", columns, rows)
     _about(book, program, plan)
     book.save(path)
@@ -268,12 +267,11 @@ def _who(
 def _about(book: Workbook, program: OKRProgram, plan: PlanResult) -> None:
     kpi = plan.kpi
     evidence = plan.evidence
-    claim = plan.outcome.claim.value
     rows: list[list[Any]] = [
         ["Программа", program.program.name],
         ["Вариант", plan.label or plan.scenario_id],
         ["Дата статуса", program.program.planning_start],
-        ["Вердикт", f"{claim}: {_CLAIM.get(claim, claim)}"],
+        ["Вердикт", f"{plan.outcome.claim.value}: {verdict(plan.outcome)}"],
         ["Проверка ядра", "пройдена" if plan.outcome.kernel_verified else "не пройдена"],
         ["Жёстких нарушений по независимой проверке", plan.outcome.domain_hard_violations],
         ["Окончание программы", kpi.program_finish if kpi else None],

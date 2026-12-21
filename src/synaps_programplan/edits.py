@@ -160,7 +160,7 @@ def repair_with_moves(
             info = {**info, "mode": "optimise", "stable_claim": result.outcome.claim.value}
             result = None
     if result is None:
-        adjustments = Adjustments(extra_lo=pins_lo, extra_hi=pins_hi)
+        adjustments = Adjustments(extra_lo=pins_lo, extra_hi=pins_hi, last_start=dict(pins_lo))
         result = plan(
             program,
             config,
@@ -327,4 +327,4 @@ def _stable_adjustments(
         if window.lo <= row.start_index and row.end_index <= window.hi:
             extra_lo[row.task_id] = row.start_index
         due[row.task_id] = row.end_index
-    return Adjustments(extra_lo=extra_lo, extra_hi=dict(pins_hi), due_override=due)
+    return Adjustments(extra_lo=extra_lo, extra_hi=dict(pins_hi), last_start=dict(pins_lo), due_override=due)

@@ -35,9 +35,10 @@ from synaps_programplan.signing import signature_error
 # Solver settings -> the solver configuration the planner runs for them.
 _SOLVER_CONFIG = {"cpsat": "CPSAT-30", "greedy": "GREED"}
 # Accepted claim -> the kernel statuses the planner gives it for. FEASIBLE also follows an
-# optimal status: the windows edge mode solves raised windows, which prove no optimum.
+# optimal status (the best plan for people named beforehand, or for raised windows), and OPTIMAL
+# a feasible one: the left shift can bring the solver's plan down to the bound it proved.
 _CLAIM_STATUS = {
-    Claim.OPTIMAL: ("cpsat", {"optimal"}),
+    Claim.OPTIMAL: ("cpsat", {"feasible", "optimal"}),
     Claim.FEASIBLE: ("cpsat", {"feasible", "optimal"}),
     Claim.HEURISTIC_FEASIBLE: ("greedy", {"feasible", "optimal"}),
 }
@@ -92,6 +93,8 @@ def _verdict_error(plan: PlanResult) -> str | None:
             f"plan verdict {outcome.claim.value} does not follow from solver {solver} "
             f"with status {outcome.solver_status}"
         )
+    if outcome.claim is Claim.OPTIMAL and outcome.gap != 0.0:
+        return f"plan verdict OPTIMAL contradicts its gap to the proven bound ({outcome.gap})"
     if not outcome.kernel_verified or outcome.domain_hard_violations != 0:
         return "plan verdict is accepted without the kernel check or with hard violations"
     return None

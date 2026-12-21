@@ -7,28 +7,32 @@ independent domain checker reports no hard violation.
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from synaps.model import Assignment, ScheduleResult, SolverStatus
+from synaps.model import Assignment, ScheduleProblem, ScheduleResult, SolverStatus
 from synaps.portfolio import PortfolioValidationError, solve_schedule
 from synaps.validation import verify_schedule_result
 
-from synaps_programplan.binding import Binding, bind_exact
+from synaps_programplan.binding import bind_exact
 from synaps_programplan.calendar import DayCounter
 from synaps_programplan.checker import check_plan
 from synaps_programplan.compiler import (
+    MAX_STAFFED_MODES,
     Compiled,
     EdgeMode,
+    StaffedMode,
     anchor_is_end_dst,
     anchor_is_end_src,
     changeover_leads,
     compile_program,
     program_calendar,
     reference_index,
+    staffed_modes,
 )
 from synaps_programplan.cpm import cpm
 from synaps_programplan.evidence import evidence_stamp, fingerprint
@@ -82,8 +86,11 @@ class SolveConfig:
 class Adjustments:
     """Scenario / what-if levers applied at compile time."""
 
-    extra_lo: dict[str, int] = field(default_factory=dict)
-    extra_hi: dict[str, int] = field(default_factory=dict)
+    extra_lo: dict[str, int] = field(default_factory=dict)  # start no earlier than
+    extra_hi: dict[str, int] = field(default_factory=dict)  # end no later than
+    # Start no later than. With ``extra_lo`` it holds a start whatever execution mode is chosen;
+    # an end bound alone lets a shorter mode start later.
+    last_start: dict[str, int] = field(default_factory=dict)
     capacity_scale: dict[str, float] = field(default_factory=dict)
     due_override: dict[str, int] | None = None
     ignore_due_projects: frozenset[str] = frozenset()
@@ -99,6 +106,7 @@ def adjustments_of(result: PlanResult) -> Adjustments:
     return Adjustments(
         extra_lo={str(key): int(value) for key, value in dict(raw.get("extra_lo") or {}).items()},
         extra_hi={str(key): int(value) for key, value in dict(raw.get("extra_hi") or {}).items()},
+        last_start={str(key): int(value) for key, value in dict(raw.get("last_start") or {}).items()},
         capacity_scale={
             str(key): float(value) for key, value in dict(raw.get("capacity_scale") or {}).items()
         },
@@ -142,8 +150,10 @@ def plan(
     label: str = "Базовый план",
     adjustments: Adjustments | None = None,
     warm_start: PlanResult | None = None,
+    unproven: str = "",
 ) -> PlanResult:
     """``warm_start``: an accepted plan whose dates seed CP-SAT (a hint, not a constraint).
+    ``unproven``: what the levers rest on that no solve proved (``finish_plan``).
 
     Raises ``ValueError`` when every task is finished: there is no decision left
     to make, so there is no plan to verify or to call optimal.
@@ -160,7 +170,13 @@ def plan(
     run = solve_positions(program, config, adjustments, hint=hint)
     if not _solved(run):
         return finish_plan(
-            program, config, run, scenario_id=scenario_id, label=label, adjustments=adjustments
+            program,
+            config,
+            run,
+            scenario_id=scenario_id,
+            label=label,
+            adjustments=adjustments,
+            unproven=unproven,
         )
     positions = left_shift(program, run.compiled, run.positions) if config.compact else run.positions
     binding = bind_exact(program, run.compiled, positions, seed=config.seed, time_limit_s=_bind_limit(config))
@@ -174,6 +190,7 @@ def plan(
             adjustments=adjustments,
             bound_override=binding.bound,
             positions_override=positions,
+            unproven=unproven,
         )
         result.metadata["skill_binding"] = "exact"
         result.metadata["skill_demands_unnamed"] = 0
@@ -181,7 +198,28 @@ def plan(
     # A pool that holds the demand does not prove that people can be named
     # (three 0.6-FTE jobs on two people, a job split across two vacations), so
     # every inexact binding is re-solved with the people it named.
-    named_run = _named_rerun(program, config, adjustments, binding, positions, run.compiled.selected_mode)
+    named_run = _named_rerun(
+        program, config, adjustments, binding.full, positions, run.compiled.selected_mode
+    )
+    bound, how, whole = binding.full, "two_phase", [run]
+    value = _value(program, config, named_run, run) if _solved(named_run) else None
+    floor = _objective_bound(run)
+    if value is None or floor is None or value > floor:
+        # Those people cannot do the work in time, or others may do it sooner: the choice of people
+        # goes into the solve itself, which finds such a plan or proves that there is none.
+        staffed = _staffed_rerun(
+            program,
+            config,
+            adjustments,
+            named_run.positions or positions,
+            run.compiled,
+            most=MAX_STAFFED_MODES if value is None else IMPROVED_STAFFED_MODES,
+        )
+        if staffed is not None:
+            other, people, choice = staffed
+            whole.append(choice)
+            if value is None or (_solved(other) and _value(program, config, other, run) < value):
+                named_run, bound, how = other, people, "in_solve"
     result = finish_plan(
         program,
         config,
@@ -189,10 +227,12 @@ def plan(
         scenario_id=scenario_id,
         label=label,
         adjustments=adjustments,
-        bound_override=binding.full,
+        bound_override=bound,
         float_windows=run.compiled,
+        whole=whole,
+        unproven=unproven,
     )
-    result.metadata["skill_binding"] = "two_phase"
+    result.metadata["skill_binding"] = how
     result.metadata["binding_overload_units"] = binding.overload_units
     return result
 
@@ -210,11 +250,17 @@ def _solved(run: SolveRun) -> bool:
     return bool(run.positions) and run.result.status in (SolverStatus.FEASIBLE, SolverStatus.OPTIMAL)
 
 
+def _value(program: OKRProgram, config: SolveConfig, run: SolveRun, whole: SolveRun) -> int:
+    """The solver's objective for the plan ``run`` gives, priced by the program ``whole`` solved."""
+    dates = left_shift(program, run.compiled, run.positions) if config.compact else run.positions
+    return _objective(whole.compiled.problem, _final_assignments(run.compiled, run.result, dates))
+
+
 def _named_rerun(
     program: OKRProgram,
     config: SolveConfig,
     adjustments: Adjustments,
-    binding: Binding,
+    people: dict[str, dict[str, str]],
     positions: dict[str, tuple[int, int]],
     modes: dict[str, str],
 ) -> SolveRun:
@@ -223,11 +269,12 @@ def _named_rerun(
     The binding minimises overload, so the kernel only has to move the few
     tasks that collide. A task with execution modes keeps the mode its people
     were named for. The run is marked ``restricted``: the chosen people and
-    modes are a heuristic decision, so an INFEASIBLE answer here proves nothing.
+    modes are a heuristic decision, so an INFEASIBLE answer here proves nothing,
+    and an optimum is the best plan for these people only.
     """
     tasks = []
     for task in program.tasks:
-        named = binding.full.get(task.id, {})
+        named = people.get(task.id, {})
         chosen = next((mode for mode in task.modes if mode.code == modes.get(task.id)), None)
         if chosen is not None:
             only = chosen.model_copy(update={"demands": _named_demands(chosen.demands, named)})
@@ -238,6 +285,64 @@ def _named_rerun(
     named_run = solve_positions(named_program, config, adjustments, hint=positions)
     named_run.restricted = True
     return named_run
+
+
+# Phase 3 looks for a better plan than phase 2 has only on programmes with this many ways to staff
+# their tasks or fewer (two study OKR have 84). There one solve over dates and people settles the
+# choice in well under a second, as a rule; on the demonstration programme (168 ways) it returns
+# worse dates than phase 2 in the same time. A count, not a time: the plan must not depend on the
+# speed of the machine.
+IMPROVED_STAFFED_MODES = 100
+
+
+def _staffed_rerun(
+    program: OKRProgram,
+    config: SolveConfig,
+    adjustments: Adjustments,
+    positions: dict[str, tuple[int, int]],
+    pooled: Compiled,
+    *,
+    most: int,
+) -> tuple[SolveRun, dict[str, dict[str, str]], SolveRun] | None:
+    """Phase 3: dates and people in one solve, when phase 2 found no plan or not a proven one.
+
+    Every way to staff a task becomes a kernel mode (``compiler.staffed_modes``),
+    so nobody is chosen beforehand: INFEASIBLE is a proof, and so is OPTIMAL.
+    On a changeover stand the kernel does not hold those people over the
+    changeover. When the checker finds one of them busy there, the dates are
+    solved again with the people this solve chose, as in phase 2.
+
+    Returns the run to publish, its people and the solve over every choice of
+    people. None when phase 3 cannot run (a solver without modes, more than
+    ``most`` ways to staff the tasks) or settles nothing.
+    """
+    if config.solver != "cpsat":
+        return None
+    staffing = staffed_modes(program, pooled)
+    if not staffing or sum(map(len, staffing.values())) > most:
+        return None
+    unstaffed = [task_id for task_id, ways in staffing.items() if not ways]
+    if unstaffed:
+        # Each skill has someone, but no choice of people carries the task's demands together.
+        empty = ScheduleResult(solver_name="precheck", status=SolverStatus.INFEASIBLE)
+        detail = "; ".join(f"{task_id}: no choice of people covers its demands" for task_id in unstaffed[:5])
+        proof = SolveRun(pooled, empty, {}, 1, detail)
+        return proof, {}, proof
+    run = solve_positions(program, config, adjustments, hint=positions, staffing=staffing)
+    if not _solved(run):
+        proven = run.result.status is SolverStatus.INFEASIBLE and not run.restricted
+        return (run, {}, run) if proven else None
+    bound: dict[str, dict[str, str]] = {}
+    for task_id, ways in staffing.items():
+        picked = next((way for way in ways if way.code == run.compiled.kernel_mode.get(task_id)), None)
+        if picked is not None:
+            bound[task_id] = picked.people
+    final = left_shift(program, run.compiled, run.positions) if config.compact else run.positions
+    rows = build_rows(program, run.compiled, final, bound)
+    if any(violation.severity is Severity.HARD for violation in check_plan(program, rows)):
+        again = _named_rerun(program, config, adjustments, bound, final, run.compiled.selected_mode)
+        return (again, bound, run) if _solved(again) else None
+    return run, bound, run
 
 
 def _named_demands(demands: list[Demand], named: dict[str, str]) -> list[Demand]:
@@ -255,6 +360,7 @@ def solve_positions(
     adjustments: Adjustments,
     *,
     hint: dict[str, tuple[int, int]] | None = None,
+    staffing: dict[str, list[StaffedMode]] | None = None,
 ) -> SolveRun:
     extra_lo = dict(adjustments.extra_lo)
     due_override = adjustments.due_override
@@ -268,10 +374,12 @@ def solve_positions(
             edge_mode=config.edge_mode,
             extra_lo=extra_lo,
             extra_hi=adjustments.extra_hi,
+            last_start=adjustments.last_start,
             capacity_scale=adjustments.capacity_scale,
             zero_due_sinks=config.objective == "finish",
             due_override=due_override,
             ignore_due_projects=adjustments.ignore_due_projects,
+            staffing=staffing,
         )
         if compiled.infeasible_windows:
             empty = ScheduleResult(solver_name="precheck", status=SolverStatus.INFEASIBLE)
@@ -327,7 +435,7 @@ def _stability_targets(program: OKRProgram, extra_lo: dict[str, int]) -> dict[st
 def _warm_start(compiled: Compiled, hint: dict[str, tuple[int, int]]) -> list[Assignment]:
     out: list[Assignment] = []
     for op in compiled.problem.operations:
-        task_id = compiled.op_task.get(op.id)
+        task_id = compiled.op_task.get(op.id) or compiled.crew_task.get(op.id)
         if task_id is None:
             start = compiled.index_of(op.earliest_start) if op.earliest_start else 0
             end = start + op.base_duration_min
@@ -358,6 +466,9 @@ def _positions(compiled: Compiled, assignments: list[Assignment]) -> dict[str, t
     for row in assignments:
         task_id = compiled.op_task.get(row.operation_id)
         if task_id is None:
+            job = compiled.crew_task.get(row.operation_id)
+            if job is not None and row.mode_code:
+                compiled.kernel_mode[job] = row.mode_code
             continue
         start = compiled.index_of(row.start_time)
         end = compiled.index_of(row.end_time)
@@ -365,7 +476,11 @@ def _positions(compiled: Compiled, assignments: list[Assignment]) -> dict[str, t
             end = start
         out[task_id] = (start, end)
         if row.mode_code:
-            compiled.selected_mode[task_id] = row.mode_code
+            compiled.kernel_mode[task_id] = row.mode_code
+            ways = compiled.staffing.get(task_id)
+            own = next(way.mode_code for way in ways if way.code == row.mode_code) if ways else row.mode_code
+            if own is not None:
+                compiled.selected_mode[task_id] = own
     return out
 
 
@@ -416,10 +531,15 @@ def _kernel_capacity(compiled: Compiled) -> tuple[dict[UUID, list[int]], dict[st
         for day in range(start, min(horizon, start + op.base_duration_min)):
             free[req.aux_resource_id][day] -= req.quantity_needed
     for task_id, modes in compiled.mode_demand.items():
-        chosen = compiled.selected_mode.get(task_id)
+        chosen = compiled.kernel_mode.get(task_id)
         if chosen is not None and chosen in modes:
             demand[task_id].update(modes[chosen])
     return free, demand
+
+
+# Passes of the left shift. Each moves every task as early as the others allow, so a move in one
+# pass can free the next; it stops earlier, at the first pass that moves nothing.
+_LEFT_SHIFT_PASSES = 30
 
 
 def left_shift(
@@ -428,17 +548,17 @@ def left_shift(
     """Semi-active compaction: move tasks earlier while every constraint holds.
 
     Moving a task earlier keeps every outgoing min-lag edge satisfied, so only
-    incoming edges, the window and resources are re-checked. Tasks touching a
-    max-lag edge, fixed windows and in-progress work are never moved. Objective
-    terms (tardiness, finish times) can only improve.
+    incoming edges, outgoing maximum lags (they grow), the window and resources
+    are re-checked. Fixed windows and in-progress work are never moved.
+    Objective terms (tardiness, finish times) can only improve.
     """
     edges = _active_edges(program, compiled)
     incoming: dict[str, list[Dependency]] = defaultdict(list)
-    max_lag_tasks: set[str] = set()
+    capped: dict[str, list[Dependency]] = defaultdict(list)
     for edge in edges:
         incoming[edge.dst_task_id].append(edge)
         if edge.max_lag_wd is not None:
-            max_lag_tasks.update((edge.src_task_id, edge.dst_task_id))
+            capped[edge.src_task_id].append(edge)
     free, demand = _kernel_capacity(compiled)
     pos = dict(positions)
     # The kernel books a job's resources over its changeover as well (``changeover_leads``). A job
@@ -448,19 +568,23 @@ def left_shift(
         for aux_id, units in demand.get(task_id, {}).items():
             for day in range(max(0, start - leads.get(task_id, 0)), end):
                 free[aux_id][day] -= units
-    for _ in range(6):
+    for _ in range(_LEFT_SHIFT_PASSES):
         moved = False
         for task_id in sorted(pos, key=lambda t: (pos[t][0], t)):
             window = compiled.windows[task_id]
-            if window.fixed or task_id in max_lag_tasks:
+            if window.fixed:
                 continue
             start, end = pos[task_id]
             duration = end - start
-            lower = max(window.lo, 0)
+            lower = max(window.first_start(duration), 0)
             for edge in incoming[task_id]:
                 src = pos[edge.src_task_id]
                 value = (src[1] if anchor_is_end_src(edge.type) else src[0]) + edge.lag_wd
                 lower = max(lower, value - duration if anchor_is_end_dst(edge.type) else value)
+            for edge in capped[task_id]:
+                dst = pos[edge.dst_task_id]
+                value = (dst[1] if anchor_is_end_dst(edge.type) else dst[0]) - (edge.max_lag_wd or 0)
+                lower = max(lower, value - duration if anchor_is_end_src(edge.type) else value)
             lower = max(lower, _changeover_lower(compiled, pos, task_id, start))
             if lower >= start:
                 continue
@@ -523,21 +647,73 @@ def _earliest_fit(
     return current
 
 
-def _kernel_recheck(
+def _final_assignments(
     compiled: Compiled, result: ScheduleResult, positions: dict[str, tuple[int, int]]
-) -> tuple[bool, list[str]]:
+) -> list[Assignment]:
+    """The kernel's assignments moved to the final dates."""
     rows: list[Assignment] = []
     for row in result.assignments:
-        task_id = compiled.op_task.get(row.operation_id)
+        task_id = compiled.op_task.get(row.operation_id) or compiled.crew_task.get(row.operation_id)
         if task_id is not None and task_id in positions:
             start, end = _kernel_span(compiled, task_id, *positions[task_id])
             row = row.model_copy(
                 update={"start_time": compiled.offset(start), "end_time": compiled.offset(end)}
             )
         rows.append(row)
-    final = result.model_copy(update={"assignments": rows})
-    verification = verify_schedule_result(compiled.problem, final)
+    return rows
+
+
+def _kernel_recheck(
+    compiled: Compiled, result: ScheduleResult, final: list[Assignment]
+) -> tuple[bool, list[str]]:
+    verification = verify_schedule_result(compiled.problem, result.model_copy(update={"assignments": final}))
     return verification.feasible, list(verification.violation_kinds)
+
+
+def _objective(problem: ScheduleProblem, final: list[Assignment]) -> int:
+    """What the solver minimises in ``problem``, for these dates of its operations.
+
+    Total tardiness x (horizon + 1) + makespan. Operations the problem does not have
+    (the crew of a job on a changeover stand, which ends with the job) add nothing.
+    """
+    origin = problem.planning_horizon_start
+
+    def minutes(moment: datetime) -> int:
+        return round((moment - origin).total_seconds() / 60.0)
+
+    order_of = {op.id: op.order_id for op in problem.operations}
+    ends: dict[UUID, int] = defaultdict(int)
+    for row in final:
+        order_id = order_of.get(row.operation_id)
+        if order_id is not None:
+            ends[order_id] = max(ends[order_id], minutes(row.end_time))
+    late = sum(max(0, ends[order.id] - minutes(order.due_date)) for order in problem.orders)
+    return late * (minutes(problem.planning_horizon_end) + 1) + max(ends.values(), default=0)
+
+
+def _gap(value: int, bound: int) -> float:
+    """The largest share of ``value`` a better plan can save, rounded up: 0.0 only when there is none."""
+    return -(-10_000 * (value - bound) // max(1, value)) / 10_000
+
+
+def _objective_bound(run: SolveRun) -> int | None:
+    """The value of ``_objective`` CP-SAT proved no plan of the program can go below, or None.
+
+    A solve of the program, or of a relaxation of it (people as pools), bounds it. A
+    restricted one (people chosen beforehand, start windows raised) bounds only its own choice.
+    """
+    facts = run.result.metadata
+    bound = facts.get("scalarized_objective_bound")
+    if run.restricted or not isinstance(bound, int | float) or not _minimised_tardiness(run.result):
+        return None
+    return math.ceil(bound - 1e-6)
+
+
+def _minimised_tardiness(result: ScheduleResult) -> bool:
+    """False when the objective outgrew 64 bits and the kernel minimised the makespan alone."""
+    facts = result.metadata
+    units = facts.get("objective_bound_units")
+    return units == "scalarized_objective" and not facts.get("objective_bigm_overflow_degraded")
 
 
 # ---------- assembly ----------
@@ -554,22 +730,38 @@ def finish_plan(
     bound_override: dict[str, dict[str, str]] | None = None,
     positions_override: dict[str, tuple[int, int]] | None = None,
     float_windows: Compiled | None = None,
+    whole: list[SolveRun] | None = None,
+    unproven: str = "",
 ) -> PlanResult:
     """``float_windows``: the compile of the program itself when ``run`` solved a
     restricted copy (named people, one mode). Float is measured against its
     windows, so the rows follow from the program and the levers alone
-    (``rebuild_rows``)."""
+    (``rebuild_rows``). ``whole``: the solves over every choice of people that
+    came before such a run, the pooled one first. Their bound is what its plan is
+    measured against: the best plan for the people named beforehand is OPTIMAL
+    only when no other choice of people can beat it. ``unproven``: what the
+    levers rest on that no solve proved; an optimum under them is not one of the
+    program."""
     compiled, result = run.compiled, run.result
     status = result.status
     solved = status in (SolverStatus.FEASIBLE, SolverStatus.OPTIMAL) and bool(run.positions)
     positions = run.positions
     kernel_ok, kernel_kinds = False, list[str]()
+    gap: float | None = None
     if solved:
         if positions_override is not None:
             positions = positions_override
         elif config.compact:
             positions = left_shift(program, compiled, positions)
-        kernel_ok, kernel_kinds = _kernel_recheck(compiled, result, positions)
+        final = _final_assignments(compiled, result, positions)
+        kernel_ok, kernel_kinds = _kernel_recheck(compiled, result, final)
+        bounds = [bound for bound in map(_objective_bound, [run, *(whole or [])]) if bound is not None]
+        if bounds and not unproven:
+            # Dates are priced by the due dates of the program itself, as the bounds are: a copy
+            # with one mode per task can count the approved finish of that task differently.
+            value = _objective((whole[0] if whole else run).compiled.problem, final)
+            if value >= max(bounds):
+                gap = _gap(value, max(bounds))
     if bound_override is not None:
         bound = bound_override if solved else {}
     else:
@@ -582,16 +774,10 @@ def finish_plan(
     violations = plan_violations(program, compiled, rows, check_plan(program, rows) if solved else [])
     hard = [v for v in violations if v.severity is Severity.HARD]
     ok = solved and kernel_ok and not hard
-    # More than one pass means the windows edge mode raised start windows between solves: the
-    # last solve is optimal only for those raised windows, so it proves no optimum.
-    lifted = run.iterations > 1
-    claim = _claim(status, ok, config, solved, proof=not run.restricted, exact=not lifted)
+    claim = _claim(status, ok, config, solved, proof=not run.restricted, optimal=gap == 0.0)
     detail = run.solver_error or ("; ".join(kernel_kinds) if solved and not kernel_ok else "")
-    if ok and lifted and status is SolverStatus.OPTIMAL:
-        detail = (
-            f"windows edge mode raised start windows over {run.iterations} passes: "
-            "the last solve is optimal for those windows only, so optimality is not proven"
-        )
+    if claim is Claim.FEASIBLE and status is SolverStatus.OPTIMAL:
+        detail = _why_not_optimal(run, unproven)
     if status is SolverStatus.TIMEOUT and not solved and not detail:
         detail = "no plan found within the solver time limit"
         if run.restricted:
@@ -608,7 +794,6 @@ def finish_plan(
                 else "heuristic solver"
             )
         )
-    gap = _gap(result)
     outcome = Outcome(
         ok=ok,
         claim=claim,
@@ -616,7 +801,7 @@ def finish_plan(
         solver_config=config.solver_config(),
         kernel_verified=kernel_ok,
         domain_hard_violations=len(hard),
-        gap=gap,
+        gap=gap if ok else None,
         detail=detail,
     )
     if rows:
@@ -690,7 +875,9 @@ def rebuild_rows(program: OKRProgram, result: PlanResult) -> tuple[list[TaskPlan
     else:
         raise ValueError(f"unknown edge mode {stored_mode!r}")
     adjustments = adjustments_of(result)
-    compiled = compile_program(program, edge_mode=edge_mode, extra_hi=adjustments.extra_hi)
+    compiled = compile_program(
+        program, edge_mode=edge_mode, extra_hi=adjustments.extra_hi, last_start=adjustments.last_start
+    )
     axis = compiled.axis
     stored = {row.task_id: row for row in result.tasks}
     positions: dict[str, tuple[int, int]] = {}
@@ -723,8 +910,9 @@ def plan_hash(result: PlanResult) -> str:
 
 
 def _claim(
-    status: SolverStatus, ok: bool, config: SolveConfig, solved: bool, *, proof: bool, exact: bool = True
+    status: SolverStatus, ok: bool, config: SolveConfig, solved: bool, *, proof: bool, optimal: bool = False
 ) -> Claim:
+    """``optimal``: the plan meets the bound CP-SAT proved over every choice (``_objective_bound``)."""
     if status is SolverStatus.INFEASIBLE:
         # Only exact CP-SAT on the unrestricted model proves infeasibility.
         return Claim.INFEASIBLE if proof and config.solver == "cpsat" else Claim.ERROR
@@ -734,18 +922,23 @@ def _claim(
         return Claim.REJECTED
     if config.solver == "greedy":
         return Claim.HEURISTIC_FEASIBLE
-    # OPTIMAL refers to the kernel objective on the compiled problem; the
-    # left-shift can only improve it, so the claim survives compaction. Windows
-    # raised between passes (``exact`` false) restrict that problem heuristically.
-    return Claim.OPTIMAL if status is SolverStatus.OPTIMAL and exact else Claim.FEASIBLE
+    # The bound is one of the kernel objective on the compiled problem; the left-shift can only
+    # improve that objective, so the plan as published is measured, not the raw solution.
+    return Claim.OPTIMAL if optimal else Claim.FEASIBLE
 
 
-def _gap(result: ScheduleResult) -> float | None:
-    bound = result.metadata.get("best_objective_bound")
-    value = result.objective.weighted_sum if result.objective else None
-    if not isinstance(bound, int | float) or not value:
-        return None
-    return max(0.0, (float(value) - float(bound)) / abs(float(value)))
+def _why_not_optimal(run: SolveRun, unproven: str) -> str:
+    """The solver finished with an optimum that is not one of the program: what it left out."""
+    if run.iterations > 1:
+        return (
+            f"windows edge mode raised start windows over {run.iterations} passes: "
+            "the last solve is optimal for those windows only, so optimality is not proven"
+        )
+    if unproven:
+        return unproven
+    if run.restricted:
+        return "the best plan for the people named; a better choice of people is not ruled out"
+    return "the objective does not fit 64 bits: the kernel minimised the makespan only"
 
 
 def build_rows(
@@ -823,7 +1016,7 @@ def _mark_critical(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]
         arcs.append((edge.src_task_id, edge.dst_task_id, base + edge.lag_wd))
     arcs.extend(_resource_links(program, by_id, compiled))
     lower = {task_id: row.start_index for task_id, row in by_id.items()}
-    upper = {task_id: compiled.windows[task_id].hi for task_id in by_id}
+    upper = {task_id: compiled.windows[task_id].last_end(durations[task_id]) for task_id in by_id}
     result = cpm(durations, arcs, lower, upper_end=upper)
     for task_id, row in by_id.items():
         slack = result.late_start[task_id] - row.start_index
@@ -834,13 +1027,17 @@ def _mark_critical(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]
 def _resource_links(
     program: OKRProgram, rows: dict[str, TaskPlan], compiled: Compiled | None = None
 ) -> list[tuple[str, str, int]]:
-    """A -> B when B starts exactly when A ends and both use the same resource.
+    """A -> B when B takes a resource exactly when A releases it.
 
-    On a stand with a changeover matrix B may also start exactly when the
-    changeover after A ends: that gap is owed to A, so the link carries it.
+    A job on a changeover stand takes its resources with the changeover before
+    it (``changeover_leads``), so B may start that much later than A ends. On
+    the stand itself B may also start exactly when the changeover after A ends:
+    that gap is owed to A, so the link carries it.
     """
     users: dict[str, list[TaskPlan]] = defaultdict(list)
     tasks = {task.id: task for task in program.tasks}
+    spans = {task_id: (row.start_index, row.end_index) for task_id, row in rows.items()}
+    leads = changeover_leads(compiled, spans) if compiled is not None else {}
     for task_id, row in rows.items():
         for demand in tasks[task_id].demands_for(row.mode_code):
             key = demand.resource_id or row.bound.get(demand.skill_id or "") or ""
@@ -852,9 +1049,11 @@ def _resource_links(
         for row in group:
             by_end[row.end_index].append(row)
         for row in group:
-            for previous in by_end.get(row.start_index, []):
+            lead = leads.get(row.task_id, 0)
+            for previous in by_end.get(row.start_index - lead, []):
                 if previous.task_id != row.task_id and previous.end_index > previous.start_index:
-                    links.append((previous.task_id, row.task_id, previous.end_index - previous.start_index))
+                    span = previous.end_index - previous.start_index
+                    links.append((previous.task_id, row.task_id, span + lead))
     if compiled is not None and compiled.stand_task:
         links.extend(_changeover_links(compiled, rows))
     return links

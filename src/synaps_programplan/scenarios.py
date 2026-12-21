@@ -15,7 +15,7 @@ P "Приоритет"    - lexicographic by OKR priority: OKRs of the top level
 E "Что если"     - A on a modified program (extra capacity, moved milestone,
                    dropped OKR, delayed task).
 
-Plans with identical task dates are reported once (``duplicate_of``).
+A plan with the dates of an earlier one is marked with its id (``duplicate_of``).
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from synaps_programplan.compiler import compile_program, reference_index
 from synaps_programplan.model import OKRProgram, TaskStatus
 from synaps_programplan.planner import Adjustments, SolveConfig, _stability_targets, plan
 from synaps_programplan.publish import attestation_error
-from synaps_programplan.result import PlanResult
+from synaps_programplan.result import Claim, PlanResult
 
 SHIFT_LADDER = (0, 2, 5, 10, 20, 40, 80, 160)
 
@@ -369,6 +369,7 @@ def priority_plan(
     steps: list[dict[str, object]] = []
     previous = warm if warm is not None and warm.outcome.ok else None
     result: PlanResult | None = None
+    unproven = ""
     for level in levels:
         ignored = frozenset(p.id for p in program.projects if p.priority < level)
         result = plan(
@@ -378,6 +379,7 @@ def priority_plan(
             label="P · Приоритет ОКР",
             adjustments=Adjustments(extra_hi=dict(caps), ignore_due_projects=ignored),
             warm_start=previous,
+            unproven=unproven,
         )
         steps.append(
             {
@@ -389,6 +391,11 @@ def priority_plan(
         )
         if not result.outcome.ok:
             break
+        if result.outcome.claim is not Claim.OPTIMAL:
+            unproven = (
+                f"the dates of the OKRs of priority {level}, held as upper bounds here, "
+                "are not proven the best they can get"
+            )
         planned = {p.id for p in program.projects if p.priority >= level}
         for row in result.tasks:
             if row.task_id in targets and row.project_id in planned:
@@ -468,6 +475,7 @@ def compare(program: OKRProgram, plans: list[PlanResult]) -> list[dict[str, obje
             peak = max((r.peak_pct for r in kpi.resources), default=0.0)
             row.update(
                 {
+                    "gap": result.outcome.gap,
                     "program_finish": kpi.program_finish.isoformat() if kpi.program_finish else None,
                     "late_milestones": kpi.late_count,
                     "tardiness_wd": kpi.tardiness_wd,

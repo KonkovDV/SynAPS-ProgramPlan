@@ -80,6 +80,9 @@ class Outcome(_Strict):
     solver_config: str
     kernel_verified: bool
     domain_hard_violations: int
+    # How much better the objective of the best plan can be, as a share of this plan's: the
+    # distance to the lower bound CP-SAT proved over every choice. 0.0 for OPTIMAL; None when
+    # nothing is proven (the greedy solver, start windows raised between passes).
     gap: float | None = None
     detail: str = ""
 

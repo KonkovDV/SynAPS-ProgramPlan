@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from itertools import product
 from typing import Any, Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -91,9 +92,31 @@ def anchor_is_end_dst(kind: DependencyType) -> bool:
     return kind in (DependencyType.FF, DependencyType.SF)
 
 
+@dataclass(frozen=True)
+class StaffedMode:
+    """One way to staff a task: its execution mode, a person per skill, and what that books.
+
+    ``units`` is everything the task books this way, ``crew`` the part its skills book.
+    """
+
+    code: str
+    mode_code: str | None
+    duration: int
+    people: dict[str, str]
+    units: dict[str, int]
+    crew: dict[str, int]
+
+
 @dataclass
 class TaskWindow:
-    """Bounds on the axis: start >= ``lo``; end boundary <= ``hi``."""
+    """Bounds on the axis: start >= ``lo``; end boundary <= ``hi``.
+
+    ``duration`` is the shortest way to do the task and ``longest`` the longest
+    one, so ``lo`` and ``hi`` hold for every execution mode. A bound on the start
+    (a pin, a shift limit) or on the end (a link from finished work) that the
+    modes turn into different windows is kept beside them, as ``latest_start``
+    and ``earliest_end``; both are None for a task with one duration.
+    """
 
     lo: int
     hi: int
@@ -101,6 +124,39 @@ class TaskWindow:
     reasons_lo: list[str] = field(default_factory=list)
     reasons_hi: list[str] = field(default_factory=list)
     fixed: bool = False
+    longest: int = 0
+    latest_start: int | None = None
+    earliest_end: int | None = None
+
+    def __post_init__(self) -> None:
+        self.longest = max(self.longest, self.duration)
+
+    def cap_start(self, start: int, reason: str) -> bool:
+        """Start no later than ``start``, whatever the mode; False when the window already says so."""
+        if start >= self.last_end(self.duration) - self.duration:
+            return False
+        if self.longest > self.duration:
+            self.latest_start = start
+        self.hi = min(self.hi, start + self.longest)
+        self.reasons_hi.append(reason)
+        return True
+
+    def raise_end(self, end: int, reason: str) -> None:
+        """End no earlier than ``end``, whatever the mode."""
+        if end - self.duration <= self.first_start(self.duration):
+            return
+        if self.longest > self.duration:
+            self.earliest_end = end
+        self.lo = max(self.lo, end - self.longest)
+        self.reasons_lo.append(reason)
+
+    def first_start(self, duration: int) -> int:
+        """The earliest start of the task done in ``duration`` working days."""
+        return self.lo if self.earliest_end is None else max(self.lo, self.earliest_end - duration)
+
+    def last_end(self, duration: int) -> int:
+        """The latest end of the task done in ``duration`` working days."""
+        return self.hi if self.latest_start is None else min(self.hi, self.latest_start + duration)
 
 
 @dataclass
@@ -131,6 +187,12 @@ class Compiled:
     # task -> (stand resource, stand state). Empty when the program has no changeover.
     stand_task: dict[str, tuple[str, str]] = field(default_factory=dict)
     changeover_wd: dict[tuple[str, str, str], int] = field(default_factory=dict)
+    # Compiled with ``staffing``: task -> the ways to staff it, one kernel mode each.
+    staffing: dict[str, list[StaffedMode]] = field(default_factory=dict)
+    # The kernel mode the solve picked; ``selected_mode`` holds the task's own execution mode.
+    kernel_mode: dict[str, str] = field(default_factory=dict)
+    # Crew operation -> the job on a changeover stand it runs with (``_crew_operations``).
+    crew_task: dict[UUID, str] = field(default_factory=dict)
 
     def offset(self, index: int) -> datetime:
         return self.origin + timedelta(minutes=index)
@@ -149,12 +211,15 @@ def compile_program(
     edge_mode: EdgeMode = "native",
     extra_lo: dict[str, int] | None = None,
     extra_hi: dict[str, int] | None = None,
+    last_start: dict[str, int] | None = None,
     capacity_scale: dict[str, float] | None = None,
     zero_due_sinks: bool = False,
     due_override: dict[str, int] | None = None,
     ignore_due_projects: frozenset[str] = frozenset(),
+    staffing: dict[str, list[StaffedMode]] | None = None,
 ) -> Compiled:
-    """Build the kernel problem. ``extra_*`` tighten windows (scenarios, repair).
+    """Build the kernel problem. ``extra_*`` and ``last_start`` tighten windows (scenarios, repair):
+    the first start, the last end and the last start of a task, in any of its execution modes.
 
     ``zero_due_sinks`` gives every terminal task without its own due date a due
     date at the status date, so kernel tardiness becomes the sum of project
@@ -163,6 +228,9 @@ def compile_program(
     such tasks are never merged into chains, so the kernel sees each one.
     ``ignore_due_projects``: soft due dates of these projects are dropped, so
     the objective only weighs the other projects (hard deadlines stay).
+    ``staffing`` (``staffed_modes``) replaces the skill demand of its tasks by a
+    choice of people: the solver picks one kernel mode per task, so dates and
+    people are decided together and no pool stands in for them.
     """
     calendar = program_calendar(program)
     planning_start = program.program.planning_start
@@ -210,6 +278,9 @@ def compile_program(
         if task_id in windows and hi < windows[task_id].hi:
             windows[task_id].hi = hi
             windows[task_id].reasons_hi.append("scenario")
+    for task_id, start in (last_start or {}).items():
+        if task_id in windows:
+            windows[task_id].cap_start(start, "scenario")
 
     native: list[Dependency] = []
     cross: list[Dependency] = []
@@ -238,7 +309,7 @@ def compile_program(
         f"{task_id}: window [{w.lo}, {w.hi}) cannot hold {w.duration} working days "
         f"(start bound: {w.reasons_lo[-1]}, end bound: {w.reasons_hi[-1]})"
         for task_id, w in windows.items()
-        if w.lo + w.duration > w.hi
+        if w.lo + w.duration > w.hi or (w.latest_start is not None and w.lo > w.latest_start)
     ]
     infeasible.extend(_unstaffed_tasks(tasks, active, largest))
     problem_parts = _build_kernel(
@@ -256,6 +327,7 @@ def compile_program(
         zero_due_sinks=zero_due_sinks,
         due_override=due_override or {},
         ignore_due_projects=ignore_due_projects,
+        staffing=staffing or {},
     )
     return Compiled(
         axis=axis,
@@ -304,15 +376,15 @@ def _fixed_src_value(edge: Dependency, src_fixed: tuple[int | None, int | None] 
 def _apply_fixed_bound(window: TaskWindow, edge: Dependency, src_value: int) -> None:
     lower = src_value + edge.lag_wd
     if anchor_is_end_dst(edge.type):
-        lower -= window.duration
-    if lower > window.lo:
+        window.raise_end(lower, f"dep:{edge.src_task_id}")
+    elif lower > window.lo:
         window.lo = lower
         window.reasons_lo.append(f"dep:{edge.src_task_id}")
     if edge.max_lag_wd is not None:
         upper = src_value + edge.max_lag_wd
         if not anchor_is_end_dst(edge.type):
-            upper += window.duration
-        if upper < window.hi:
+            window.cap_start(upper, f"maxlag:{edge.src_task_id}")
+        elif upper < window.hi:
             window.hi = upper
             window.reasons_hi.append(f"maxlag:{edge.src_task_id}")
 
@@ -329,6 +401,7 @@ def _base_window(
 ) -> TaskWindow:
     modes = staffable_modes(task, largest) or task.modes
     duration = min(mode.duration_wd for mode in modes) if modes else task.duration_wd
+    longest = max(mode.duration_wd for mode in modes) if modes else duration
     if task.status is TaskStatus.IN_PROGRESS:
         actual_start = task.actual_start or axis.days[0]
         duration = started_work_left(counter, base, actual_start, duration, task.remaining_wd)
@@ -351,7 +424,12 @@ def _base_window(
     milestone = duration == 0
     lo = 1 if milestone else 0
     window = TaskWindow(
-        lo=lo, hi=len(axis), duration=duration, reasons_lo=["status_date"], reasons_hi=["horizon"]
+        lo=lo,
+        hi=len(axis),
+        duration=duration,
+        reasons_lo=["status_date"],
+        reasons_hi=["horizon"],
+        longest=longest,
     )
     if task.earliest_start is not None:
         bound = axis.index_on_or_after(task.earliest_start) + (1 if milestone else 0)
@@ -369,18 +447,16 @@ def _base_window(
             # bound; a pin past a deadline leaves it empty (precheck).
             label = "pinned" if task.pinned else "frozen"
             window.lo = max(window.lo, ref_start)
-            window.hi = min(window.hi, ref_start + duration)
+            if not window.cap_start(ref_start, label):
+                window.reasons_hi.append(label)
             window.fixed = True
             window.reasons_lo.append(label)
-            window.reasons_hi.append(label)
         elif task.shift_limit_wd is not None:
             delta = task.shift_limit_wd
             if ref_start - delta > window.lo:
                 window.lo = ref_start - delta
                 window.reasons_lo.append("shift_limit")
-            if ref_start + delta + duration < window.hi:
-                window.hi = ref_start + delta + duration
-                window.reasons_hi.append("shift_limit")
+            window.cap_start(ref_start + delta, "shift_limit")
     return window
 
 
@@ -537,6 +613,7 @@ def _build_kernel(
     zero_due_sinks: bool,
     due_override: dict[str, int],
     ignore_due_projects: frozenset[str],
+    staffing: dict[str, list[StaffedMode]],
 ) -> dict[str, Any]:
     tasks = {task.id: task for task in program.tasks}
     projects = {project.id: project for project in program.projects}
@@ -597,14 +674,18 @@ def _build_kernel(
                     predecessor_op_id=previous,
                     earliest_start=origin + timedelta(minutes=max(0, window.lo)),
                     latest_finish=origin + timedelta(minutes=min(window.hi, horizon) + tail),
-                    modes=_kernel_modes(tasks[task_id], largest),
+                    modes=(
+                        _staffed_kernel_modes(staffing[task_id])
+                        if task_id in staffing and task_id not in placement
+                        else _kernel_modes(tasks[task_id], largest)
+                    ),
                     domain_attributes={"task_id": task_id},
                 )
             )
             previous = task_op[task_id]
 
     resource_aux, skill_aux, skill_members, availability, aux, reqs, blocks = _resources(
-        program, axis, counter, base, active, windows, task_op, capacity_scale
+        program, axis, counter, base, active, windows, task_op, capacity_scale, staffing, set(placement)
     )
     block_ops: set[UUID] = set()
     for resource_key, runs in blocks.items():
@@ -651,6 +732,33 @@ def _build_kernel(
         )
         for edge in _dedupe_edges(kernel_view)
     ]
+    edges.extend(_mode_window_edges(windows, active, task_op, orders, operations, centers, state.id, origin))
+    crew_task: dict[UUID, str] = {}
+    for task_id in sorted(set(staffing) & set(placement)):
+        order_id, wc_id, op_id = (sid(kind, "crew", task_id) for kind in ("order", "wc", "op"))
+        crew_task[op_id] = task_id
+        orders.append(Order(id=order_id, external_ref=f"crew:{task_id}", due_date=horizon_end))
+        centers.append(WorkCenter(id=wc_id, code=f"crew:{task_id}", capability_group="crew"))
+        job = windows[task_id]
+        operations.append(
+            Operation(
+                id=op_id,
+                order_id=order_id,
+                seq_in_order=0,
+                state_id=state.id,
+                base_duration_min=job.duration,
+                eligible_wc_ids=[wc_id],
+                earliest_start=origin + timedelta(minutes=max(0, job.lo)),
+                latest_finish=origin + timedelta(minutes=min(job.hi, horizon)),
+                modes=_staffed_kernel_modes(staffing[task_id], crew_only=True),
+                domain_attributes={"crew_of": task_id},
+            )
+        )
+        edges.append(
+            PrecedenceEdge(
+                src_op_id=task_op[task_id], dst_op_id=op_id, type=PrecedenceType.SS, min_lag=0, max_lag=0
+            )
+        )
     stand_states, setup_entries = _stand_kernel(placement, matrix)
     problem = ScheduleProblem(
         states=[state, *stand_states],
@@ -673,10 +781,81 @@ def _build_kernel(
         "skill_members": skill_members,
         "availability": availability,
         "block_ops": block_ops,
-        "mode_demand": _mode_demand(program, active, largest),
+        "mode_demand": {
+            **_mode_demand(program, active, largest),
+            **{
+                task_id: {mode.code: {sid("res", rid): n for rid, n in mode.units.items()} for mode in modes}
+                for task_id, modes in staffing.items()
+            },
+        },
+        "staffing": staffing,
+        "crew_task": crew_task,
         "stand_task": placement,
         "changeover_wd": matrix,
     }
+
+
+def _mode_window_edges(
+    windows: dict[str, TaskWindow],
+    active: list[str],
+    task_op: dict[str, UUID],
+    orders: list[Order],
+    operations: list[Operation],
+    centers: list[WorkCenter],
+    state_id: UUID,
+    origin: datetime,
+) -> list[PrecedenceEdge]:
+    """``latest_start`` and ``earliest_end`` as links from a fixed operation at the status date.
+
+    The kernel bounds the start from below and the end from above; the other two
+    bounds follow from those only when a task has one duration.
+    """
+    bounded = [
+        task_id
+        for task_id in active
+        if windows[task_id].latest_start is not None or windows[task_id].earliest_end is not None
+    ]
+    if not bounded:
+        return []
+    order_id, wc_id, anchor = (sid(kind, "status_date") for kind in ("order", "wc", "op"))
+    orders.append(Order(id=order_id, external_ref="status_date", due_date=origin + timedelta(minutes=1)))
+    centers.append(WorkCenter(id=wc_id, code="status_date", capability_group="block"))
+    operations.append(
+        Operation(
+            id=anchor,
+            order_id=order_id,
+            seq_in_order=0,
+            state_id=state_id,
+            base_duration_min=1,
+            eligible_wc_ids=[wc_id],
+            earliest_start=origin,
+            latest_finish=origin + timedelta(minutes=1),
+            domain_attributes={"block": "status_date"},
+        )
+    )
+    edges: list[PrecedenceEdge] = []
+    for task_id in bounded:
+        window = windows[task_id]
+        if window.latest_start is not None:
+            edges.append(
+                PrecedenceEdge(
+                    src_op_id=anchor,
+                    dst_op_id=task_op[task_id],
+                    type=PrecedenceType.SS,
+                    min_lag=0,
+                    max_lag=max(0, window.latest_start),
+                )
+            )
+        if window.earliest_end is not None:
+            edges.append(
+                PrecedenceEdge(
+                    src_op_id=anchor,
+                    dst_op_id=task_op[task_id],
+                    type=PrecedenceType.SF,
+                    min_lag=max(0, window.earliest_end),
+                )
+            )
+    return edges
 
 
 def _dedupe_edges(edges: list[Dependency]) -> list[Dependency]:
@@ -729,6 +908,8 @@ def _resources(
     windows: dict[str, TaskWindow],
     task_op: dict[str, UUID],
     capacity_scale: dict[str, float],
+    staffing: dict[str, list[StaffedMode]],
+    on_changeover: set[str],
 ) -> tuple[
     dict[str, UUID],
     dict[str, UUID],
@@ -801,10 +982,14 @@ def _resources(
     for task_id in active:
         if windows[task_id].duration == 0 or tasks[task_id].modes:
             continue
+        if task_id in staffing and task_id not in on_changeover:
+            continue
         units_by_aux: dict[UUID, int] = defaultdict(int)
         for demand in tasks[task_id].demands:
             if demand.resource_id is not None:
                 units_by_aux[resource_aux[demand.resource_id]] += demand.units
+            elif task_id in staffing:
+                continue  # its crew operation books the people
             elif demand.skill_id in skill_aux:
                 units_by_aux[skill_aux[demand.skill_id]] += demand.units
         for aux_id, units in units_by_aux.items():
@@ -910,6 +1095,80 @@ def _kernel_modes(task: Task, largest: dict[str, int]) -> list[KernelMode]:
         ]
         out.append(KernelMode(code=mode.code, duration_min=mode.duration_wd, requirements=requirements))
     return out
+
+
+# Ways to staff one task, and all tasks together, past which the choice of people is not put in
+# the kernel problem: each way is an optional interval on every resource it books.
+MAX_STAFFED_MODES_PER_TASK = 200
+MAX_STAFFED_MODES = 20_000
+
+
+def staffed_modes(program: OKRProgram, compiled: Compiled) -> dict[str, list[StaffedMode]] | None:
+    """Every way to staff the open tasks that ask for skills, or None when there are too many.
+
+    A way is an execution mode of the task (when it has them) with one qualified
+    person per skill, all demands of the task on one person together within that
+    person's capacity: the rule of ``binding`` and of the checker. An empty list
+    is a task that no choice of people covers.
+
+    The kernel takes no modes on a machine with changeovers, so the choice for a
+    job on such a stand sits on a crew operation that starts and ends with the
+    job. The kernel then books those people for the job but not for the
+    changeover before it: the problem is a relaxation there, and the caller
+    checks the changeovers of the plan it gets.
+    """
+    capacity = {resource.id: resource.capacity_units for resource in program.resources}
+    tasks = {task.id: task for task in program.tasks}
+    out: dict[str, list[StaffedMode]] = {}
+    total = 0
+    for task_id in compiled.active:
+        task, window = tasks[task_id], compiled.windows[task_id]
+        if window.duration == 0 or not any(demand.skill_id for demand in task.all_demands()):
+            continue
+        ways: list[tuple[str | None, int, list[Demand]]] = (
+            [(mode.code, mode.duration_wd, list(mode.demands)) for mode in task.modes]
+            if task.modes
+            else [(None, window.duration, list(task.demands))]
+        )
+        modes: list[StaffedMode] = []
+        for mode_code, duration, demands in ways:
+            skills = sorted({demand.skill_id for demand in demands if demand.skill_id is not None})
+            pools = [compiled.skill_members.get(skill, []) for skill in skills]
+            size = 1
+            for pool in pools:
+                size *= len(pool)
+            if size > MAX_STAFFED_MODES_PER_TASK:
+                return None
+            for picked in product(*pools):
+                people = dict(zip(skills, picked, strict=True))
+                units: dict[str, int] = defaultdict(int)
+                crew: dict[str, int] = defaultdict(int)
+                for demand in demands:
+                    units[demand.resource_id or people[demand.skill_id or ""]] += demand.units
+                    if demand.skill_id is not None:
+                        crew[people[demand.skill_id]] += demand.units
+                if all(count <= capacity[resource_id] for resource_id, count in units.items()):
+                    code = f"staff.{len(modes)}"
+                    modes.append(StaffedMode(code, mode_code, duration, people, dict(units), dict(crew)))
+        total += len(modes)
+        if len(modes) > MAX_STAFFED_MODES_PER_TASK or total > MAX_STAFFED_MODES:
+            return None
+        out[task_id] = modes
+    return out
+
+
+def _staffed_kernel_modes(modes: list[StaffedMode], *, crew_only: bool = False) -> list[KernelMode]:
+    return [
+        KernelMode(
+            code=mode.code,
+            duration_min=mode.duration,
+            requirements=[
+                KernelDemand(aux_resource_id=sid("res", resource_id), quantity_needed=count)
+                for resource_id, count in (mode.crew if crew_only else mode.units).items()
+            ],
+        )
+        for mode in modes
+    ]
 
 
 def _mode_demand(

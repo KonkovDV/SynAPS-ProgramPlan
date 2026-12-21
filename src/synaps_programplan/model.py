@@ -897,18 +897,24 @@ def skill_pool_conflicts(program: OKRProgram) -> list[str]:
 
 
 def difference_constraints(program: OKRProgram) -> list[tuple[str, str, int]]:
-    """Dependencies as ``start(dst) - start(src) >= w`` triples (working days)."""
-    durations = {task.id: task.duration_wd for task in program.tasks}
+    """Dependencies as ``start(dst) - start(src) >= w`` triples (working days).
+
+    A task with execution modes enters each triple with the mode that asks the
+    least of it, so a contradiction found here holds whatever modes are chosen.
+    """
+    short = {task.id: task.duration_wd for task in program.tasks}
+    long = {
+        task.id: max((mode.duration_wd for mode in task.modes), default=task.duration_wd)
+        for task in program.tasks
+    }
     out: list[tuple[str, str, int]] = []
     for edge in program.dependencies:
         if not edge.hard:
             continue
-        d_src = durations[edge.src_task_id]
-        d_dst = durations[edge.dst_task_id]
-        base = _anchor_offset(edge.type, d_src, d_dst)
-        out.append((edge.src_task_id, edge.dst_task_id, base + edge.lag_wd))
+        src, dst = edge.src_task_id, edge.dst_task_id
+        out.append((src, dst, _anchor_offset(edge.type, short[src], long[dst]) + edge.lag_wd))
         if edge.max_lag_wd is not None:
-            out.append((edge.dst_task_id, edge.src_task_id, -(base + edge.max_lag_wd)))
+            out.append((dst, src, -(_anchor_offset(edge.type, long[src], short[dst]) + edge.max_lag_wd)))
     return out
 
 

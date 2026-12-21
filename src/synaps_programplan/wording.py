@@ -18,7 +18,7 @@ from datetime import date
 
 from synaps_programplan.calendar import DayCounter, WorkCalendar
 from synaps_programplan.model import FTE_UNITS, OKRProgram, ResourceKind
-from synaps_programplan.result import Violation
+from synaps_programplan.result import Claim, Outcome, Violation
 
 _ID = r"(?P<{}>\S+?)"
 _DAY = r"(?P<{}>\d{{4}}-\d{{2}}-\d{{2}})"
@@ -86,6 +86,24 @@ class Names:
         if first == last:
             return f" ({first:%d.%m.%Y})"
         return f" ({first:%d.%m.%Y}–{last:%d.%m.%Y})"
+
+
+def verdict(outcome: Outcome) -> str:
+    """What the verdict of an accepted plan says, for the planner; the stored detail of any other."""
+    if not outcome.ok:
+        return outcome.detail
+    if outcome.claim is Claim.OPTIMAL:
+        return "доказано: по цели расчёта лучшего плана нет"
+    if outcome.claim is Claim.HEURISTIC_FEASIBLE:
+        return "план построен быстрым методом, оценки «насколько можно лучше» нет"
+    if outcome.gap is None:
+        return "план проверен, но насколько он хуже лучшего, решатель не оценил"
+    # An upper bound: rounded up, so the figure on the screen never promises more than was proven.
+    tenths = -(-round(outcome.gap * 10_000) // 10)
+    return (
+        "доказано: лучший план может быть лучше этого не больше чем на "
+        f"{tenths // 10},{tenths % 10} % по цели расчёта"
+    )
 
 
 def _day(text: str) -> str:

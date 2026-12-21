@@ -27,7 +27,7 @@ from synaps_programplan.readiness import readiness_map
 from synaps_programplan.result import PlanResult
 from synaps_programplan.scenarios import compare
 from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_COMMIT, VERSION
-from synaps_programplan.wording import described
+from synaps_programplan.wording import described, verdict
 
 
 def report_data(
@@ -67,6 +67,7 @@ def report_data(
         publishable = attestation_error(program, result) is None
         entry["ok"] = publishable
         if publishable:
+            entry["says"] = verdict(result.outcome)
             explanations = {e.task_id: e.model_dump(mode="json") for e in result.explanations}
             entry["tasks"] = [
                 {
@@ -281,36 +282,28 @@ def _fill(parts: list[str], values: dict[str, str]) -> str:
 
 
 def _setup_field(program: OKRProgram, compiled: Any, row: Any, rows: list[Any]) -> dict[str, Any]:
-    """The changeover interval that ends when this task starts, when the stand needed one."""
-    task = program.task(row.task_id)
-    if not task.stand_state_id:
+    """The changeover right before this task: from the job before it on the stand, as the check books it."""
+    place = compiled.stand_task.get(row.task_id)
+    if place is None:
         return {}
+    before = [
+        other
+        for other in rows
+        if other.task_id != row.task_id
+        and other.start_index < other.end_index <= row.start_index
+        and compiled.stand_task.get(other.task_id, ("", ""))[0] == place[0]
+    ]
+    if not before:
+        return {}
+    previous = max(before, key=lambda other: (other.end_index, other.task_id))
     states = {item.id: item for item in program.stand_states}
-    named = states.get(task.stand_state_id)
-    if named is None:
+    from_state = states[compiled.stand_task[previous.task_id][1]]
+    required = required_changeover(program, place[0], from_state.id, place[1])
+    if required <= 0:
         return {}
-    best: tuple[int, str, int] | None = None
-    for other in rows:
-        if other.task_id == row.task_id or other.end_index > row.start_index:
-            continue
-        previous = program.task(other.task_id)
-        if previous.stand_state_id is None:
-            continue
-        previous_state = states.get(previous.stand_state_id)
-        if previous_state is None or previous_state.resource_id != named.resource_id:
-            continue
-        required = required_changeover(
-            program, named.resource_id, previous.stand_state_id, task.stand_state_id
-        )
-        if required <= 0:
-            continue
-        if best is None or other.end_index > best[0]:
-            best = (other.end_index, previous_state.code, required)
-    if best is None:
-        return {}
-    end_index, from_code, required = best
-    start = compiled.axis.start_date(end_index)
-    finish = compiled.axis.finish_date(end_index, end_index + required)
+    from_code, named = from_state.code, states[place[1]]
+    start = compiled.axis.start_date(row.start_index - required)
+    finish = compiled.axis.finish_date(row.start_index - required, row.start_index)
     return {
         "setup": {
             "start": start.isoformat(),

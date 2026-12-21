@@ -110,6 +110,7 @@ def _summary(result: PlanResult) -> dict[str, Any]:
         "label": result.label,
         "ok": result.outcome.ok,
         "claim": result.outcome.claim.value,
+        "gap": result.outcome.gap,
         "detail": result.outcome.detail,
         "program_finish": kpi.program_finish if kpi else None,
         "late": kpi.late_count if kpi else None,

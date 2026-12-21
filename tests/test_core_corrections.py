@@ -339,8 +339,10 @@ def test_pooled_capacity_alone_does_not_publish(case: str) -> None:
         prog = program([job], resources=staff, skills=["S"], capacity_exceptions=_vacations())
     result = plan(prog, CONFIG)
     assert not result.outcome.ok
-    assert result.outcome.claim is Claim.ERROR
-    assert "NOT proven" in result.outcome.detail
+    # The pool holds the work, no choice of people does. With the people chosen inside the
+    # solve that is a proof, not "no plan found".
+    assert result.outcome.claim is Claim.INFEASIBLE
+    assert result.metadata["skill_binding"] == "in_solve"
     assert attestation_error(prog, result) is not None
 
 
