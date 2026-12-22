@@ -57,6 +57,7 @@ from synaps_programplan.journal import (
     verify_journal,
     witness_path,
 )
+from synaps_programplan.levers import on_terms_of_its_own
 from synaps_programplan.model import OKRProgram
 from synaps_programplan.montecarlo import RiskResult
 from synaps_programplan.planner import SolveConfig, plan_hash
@@ -499,7 +500,9 @@ def create_app(bench: Workbench) -> FastAPI:
             "scenario": scenario_id,
             "ok": result.outcome.ok,
             "claim": result.outcome.claim.value,
-            "says": verdict(result.outcome, bench.program, published=error is None),
+            "says": verdict(
+                result.outcome, bench.program, published=error is None, variant=on_terms_of_its_own(result)
+            ),
             "detail": result.outcome.detail,
             "mode": replan.get("mode", body.mode),
             "requested_mode": body.mode,

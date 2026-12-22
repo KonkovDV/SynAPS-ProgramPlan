@@ -133,6 +133,7 @@ class _Job:
     ways: list[_Way]
     last_start: int
     started: bool = False
+    fixed: bool = False  # it cannot move: under way, or with a pinned or a frozen start
     # Where links from its start count from; for started work a day before the status date.
     begun: int | None = None
     stand: tuple[str, str] | None = None
@@ -197,7 +198,7 @@ class _Rules:
                 self.counter, self.base, task.actual_start, task.duration_wd, task.remaining_wd
             )
             ways = [_way(None, left, task.demands)]
-            job = _Job(task.id, 0, hi, ways, 0, started=True, begun=self._on(task.actual_start))
+            job = _Job(task.id, 0, hi, ways, 0, True, True, begun=self._on(task.actual_start))
         elif task.duration_wd == 0:
             job = _Job(task.id, 1, hi, [_Way(None, 0, {}, {})], hi)
         else:
@@ -222,7 +223,7 @@ class _Rules:
         anchor = reference_anchor(self.counter, *reference, task.duration_wd == 0) - self.base
         frozen = freeze.freeze_until is not None and reference[0] < freeze.freeze_until
         if (task.pinned and freeze.freeze_pinned) or frozen:
-            job.lo, job.last_start = max(job.lo, anchor), min(job.last_start, anchor)
+            job.lo, job.last_start, job.fixed = max(job.lo, anchor), min(job.last_start, anchor), True
         elif task.shift_limit_wd is not None:
             job.lo = max(job.lo, anchor - task.shift_limit_wd)
             job.last_start = min(job.last_start, anchor + task.shift_limit_wd)
@@ -277,12 +278,54 @@ class _Rules:
                 units[first:last] = [min(row.units_available, left) for left in units[first:last]]
             self.free[resource.id] = units
         self.best_day = {name: max(units, default=0) for name, units in self.free.items()}
+        self._read_reserve()
 
-    def kept(self, resource_id: str) -> list[int]:
-        """The units of each day that a capacity reserve leaves for booking."""
-        scale = self.levers.capacity_scale.get(resource_id, 1.0)
-        most = reserved_units(self.capacity[resource_id], scale)
-        return [min(units, most) for units in self.free[resource_id]]
+    def _read_reserve(self) -> None:
+        """What is left on each day whatever the reserve: enough for any one job, and for the fixed ones."""
+        self.largest: dict[tuple[str, str], int] = defaultdict(int)
+        self.fixed: dict[tuple[str, str], list[int]] = {}
+        if not self.levers.capacity_scale:
+            return
+        for job in self.jobs.values():
+            taken = [(row, units) for way in job.ways if way.days for row, units in self.rows(way).items()]
+            for row in {row for row, _units in taken}:
+                most = max(units for other, units in taken if other == row)
+                self.largest[row] = max(self.largest[row], most)
+                if job.fixed:
+                    units_of_day = self.fixed.setdefault(row, [0] * self.size)
+                    for day in range(job.lo, min(self.size, job.lo + max(way.days for way in job.ways))):
+                        units_of_day[day] += most
+
+    def rows(self, way: _Way) -> dict[tuple[str, str], int]:
+        """The units a way takes of the groups of people, and of what keeps a reserve by name.
+
+        A demand by name takes from the groups of its person too, whoever does the rest.
+        """
+        out: dict[tuple[str, str], int] = defaultdict(int)
+        for skill, units in way.skilled.items():
+            out["group", skill] += units
+        for resource_id, units in way.named.items():
+            if resource_id in self.levers.capacity_scale:
+                out["kept", resource_id] += units
+            for skill in self.skills_of[resource_id]:
+                out["group", skill] += units
+        return dict(out)
+
+    def units(self, row: tuple[str, str]) -> list[int]:
+        """The units of a row that work can take on each day: all of them, less a capacity reserve."""
+        kind, name = row
+        if kind == "whole":
+            return self.free[name]
+        people = [name] if kind == "kept" else self.members[name]
+        whole = [sum(day) for day in zip(*(self.free[person] for person in people), strict=True)]
+        if not self.levers.capacity_scale:
+            return whole
+        left = [0] * self.size
+        for person in people:
+            most = reserved_units(self.capacity[person], self.levers.capacity_scale.get(person, 1.0))
+            left = [some + min(units, most) for some, units in zip(left, self.free[person], strict=True)]
+        one, fixed = self.largest[row], self.fixed.get(row, left)
+        return [min(top, max(some, one, held)) for top, some, held in zip(whole, left, fixed, strict=True)]
 
     def able(self, skill: str, units: int) -> list[str]:
         """Who can give ``units`` of the skill on some day."""
@@ -438,16 +481,10 @@ class _Model:
             placed.who.append(who)
             if way.days == 0:
                 continue
-            # A demand by name takes from the groups of its person too, whoever does the rest.
-            groups: dict[str, int] = defaultdict(int, way.skilled)
             for resource_id, units in way.named.items():
                 take(("whole", resource_id), units, way, literal)
-                if resource_id in rules.levers.capacity_scale:
-                    take(("kept", resource_id), units, way, literal)
-                for skill in rules.skills_of[resource_id]:
-                    groups[skill] += units
-            for skill, units in groups.items():
-                take(("group", skill), units, way, literal)
+            for row, units in rules.rows(way).items():
+                take(row, units, way, literal)
             for skill, units in way.skilled.items() if self.by_name else ():
                 who[skill] = {
                     person: m.new_bool_var(f"{job.id}:{way.code}:{skill}:{person}")
@@ -458,18 +495,13 @@ class _Model:
                     take(("whole", person), units, way, picked)
 
     def _capacity(self) -> None:
-        rules = self.rules
-        for (kind, name), taken in self.loads.items():
-            if kind == "whole":
-                units = rules.free[name]
-            elif kind == "kept":
-                units = rules.kept(name)
-            else:
-                units = [sum(day) for day in zip(*map(rules.kept, rules.members[name]), strict=True)]
+        for row, taken in self.loads.items():
+            units = self.rules.units(row)
             most = max(units, default=0)
             spans, sizes = [span for span, _units in taken], [size for _span, size in taken]
             for start, end, lost in _runs([most - left for left in units]):
-                spans.append(self.m.new_fixed_size_interval_var(start, end - start, f"closed:{name}:{start}"))
+                closed = f"closed:{row[0]}:{row[1]}:{start}"
+                spans.append(self.m.new_fixed_size_interval_var(start, end - start, closed))
                 sizes.append(lost)
             self.m.add_cumulative(spans, sizes, most)
 

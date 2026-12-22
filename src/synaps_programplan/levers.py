@@ -27,12 +27,20 @@ class Adjustments:
     # Starts the tasks are asked to hold: no earlier than this. A wish, not a requirement: when it
     # leaves no plan, ``planner.plan`` makes one without it.
     hold: dict[str, int] = field(default_factory=dict)
-    # Share of the nominal capacity a plan may use of these resources; the rest is the reserve.
+    # Share of the nominal capacity that work going on at once may take of these resources; the rest
+    # is the reserve. It bans no task on its own and moves nothing fixed: ``compiler._spared``.
     capacity_scale: dict[str, float] = field(default_factory=dict)
     # Lateness of these tasks counts from this end boundary, not from a planned date.
     due_override: dict[str, int] | None = None
     # Planned dates of these OKRs weigh nothing (their directive dates still hold).
     ignore_due_projects: frozenset[str] = frozenset()
+
+
+def on_terms_of_its_own(result: PlanResult) -> bool:
+    """Whether the verdict is about the plans of a variant and not about all plans of the program."""
+    levers = adjustments_of(result)
+    limits = (levers.extra_lo, levers.extra_hi, levers.last_start, levers.hold, levers.capacity_scale)
+    return any(limits) or "what_if" in result.metadata
 
 
 def reserved_units(capacity: int, scale: float) -> int:

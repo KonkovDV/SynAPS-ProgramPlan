@@ -38,6 +38,7 @@ from synaps_programplan.io.mspdi import read_mspdi, write_plan_mspdi
 from synaps_programplan.io.plan_excel import write_plan_excel
 from synaps_programplan.io.xer import read_xer
 from synaps_programplan.journal import read_journal, verify_journal
+from synaps_programplan.levers import on_terms_of_its_own
 from synaps_programplan.merge import merge_projects, read_aliases_csv, read_links_csv
 from synaps_programplan.model import OKRProgram, Provenance, ProvenanceKind
 from synaps_programplan.montecarlo import DEFAULT_RUNS, RiskResult, simulate
@@ -115,7 +116,7 @@ def _summary(program: OKRProgram, result: PlanResult) -> dict[str, Any]:
         "claim": result.outcome.claim.value,
         "proofs": result.outcome.proofs,
         "gap": result.outcome.gap,
-        "says": verdict(result.outcome, program),
+        "says": verdict(result.outcome, program, variant=on_terms_of_its_own(result)),
         "detail": result.outcome.detail,
         "program_finish": kpi.program_finish if kpi else None,
         "late": kpi.late_count if kpi else None,

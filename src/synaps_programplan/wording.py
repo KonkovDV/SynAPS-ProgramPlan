@@ -108,14 +108,20 @@ _NO_PLAN = {
 }
 
 
-def verdict(outcome: Outcome, program: OKRProgram, *, published: bool = True) -> str:
+def verdict(
+    outcome: Outcome, program: OKRProgram, *, published: bool = True, variant: bool = False
+) -> str:
     """What the verdict says to the planner. ``Outcome.detail`` is its reason in technical terms.
 
     ``published`` is False when the outcome claims acceptance and the publish gate refuses the plan.
+    ``variant`` when the plan had to keep more than its program asks for (``on_terms_of_its_own``):
+    what is proven is proven about such plans only.
     """
     if outcome.ok and not published:
         return "план не прошёл проверку перед публикацией и не принят"
     says = _verdict_says(outcome)
+    if variant and says.startswith("доказано"):
+        says = f"в условиях этого варианта {says}"
     if outcome.ok and outcome.detail == REFUTED_PROOF:
         return f"{says}; один из расчётов ошибся: он «доказал», что такого плана нет, и его вывод не учтён"
     if outcome.claim is Claim.INFEASIBLE:

@@ -488,7 +488,6 @@ def test_the_resource_variant_says_which_reserve_it_kept() -> None:
     )
     found = run_scenarios(prog, SolveConfig(time_limit_s=5))
     variant = next(item for item in found.plans if item.scenario_id == "B")
-    # One unit cannot be cut by a fifth: the label speaks of resources of two units or more.
-    assert "резерв от 20% на общих ресурсах от 2 ед." in variant.label
-    assert variant.metadata["capacity_reserve_units"] == {"crew": 2, "s1": 0}
-    assert variant.metadata["capacity_reserve_share"] == round(2 / 11, 3)
+    # One unit cannot be cut by a fifth: the label promises a reserve where there can be one.
+    assert "резерв 20% общих ресурсов, где он возможен" in variant.label
+    assert variant.metadata["capacity_reserve_units"] == {"resources": {"crew": 2, "s1": 0}, "skills": {}}

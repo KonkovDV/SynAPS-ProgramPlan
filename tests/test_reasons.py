@@ -6,8 +6,7 @@ from datetime import date
 
 import pytest
 
-from synaps_programplan.compiler import compile_program
-from synaps_programplan.levers import Adjustments
+from synaps_programplan.levers import Adjustments, on_terms_of_its_own
 from synaps_programplan.model import ExecutionMode, FreezePolicy, OKRProgram, Resource, Task, TaskStatus
 from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.result import Claim
@@ -130,11 +129,15 @@ def test_the_verdict_says_why_no_plan_is_possible(name: str) -> None:
     assert verdict(result.outcome, prog).split(". ", 1)[1] == reason
 
 
-def test_started_work_is_measured_against_what_a_reserve_leaves() -> None:
-    begun = [_begun("t", 3, demands=uses("A", 6)), _begun("u", 3, demands=uses("A", 4))]
-    prog = program(begun, resources=[person("A")])
-    assert not compile_program(prog).infeasible_windows
-    reserve = Adjustments(capacity_scale={"A": 0.8})
-    assert compile_program(prog, reserve).infeasible_windows == [
-        "named:A: work under way takes 10 units, 8 available, 2026-10-05 to 2026-10-07, 3 wd (t, u)"
-    ]
+def test_a_verdict_about_a_variant_says_so() -> None:
+    """Without the reserve there is a plan, so "there is no plan" would be false."""
+    due = date(2026, 10, 7)
+    halves = [task(name, 3, demands=uses("A", 5), deadline=due) for name in ("t", "u")]
+    prog = program(halves, resources=[person("A")])
+    assert plan(prog, SolveConfig(time_limit_s=5)).outcome.ok
+    kept = plan(prog, SolveConfig(time_limit_s=5), adjustments=Adjustments(capacity_scale={"A": 0.8}))
+    assert kept.outcome.claim is Claim.INFEASIBLE and on_terms_of_its_own(kept)
+    assert verdict(kept.outcome, prog, variant=True) == (
+        "в условиях этого варианта доказано двумя независимыми расчётами: "
+        "плана, который выполняет все требования, нет"
+    )

@@ -24,10 +24,11 @@ Mapping (one kernel minute = one working day of the program calendar):
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cached_property
 from itertools import product
+from operator import add
 from typing import Any, Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -271,6 +272,9 @@ class BookingTable:
     members: dict[str, list[str]]  # demanded skill -> the resources that have it
     skills: dict[str, list[str]]  # resource -> the demanded skills it has
     reserved: dict[str, int]  # resource -> units a capacity reserve leaves of its nominal capacity
+    spared: dict[str, list[int]] = field(
+        default_factory=dict
+    )  # row -> units no reserve touches (``_spared``)
 
     def books(self, demands: list[Demand], people: dict[str, str] | None = None) -> dict[str, int]:
         """Row -> units a task books on each of its days.
@@ -299,18 +303,16 @@ class BookingTable:
         A reserve of the people of a group is one of the group: together they keep it, and any
         one of them can still be booked in full.
         """
-
-        def left(resource_id: str) -> list[int]:
-            days = self.availability[resource_id]
-            cap = self.reserved.get(resource_id)
-            return days if cap is None else [min(cap, units) for units in days]
-
         kind, _, ref = key.partition(":")
         if kind == "res":
             return self.availability[ref]
-        if kind == "named":
-            return left(ref)
-        return [*map(sum, zip(*(left(member) for member in self.members[ref]), strict=True))]
+        whole = kept = [0] * len(next(iter(self.availability.values())))
+        for resource_id in [ref] if kind == "named" else self.members[ref]:
+            days, cap = self.availability[resource_id], self.reserved.get(resource_id)
+            whole = [*map(add, whole, days)]
+            kept = [*map(add, kept, days if cap is None else [min(cap, units) for units in days])]
+        spared = self.spared.get(key, kept)
+        return [min(most, max(some, least)) for most, some, least in zip(whole, kept, spared, strict=True)]
 
 
 def _origin(day: date) -> datetime:
@@ -398,6 +400,8 @@ def compile_program(
         native.append(edge)
 
     table = booking_table(program, levers.capacity_scale, daily_availability(program, axis, counter, base))
+    if table.reserved:
+        table = replace(table, spared=_spared(program, table, windows, len(axis)))
     options = {
         task_id: (ways or {}).get(task_id) or _pooled_ways(tasks[task_id], windows[task_id], table, largest)
         for task_id in active
@@ -523,16 +527,46 @@ def overfilled_by_started_work(
     """The rows of capacity that the work under way overfills by itself, and on which days.
 
     ``left`` is the rest of each started task in working days. It goes on from the status date and
-    is not interrupted, so with one such day no plan is possible.
+    is not interrupted, so with one such day no plan is possible. A capacity reserve is no reason
+    for it (``_spared``), and the rows of a reserve only repeat what the resource says.
     """
     loads: dict[str, list[Load]] = defaultdict(list)
     for task_id, days in left.items():
         for key, units in table.books(tasks[task_id].demands).items():
-            loads[key].append(Load(start=0, end=days, units=units, ref=task_id))
+            if not key.startswith("named:"):
+                loads[key].append(Load(start=0, end=days, units=units, ref=task_id))
     days = max(left.values(), default=0)
     return [
         (key, over) for key in sorted(loads) for over in overloads(loads[key], table.units(key)[:days], 0)
     ]
+
+
+def _spared(
+    program: OKRProgram, table: BookingTable, windows: dict[str, TaskWindow], size: int
+) -> dict[str, list[int]]:
+    """Row -> units on each day that a capacity reserve leaves in any case.
+
+    It limits how much work goes on at once. It bans no task on its own, so what one task takes is
+    always left; and it moves nothing that cannot move, so neither is the work under way and the
+    work with a pinned or a frozen start. Such a task counts in its largest and its longest mode.
+    """
+    largest: dict[str, int] = defaultdict(int)
+    held: dict[str, list[int]] = defaultdict(lambda: [0] * size)
+    for task in program.tasks:
+        window = windows.get(task.id)
+        if window is None or window.duration == 0:
+            continue
+        days = max((mode.duration_wd for mode in task.modes), default=window.duration)
+        takes: dict[str, int] = {}
+        for demands in [mode.demands for mode in task.modes] or [task.demands]:
+            for key, units in table.books(demands).items():
+                if not key.startswith("res:"):
+                    takes[key] = max(units, takes.get(key, 0))
+        for key, units in takes.items():
+            largest[key] = max(units, largest[key])
+            for day in range(window.lo, min(size, window.lo + days)) if window.fixed else ():
+                held[key][day] += units
+    return {key: [max(units, day) for day in held[key]] for key, units in largest.items()}
 
 
 def booking_table(

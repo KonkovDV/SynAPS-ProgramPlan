@@ -5,8 +5,9 @@ loop over scenario profiles (each one a different SynAPS solve):
 
 A "Сроки"        - minimise lateness: of every OKR against its planned date, or its
                    finish when it has none, and of every task with a date of its own.
-B "Ресурсы"      - same, with a capacity reserve: the people of a group keep it together,
-                   a stand or a person that work asks for by name keeps its own.
+B "Ресурсы"      - same, with a capacity reserve on the resources that OKRs share: the people of
+                   a group keep it together, a stand or a person that work asks for by name keeps
+                   its own. Only when there is something to keep (``reserve_of``).
 C "Стабильность" - minimum total delay against the approved plan, nothing earlier than
                    approved unless there is no such plan.
 D "Баланс"       - program finish within (1+eps) of A, then as C.
@@ -26,7 +27,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date
 
-from synaps_programplan.levers import Adjustments
+from synaps_programplan.compiler import compile_program
+from synaps_programplan.levers import Adjustments, on_terms_of_its_own
 from synaps_programplan.model import OKRProgram, TaskStatus, okr_finishes
 from synaps_programplan.planner import NothingToPlan, SolveConfig, plan, without_plan
 from synaps_programplan.publish import attestation_error
@@ -53,19 +55,38 @@ class ScenarioSet:
 
 
 def shared_resources(program: OKRProgram) -> list[str]:
+    """Resources that the open work of two OKRs or more asks for, by name or by a skill."""
     users: dict[str, set[str]] = defaultdict(set)
     holders: dict[str, list[str]] = defaultdict(list)
     for resource in program.resources:
         for skill in set(resource.skills):
             holders[skill].append(resource.id)
     for task in program.tasks:
-        for demand in task.all_demands():
+        for demand in task.all_demands() if task.status is not TaskStatus.DONE else ():
             if demand.resource_id is not None:
                 users[demand.resource_id].add(task.project_id)
             elif demand.skill_id is not None:
                 for rid in holders.get(demand.skill_id, []):
                     users[rid].add(task.project_id)
     return sorted(rid for rid, projects in users.items() if len(projects) > 1)
+
+
+def reserve_of(program: OKRProgram, levers: Adjustments) -> dict[str, dict[str, int]]:
+    """Units that a plan under ``levers.capacity_scale`` keeps free on a day without absences.
+
+    By resource for the work that asks for it by name, by skill for the work that asks for a group.
+    A resource that one of its tasks takes whole, a stand of one unit or a person on full time, has
+    nothing to keep.
+    """
+    compiled = compile_program(program, levers)
+    whole = replace(compiled.table, reserved={}, spared={})
+    kept: dict[str, dict[str, int]] = {"resources": {}, "skills": {}}
+    for key in compiled.rows:
+        kind, _, ref = key.partition(":")
+        if kind != "res":
+            days = zip(whole.units(key), compiled.table.units(key), strict=True)
+            kept["skills" if kind == "skill" else "resources"][ref] = max(all_ - left for all_, left in days)
+    return kept
 
 
 def what_if_of(result: PlanResult) -> WhatIf | None:
@@ -214,25 +235,22 @@ def run_scenarios(
     plans.append(base)
 
     shared = shared_resources(program)
-    capacity = {resource.id: resource.capacity_units for resource in program.resources}
     resource_plan: PlanResult | None = None
     for scale in (reserve, (1 + reserve) / 2):
-        # The compiler keeps max(1, floor(capacity x scale)) units: a resource of two units or more
-        # loses at least the share asked for, a resource of one unit keeps its unit.
-        withheld = {rid: capacity[rid] - max(1, int(capacity[rid] * scale)) for rid in shared}
+        levers = Adjustments(capacity_scale=dict.fromkeys(shared, scale))
+        kept = reserve_of(program, levers)
+        if not any(units for rows in kept.values() for units in rows.values()):
+            break  # nothing to keep: the plan would be A under another name
         resource_plan = plan(
             program,
             config,
             scenario_id="B",
-            label=f"B · Ресурсы (резерв от {round(100 * (1 - scale))}% на общих ресурсах от 2 ед.)",
-            adjustments=Adjustments(capacity_scale=dict.fromkeys(shared, scale)),
+            label=f"B · Ресурсы (резерв {round(100 * (1 - scale))}% общих ресурсов, где он возможен)",
+            adjustments=levers,
             warm_start=base,
         )
         resource_plan.metadata["capacity_reserve"] = round(1 - scale, 3)
-        resource_plan.metadata["capacity_reserve_units"] = withheld
-        resource_plan.metadata["capacity_reserve_share"] = round(
-            sum(withheld.values()) / max(1, sum(capacity[rid] for rid in shared)), 3
-        )
+        resource_plan.metadata["capacity_reserve_units"] = kept
         if resource_plan.outcome.ok:
             break
     if resource_plan is not None:
@@ -416,7 +434,9 @@ def compare(program: OKRProgram, plans: list[PlanResult]) -> list[dict[str, obje
             "ok": verified,
             "claim": result.outcome.claim.value,
             "proofs": result.outcome.proofs if verified else 0,
-            "says": verdict(result.outcome, program, published=verified),
+            "says": verdict(
+                result.outcome, program, published=verified, variant=on_terms_of_its_own(result)
+            ),
             "duplicate_of": result.metadata.get("duplicate_of"),
         }
         if what_if is not None or result.metadata.get("what_if") is not None:
