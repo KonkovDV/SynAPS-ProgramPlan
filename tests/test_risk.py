@@ -214,6 +214,7 @@ def test_zero_uncertainty_reproduces_the_accepted_plan() -> None:
     assert risk.program_finish["p50"] == accepted.kpi.program_finish
     for item in risk.milestone_risk:
         assert item.p50 == accepted.task(item.task_id).finish
+    assert {item.project_id: item.p90 for item in risk.okr_risk} == accepted.kpi.project_finish
     # The draw marks the same critical work as the plan, resource links included.
     critical = {task_id for task_id, share in risk.criticality.items() if share == 1.0}
     assert critical == {row.task_id for row in accepted.tasks if row.critical}
@@ -332,3 +333,29 @@ def test_work_with_float_is_not_critical_in_the_draws() -> None:
     assert risk.criticality["long"] == 1.0
     assert risk.criticality["short"] == 0.0
     assert accepted.task("short").critical is False
+
+
+def test_the_finish_of_an_okr_is_its_last_work_whichever_it_is() -> None:
+    """Two loose ends of three to seven days: the OKR is late when either of them is."""
+    from synaps_programplan.model import Project, TaskStatus
+
+    ended = date(2026, 10, 1)
+    done = task("d", 1, "p3", status=TaskStatus.DONE, actual_start=ended, actual_finish=ended)
+    base = program([task("a", 5), task("b", 5), task("c", 5, "p2"), done])
+    dates = {"p1": {"due_date": date(2026, 10, 9)}, "p2": {"deadline": date(2026, 10, 12)}, "p3": {}}
+    projects = [Project(id=key, code=key, name=f"ОКР {key}", **held) for key, held in dates.items()]
+    prog = base.model_copy(update={"projects": projects})
+    accepted = plan(prog, SolveConfig(time_limit_s=5))
+    risk = simulate(prog, accepted, runs=400, seed=3, low_factor=0.6, high_factor=1.4)
+    first, second = risk.okr_risk  # nothing of p3 is still to come
+    assert (first.project_id, first.name, first.target, first.hard) == (
+        "p1",
+        "ОКР p1",
+        date(2026, 10, 9),
+        False,
+    )
+    assert (second.project_id, second.target, second.hard) == ("p2", date(2026, 10, 12), True)
+    # Each work alone is in time in seven draws of ten or so, both of them in one of two.
+    assert first.on_time_share is not None and second.on_time_share is not None
+    assert first.on_time_share < 0.6 and first.p50 is not None and second.on_time_share > 0.8
+    assert risk.as_dict()["okr_risk"][0]["quantiles"].keys() == {"p50", "p80", "p90"}  # type: ignore[index]

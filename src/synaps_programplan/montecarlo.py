@@ -21,8 +21,9 @@ started work, is history and binds nothing; a link from a fixed anchor
 successor's start window, so only its maximum lag is checked here. With every
 factor at 1 and no driver the scheme reproduces the dates of the plan.
 
-P50/P80/P90 are sample quantiles of that scheme over all requested draws and
-``on_time_share`` is a sample frequency; neither is a proved probability. Every
+P50/P80/P90 are sample quantiles of that scheme over all requested draws, for the
+program, for the last work of each OKR and for each milestone; ``on_time_share``
+is a sample frequency; neither is a proved probability. Every
 hard link keeps its type and minimum lag. The scheme cannot finish a draw in
 two cases: work does not fit before the planning horizon ends, or the earliest
 feasible start breaks a maximum lag (the scheme does not re-optimise to repair
@@ -67,6 +68,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
+from typing import Any
 
 from synaps_programplan.calendar import WorkdayAxis
 from synaps_programplan.compiler import Compiled, anchor_is_end_dst, anchor_is_end_src, compile_program
@@ -178,24 +180,33 @@ class Quantile:
         }
 
 
-@dataclass(frozen=True)
-class MilestoneRisk:
-    task_id: str
+@dataclass(frozen=True, kw_only=True)
+class _DateRisk:
+    """The day of one result over the draws, against the date it is held to."""
+
     name: str
-    p50: date | None
-    p80: date | None
-    p90: date | None
+    target: date | None
+    hard: bool
+    on_time_share: float | None  # None without a date to be on time for
+    quantiles: dict[str, Quantile]
     samples: int
-    target: date | None = None
-    hard: bool = False
-    on_time_share: float | None = None
-    quantiles: dict[str, Quantile] = field(default_factory=dict)
-    # Draws in which this milestone counts as later than every kept draw.
-    beyond_runs: int = 0
+    # Draws in which the result counts as later than every kept draw.
+    beyond_runs: int
+
+    @property
+    def p50(self) -> date | None:
+        return self.quantiles["p50"].value
+
+    @property
+    def p80(self) -> date | None:
+        return self.quantiles["p80"].value
+
+    @property
+    def p90(self) -> date | None:
+        return self.quantiles["p90"].value
 
     def as_dict(self) -> dict[str, object]:
         return {
-            "task_id": self.task_id,
             "name": self.name,
             "p50": _day(self.p50),
             "p80": _day(self.p80),
@@ -207,6 +218,26 @@ class MilestoneRisk:
             "on_time_share": self.on_time_share,
             "quantiles": {key: item.as_dict() for key, item in self.quantiles.items()},
         }
+
+
+@dataclass(frozen=True, kw_only=True)
+class MilestoneRisk(_DateRisk):
+    """A milestone still to come, against its own date or that of the OKR it can end."""
+
+    task_id: str
+
+    def as_dict(self) -> dict[str, object]:
+        return {"task_id": self.task_id, **super().as_dict()}
+
+
+@dataclass(frozen=True, kw_only=True)
+class OkrRisk(_DateRisk):
+    """The last work of an OKR, whichever it is in a draw, against the date the OKR is promised for."""
+
+    project_id: str
+
+    def as_dict(self) -> dict[str, object]:
+        return {"project_id": self.project_id, **super().as_dict()}
 
 
 @dataclass(frozen=True)
@@ -271,6 +302,7 @@ class RiskResult:
     seed: int
     # Draws the scheme finished (kept); the others are counted in ``dropped_runs``.
     scheduled_runs: int
+    okr_risk: list[OkrRisk]
     milestone_risk: list[MilestoneRisk]
     criticality: dict[str, float]
     # ``None`` where the quantile falls among dropped draws (see ``quantiles``).
@@ -298,6 +330,7 @@ class RiskResult:
             "program_finish": {key: _day(value) for key, value in self.program_finish.items()},
             "program_finish_quantiles": {key: item.as_dict() for key, item in self.quantiles.items()},
             "deadlines_met_share": self.deadlines_met_share,
+            "okr_risk": [item.as_dict() for item in self.okr_risk],
             "milestone_risk": [item.as_dict() for item in self.milestone_risk],
             "drivers": [item.as_dict() for item in self.drivers],
             "criticality": self.criticality,
@@ -312,13 +345,13 @@ class _Runs:
     # Draws the scheme finished.
     scheduled: int = 0
     dropped: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_DROP_REASONS, 0))
-    # Per draw, in draw order (so runs with and without a driver pair up): one past
-    # the horizon when the draw, or this milestone in it, counts as later than every kept draw.
-    finishes: dict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
+    # Per draw, in draw order (so runs with and without a driver pair up): one past the horizon
+    # when the draw, or this milestone or OKR in it, counts as later than every kept draw.
+    milestone_ends: dict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
+    okr_ends: dict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
     program_ends: list[int] = field(default_factory=list)
     critical_hits: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     deadline_hits: int = 0
-    on_time: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     occurred: dict[str, int] = field(default_factory=lambda: defaultdict(int))
 
 
@@ -332,7 +365,6 @@ class _Model:
     incoming: dict[str, list[Dependency]]
     needs: dict[str, list[tuple[str, int]]]
     lower: dict[str, int]
-    targets: dict[str, int]
     hard_targets: dict[str, int]
     template: dict[str, list[int]]
     horizon: int
@@ -349,8 +381,10 @@ class _Model:
     upper: dict[str, int] = field(default_factory=dict)
     # Maximum lags from a fixed anchor: (link, index of the source anchor).
     fixed_lags: list[tuple[Dependency, int]] = field(default_factory=list)
-    # Milestones still to come, whose finish quantiles the result reports, and those of them on the
-    # morning of their day: a date counts to the end of the day, so they end one boundary later.
+    # What the result reports quantiles of: the OKRs with their work still to come and the
+    # milestones still to come. Those on the morning of their day end one boundary later: a date
+    # counts to the end of the day.
+    okrs: dict[str, list[str]] = field(default_factory=dict)
     milestones: list[str] = field(default_factory=list)
     opens: frozenset[str] = frozenset()
     # Tasks the scheme does not put on the dates of the plan even with the planned durations.
@@ -396,27 +430,40 @@ def simulate(
     def quantiles(values: list[int]) -> dict[str, Quantile]:
         return {key: _quantile(values, level, past, axis, label) for key, level in _LEVELS}
 
-    milestones: list[MilestoneRisk] = []
+    def dated(name: str, ends: list[int], target: date | None, hard: bool) -> dict[str, Any]:
+        on_time = None if target is None else sum(end <= axis.boundary_after(target) for end in ends)
+        return {
+            "name": name,
+            "target": target,
+            "hard": hard,
+            "on_time_share": None if on_time is None else round(on_time / runs, 3),
+            "quantiles": quantiles(ends),
+            "samples": len(ends),
+            "beyond_runs": sum(end >= past for end in ends),
+        }
+
     dates = lateness_targets(program)
-    for task in (model.tasks[task_id] for task_id in model.milestones):
-        values = sample.finishes[task.id]
-        found = quantiles(values)
-        target, hard = dates[task.id]
-        milestones.append(
-            MilestoneRisk(
-                task.id,
-                task.name,
-                found["p50"].value,
-                found["p80"].value,
-                found["p90"].value,
-                len(values),
-                target=target,
-                hard=hard,
-                on_time_share=round(sample.on_time[task.id] / runs, 3) if task.id in model.targets else None,
-                quantiles=found,
-                beyond_runs=sum(1 for value in values if value >= past),
-            )
+    milestones = [
+        MilestoneRisk(
+            task_id=task_id,
+            **dated(model.tasks[task_id].name, sample.milestone_ends[task_id], *dates[task_id]),
         )
+        for task_id in model.milestones
+    ]
+    # As for a task (``kpi.lateness_targets``): the planned date when there is one, else the directive one.
+    okrs = [
+        OkrRisk(
+            project_id=project.id,
+            **dated(
+                project.name,
+                sample.okr_ends[project.id],
+                project.due_date or project.deadline,
+                project.due_date is None and project.deadline is not None,
+            ),
+        )
+        for project in program.projects
+        if project.id in model.okrs
+    ]
     finish = quantiles(sample.program_ends)
     impacts: list[DriverImpact] = []
     if rank_drivers and drivers:
@@ -430,6 +477,7 @@ def simulate(
         runs=runs,
         seed=seed,
         scheduled_runs=sample.scheduled,
+        okr_risk=okrs,
         milestone_risk=milestones,
         criticality=criticality,
         program_finish={key: item.value for key, item in finish.items()},
@@ -680,17 +728,13 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
     rows = {row.task_id: row for row in plan.tasks}
     incoming, fixed_lags = _links(program, compiled)
     needs, unbound = _needs(tasks, rows)
-    targets: dict[str, int] = {}
     hard_targets: dict[str, int] = {}
+    okrs: dict[str, list[str]] = defaultdict(list)
     project_deadline = {project.id: project.deadline for project in program.projects}
-    dates = lateness_targets(program)
     for task in program.tasks:
         if task.status is TaskStatus.DONE:
             continue
-        # The date lateness counts from: the planned one when there is one (``planner.lateness_targets``).
-        target, _hard = dates[task.id]
-        if target is not None:
-            targets[task.id] = axis.boundary_after(target)
+        okrs[task.project_id].append(task.id)
         # Every directive date the plan meets: the task's own and the deadline of its OKR,
         # which the compiler puts on every task of the OKR.
         bounds = [day for day in (task.hard_finish, project_deadline.get(task.project_id)) if day is not None]
@@ -711,7 +755,6 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
         incoming=incoming,
         needs=needs,
         lower=lower,
-        targets=targets,
         hard_targets=hard_targets,
         template=compiled.availability,
         horizon=len(axis),
@@ -725,6 +768,7 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
         setup=dict(compiled.changeover_wd),
         upper={task_id: window.last_end(base[task_id]) for task_id, window in compiled.windows.items()},
         fixed_lags=fixed_lags,
+        okrs=dict(okrs),
         milestones=[
             task.id for task in program.tasks if task.duration_wd == 0 and task.status is not TaskStatus.DONE
         ],
@@ -854,10 +898,9 @@ def _run(
         }
         out.program_ends.append(past if dropped else max(ends.values(), default=0))
         for task_id in model.milestones:
-            out.finishes[task_id].append(ends.get(task_id, past))
-        for task_id, bound in model.targets.items():
-            if ends.get(task_id, past) <= bound:
-                out.on_time[task_id] += 1
+            out.milestone_ends[task_id].append(ends.get(task_id, past))
+        for project_id, work in model.okrs.items():
+            out.okr_ends[project_id].append(max(ends.get(task_id, past) for task_id in work))
         if all(ends.get(task_id, past) <= bound for task_id, bound in model.hard_targets.items()):
             out.deadline_hits += 1
         if with_cpm and dropped is None:

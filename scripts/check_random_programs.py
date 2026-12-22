@@ -558,9 +558,15 @@ def _risk(program: OKRProgram, result: PlanResult, count: Counter[str]) -> list[
     count["risk_gives_plan"] += 1
     if risk.scheduled_runs != 1:
         return [f"the risk run drops the plan itself: {risk.dropped_runs}"]
-    critical = {row.task_id for row in result.tasks if row.critical and row.status is not TaskStatus.DONE}
-    other = {key for key, share in risk.criticality.items() if share} ^ critical
-    return [f"critical in the plan or in the risk run only: {sorted(other)}"] if other else []
+    coming = [row for row in result.tasks if row.status is not TaskStatus.DONE]
+    other = {key for key, share in risk.criticality.items() if share} ^ {
+        r.task_id for r in coming if r.critical
+    }
+    out = [f"critical in the plan or in the risk run only: {sorted(other)}"] if other else []
+    finish = {row.project_id: row.p50 for row in risk.okr_risk}
+    if finish != {key: max(r.finish for r in coming if r.project_id == key) for key in finish}:
+        out.append(f"the risk run ends the OKRs on other days: {finish}")
+    return out
 
 
 def _round_trip(program: OKRProgram, result: PlanResult, count: Counter[str]) -> list[str]:

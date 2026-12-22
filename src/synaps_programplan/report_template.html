@@ -76,7 +76,8 @@ th{background:#fafbfc;font-weight:600;cursor:pointer;position:sticky;top:0}
 <div id="riskHead"></div>
 <div class="bar"><b>Драйверы риска</b><span class="small mute">насколько раньше станет P80 окончания программы, если риск устранить. 95% ДИ выигрыша — парный бутстреп по тем же выборкам: если в нём нет нуля, выигрыш отличим от случайного разброса выборки</span></div>
 <div id="riskDrivers"></div>
-<div class="scroll"><table id="riskMs"></table></div>
+<h2 style="margin-top:12px">Окончание ОКР <span class="small mute">последняя из работ ОКР, какой бы она ни оказалась в выборке</span></h2><div class="scroll"><table id="riskOkr"></table></div>
+<h2 style="margin-top:12px">Вехи со сроками</h2><div class="scroll"><table id="riskMs"></table></div>
 <h2 style="margin-top:12px">Индекс критичности <span class="small mute" id="riskCritBase"></span></h2><div class="scroll"><table id="riskCrit"></table></div>
 <div class="small mute" id="riskNote"></div></section>
 <section class="card"><h2>Загрузка ресурсов</h2>
@@ -341,8 +342,11 @@ function risk(){const R=D.risk,box=$("riskCard");if(!R){box.hidden=true;return}b
    const verdict=d.distinguishable==null?"—":d.distinguishable?"<b style='color:var(--ok)'>да</b>":"<span class='mute'>нет</span>";
    return `<tr title="${esc(d.gain_text||"")}"><td>${esc(d.name)} <span class="mute">${esc(d.driver_id)}</span></td><td>${pct(d.probability)}</td><td>${pct(d.occurred_share)}</td><td>${esc(d.tasks)}</td><td>${esc(d.p80_without_beyond?BEYOND:fmt(d.p80_without))}</td><td><svg width="${W+70}" height="14"><rect x="0" y="2" width="${Math.max(1,w)}" height="10" fill="var(--crit)"/><text x="${w+6}" y="11" style="font-size:11px">${esc(shown)}</text></svg></td><td>${ci?`от ${esc(ci[0])} до ${esc(ci[1])}`:"—"}</td><td>${verdict}</td></tr>`}).join("")+"</table>"}
  const mq=(m,k)=>(m.quantiles||{})[k]||null;
- const ms=(R.milestone_risk||[]).filter(m=>m.target||m.hard).map(m=>({project:projName[m.project]||m.project||"",name:m.name,target:m.target,hard:m.hard?"директивный":"плановый",p50:qSort(mq(m,"p50"),m.p50),p80:qSort(mq(m,"p80"),m.p80),p90:qSort(mq(m,"p90"),m.p90),q50:mq(m,"p50"),q80:mq(m,"p80"),q90:mq(m,"p90"),share:m.on_time_share}));
- if(ms.length)tableSort($("riskMs"),ms,[["project","ОКР"],["name","Веха"],["hard","Срок"],["target","Дата срока",fmt],["p50","P50",qCell("q50")],["p80","P80",qCell("q80")],["p90","P90",qCell("q90")],["share","В срок, доля выборок",v=>`<b style="color:${v>=.8?"var(--ok)":v>=.5?"var(--warn)":"var(--crit)"}">${pct(v)}</b>`]]);
+ const dated=(m,project)=>({project:projName[project]||project||"",name:m.name,target:m.target,hard:m.target?(m.hard?"директивный":"плановый"):"—",p50:qSort(mq(m,"p50"),m.p50),p80:qSort(mq(m,"p80"),m.p80),p90:qSort(mq(m,"p90"),m.p90),q50:mq(m,"p50"),q80:mq(m,"p80"),q90:mq(m,"p90"),share:m.on_time_share});
+ const dates=what=>[["project","ОКР"],["name",what],["hard","Срок"],["target","Дата срока",fmt],["p50","P50",qCell("q50")],["p80","P80",qCell("q80")],["p90","P90",qCell("q90")],["share","В срок, доля выборок",v=>v==null?"—":`<b style="color:${v>=.8?"var(--ok)":v>=.5?"var(--warn)":"var(--crit)"}">${pct(v)}</b>`]];
+ tableSort($("riskOkr"),(R.okr_risk||[]).map(m=>dated(m,m.project_id)),dates("Название"));
+ const ms=(R.milestone_risk||[]).filter(m=>m.target).map(m=>dated(m,m.project));
+ if(ms.length)tableSort($("riskMs"),ms,dates("Веха"));
  else $("riskMs").innerHTML="<tr><td class='mute'>У вех нет сроков.</td></tr>";
  $("riskCritBase").textContent=kept<R.runs?`по ${kept} уложившимся выборкам из ${R.runs}`:"";
  const ct=(R.criticality_top||[]).map(c=>({name:c.name,project:projName[c.project]||c.project,index:c.index}));
