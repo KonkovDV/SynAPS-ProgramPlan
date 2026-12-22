@@ -9,6 +9,10 @@ not interrupted. The calendars of the files are compared with it, never copied:
   ``CapacityException`` rows: leave, repair, a smaller crew;
 * what a program cannot hold is named in the report with what it does instead: another week, a day
   off of one plan only, work the source plan runs through a closure of its resource.
+
+Two of those would make every plan impossible, so the closures give way there. Work under way cannot
+wait for its person to come back: its rest is longer by the days it stands still. And a task that has
+no room between the closures of its resources takes no notice of the shortest of them.
 """
 
 from __future__ import annotations
@@ -17,8 +21,9 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from datetime import date
+from typing import TypeVar
 
-from synaps_programplan.calendar import WorkCalendar
+from synaps_programplan.calendar import DayCounter, WorkCalendar, WorkdayAxis, started_work_left
 from synaps_programplan.io.calendars import ONE_DAY, USUAL_WEEK, SourceCalendar, Spell, dates
 from synaps_programplan.io.imported import ImportedProject, ImportReport
 from synaps_programplan.model import (
@@ -30,12 +35,13 @@ from synaps_programplan.model import (
     Task,
     TaskStatus,
 )
-from synaps_programplan.wording import plural
+from synaps_programplan.wording import listed, plural
 
-Run = tuple[date, date, ExceptionReason]
+T = TypeVar("T")
 Works = Callable[[date], bool]
+# Working days of the program from the status date on: the first and the one after the last.
+Days = tuple[int, int]
 
-_WEEKDAYS = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
 _REASONS = (
     (ExceptionReason.VACATION, r"отпуск|vacation|\bleave\b"),
     (
@@ -90,6 +96,7 @@ def program_calendar(
     for project in projects:
         if project.calendar is not None:
             _compare(project, project.calendar, stated[project.code], alone[project.code], whole, report)
+        _compare_tasks(project, stated[project.code], whole, first, last, report)
     return calendar
 
 
@@ -125,10 +132,9 @@ def _compare(
                 object_id=project.code,
                 action="approximated",
             )
-    if _open(calendar.usual) != _open(USUAL_WEEK):
+    if len(_open(calendar.usual)) == 5 and _open(calendar.usual) != _open(USUAL_WEEK):
         report.note(
-            f"{project.code}: рабочая неделя плана — {_said_week(calendar)}, программы — "
-            f"{_said_open(_open(USUAL_WEEK))}",
+            f"{project.code}: рабочая неделя плана — {calendar.said}, программы — пн–пт",
             code="CALENDAR_WEEK",
             object_id=project.code,
             action="approximated",
@@ -154,6 +160,37 @@ def _compare(
         )
 
 
+def _compare_tasks(
+    project: ImportedProject,
+    stated: dict[date, Spell],
+    whole: WorkCalendar,
+    first: date,
+    last: date,
+    report: ImportReport,
+) -> None:
+    """Name the days off that a calendar has for single tasks only: a program closes resources."""
+    done = {task.id for task in project.tasks if task.status is TaskStatus.DONE}
+    followed: dict[int, tuple[SourceCalendar, list[str]]] = {}
+    for task_id, calendar in project.task_calendars.items():
+        if task_id not in done:
+            followed.setdefault(id(calendar), (calendar, []))[1].append(task_id)
+    for calendar, ids in followed.values():
+        closed = [
+            day
+            for day, spell in calendar.days(first, last).items()
+            if not spell.minutes and whole.is_workday(day) and not (day in stated and not stated[day].minutes)
+        ]
+        if closed:
+            report.note(
+                f"{project.code}: календарь «{calendar.name}» работ {listed(ids)} закрывает ещё "
+                f"{_said_days(closed, whole.is_workday)}. В программе закрываются ресурсы: чтобы сохранить "
+                "эти дни, назначьте на работы ресурс с таким календарём",
+                code="TASK_CALENDAR",
+                object_id=project.code,
+                action="approximated",
+            )
+
+
 def closures(
     projects: list[ImportedProject],
     remap: dict[str, str],
@@ -161,13 +198,15 @@ def closures(
     tasks: list[Task],
     calendar: Calendar,
     first: date,
+    status: date,
     last: date,
     report: ImportReport,
-) -> list[CapacityException]:
+) -> tuple[list[CapacityException], list[Task]]:
     """When each merged resource has fewer units than its capacity, by the files that list it.
 
     ``remap`` leads from the resource of a file to the merged one. A day off in one file holds for
-    the resource everywhere: it is one person or one stand.
+    the resource everywhere: it is one person or one stand. The tasks come back with the rest of the
+    work under way made longer where it stands still.
     """
     whole = WorkCalendar.from_model(calendar)
     closed: dict[str, dict[date, ExceptionReason]] = defaultdict(dict)
@@ -201,21 +240,173 @@ def closures(
                 start, end = max(first, units.first), min(last, units.last)
                 if start <= end:
                     rows[key].add((start, end, units.units))
-    out: list[CapacityException] = []
-    for key, resource in resources.items():
-        shut = [
+    shut = {
+        key: [
             CapacityException(resource_id=key, start=start, end=end, reason=why)
             for start, end, why in _runs(closed[key], whole.is_workday)
             if any(map(whole.is_workday, dates(start, end)))
         ]
-        fewer = [
+        for key in resources
+    }
+    fewer = {
+        key: [
             CapacityException(resource_id=key, start=start, end=end, units_available=left)
             for start, end, left in sorted(rows[key])
             if any(map(whole.is_workday, dates(start, end)))
         ]
-        _name_closures(resource, shut, fewer, told[key], report)
-        _name_split_work(resource, [*shut, *fewer], tasks, whole, report)
-        out += [*shut, *fewer]
+        for key in resources
+    }
+    axis = WorkdayAxis.build(whole, status, last)
+    _leave_out_short(shut, fewer, resources, tasks, axis, report)
+    for key, resource in resources.items():
+        _name_closures(resource, shut[key], fewer[key], told[key], report)
+        _name_split_work(resource, [*shut[key], *fewer[key]], tasks, whole, report)
+    kept = {key: [*shut[key], *fewer[key]] for key in resources}
+    tasks = _carry_on(kept, resources, tasks, axis, whole, report)
+    return [row for own in kept.values() for row in own], tasks
+
+
+def _on(axis: WorkdayAxis, row: CapacityException) -> Days:
+    return axis.index_on_or_after(row.start), axis.boundary_after(row.end)
+
+
+def _blocking(task: Task, rows: dict[str, list[CapacityException]]) -> list[CapacityException]:
+    """The rows that leave a task without the units it takes."""
+    return [
+        row
+        for demand in task.demands
+        if demand.resource_id is not None
+        for row in rows.get(demand.resource_id, [])
+        if row.units_available < demand.units
+    ]
+
+
+def _leave_out_short(
+    shut: dict[str, list[CapacityException]],
+    fewer: dict[str, list[CapacityException]],
+    resources: dict[str, Resource],
+    tasks: list[Task],
+    axis: WorkdayAxis,
+    report: ImportReport,
+) -> None:
+    """Drop the short closures between which a task has no room at all.
+
+    Work is not interrupted, so a person who is away one day a month could never do a task of two
+    months. The source plan runs it through those days. Of the closures of the resources of such a
+    task the shortest are dropped, all up to the length that gives the task a place.
+    """
+
+    def lasts(row: CapacityException) -> int:
+        """Its working days, or more than any limit when the resource does not come back after it."""
+        first, end = _on(axis, row)
+        return end - first if row.end < axis.days[-1] else len(axis)
+
+    rows = {key: [*shut[key], *fewer[key]] for key in resources}
+    limits: dict[str, int] = {}
+    cramped: dict[str, list[str]] = defaultdict(list)
+    for task in tasks:
+        blocking = _blocking(task, rows) if task.status is TaskStatus.PLANNED else []
+        for limit in sorted({0, *(lasts(row) for row in blocking)} - {len(axis)}):
+            if _room([_on(axis, row) for row in blocking if lasts(row) > limit], axis) >= task.duration_wd:
+                break
+        else:
+            continue  # it has no place even without them, which the analysis of the program explains
+        for key in sorted({row.resource_id for row in blocking if lasts(row) <= limit}):
+            limits[key] = max(limit, limits.get(key, 0))
+            cramped[key].append(task.id)
+    for key, limit in limits.items():
+        gone = [row for row in rows[key] if lasts(row) <= limit]
+        shut[key] = [row for row in shut[key] if row not in gone]
+        fewer[key] = [row for row in fewer[key] if row not in gone]
+        name = resources[key].name
+        report.note(
+            f"{name}: не перенесены перерывы до {limit} раб. дн.: "
+            f"{listed([_said_range(row.start, row.end) for row in gone])}. Между ними не помещаются работы "
+            f"{listed(cramped[key])}, а прервать работу программа не может",
+            code="CLOSURE_SKIPPED",
+            object_id=name,
+            action="skipped",
+        )
+
+
+def _room(taken: list[Days], axis: WorkdayAxis) -> int:
+    """The longest run of days that none of the ranges takes."""
+    most = at = 0
+    for first, end in sorted(taken):
+        most, at = max(most, first - at), max(at, end)
+    return max(most, len(axis) - at)
+
+
+def _carry_on(
+    rows: dict[str, list[CapacityException]],
+    resources: dict[str, Resource],
+    tasks: list[Task],
+    axis: WorkdayAxis,
+    whole: WorkCalendar,
+    report: ImportReport,
+) -> list[Task]:
+    """Let work under way run on over the closures of its resources, as the source plan does.
+
+    Its start is a fact and it is not interrupted, so with a closure in the way no plan would be
+    possible. The rest of it takes longer by the days it stands still. On those days the resource
+    has just the units this work takes, so nothing else gets it.
+    """
+    counter = DayCounter(whole)
+    base = counter.ordinal_on_or_after(axis.days[0])
+    ends: dict[str, int] = {}  # by the id of running work: the working day after its last
+    still: dict[str, set[int]] = defaultdict(set)  # by resource: the days work of it stands still
+    longer: dict[str, Task] = {}
+    running = [task for task in tasks if task.status is TaskStatus.IN_PROGRESS]
+    for task in running:
+        assert task.actual_start is not None
+        left = started_work_left(counter, base, task.actual_start, task.duration_wd, task.remaining_wd)
+        closed: dict[str, set[int]] = defaultdict(set)
+        for row in _blocking(task, rows):
+            closed[row.resource_id].update(range(*_on(axis, row)))
+        end = left
+        for day in sorted(set().union(*closed.values())):
+            end += day < end
+        ends[task.id] = end if end <= len(axis) else left
+        names = listed([resources[key].name for key, days in closed.items() if min(days, default=end) < end])
+        if end > len(axis):
+            report.note(
+                f"{task.id}: работа начата, но до конца горизонта не хватает ресурса {names}",
+                code="STARTED_WITHOUT_RESOURCE",
+                object_id=task.id,
+            )
+        elif end > left:
+            longer[task.id] = task.model_copy(update={"remaining_wd": end})
+            for key, days in closed.items():
+                still[key].update(day for day in days if day < end)
+            report.note(
+                f"{task.id}: остаток начатой работы увеличен на {end - left} раб. дн., до {end}: в эти дни "
+                f"закрыт ресурс {names}. Другой работы он тогда не получит",
+                code="STARTED_THROUGH_CLOSURE",
+                object_id=task.id,
+                action="approximated",
+            )
+    for key, days in still.items():
+        capacity = resources[key].capacity_units
+        takes = [(ends[t.id], d.units) for t in running for d in t.demands if d.resource_id == key]
+        taken = {
+            axis.days[day]: min(capacity, sum(units for end, units in takes if day < end)) for day in days
+        }
+        rows[key] = [part for row in rows[key] for part in _without(row, taken, whole)]
+        rows[key] += [
+            CapacityException(resource_id=key, start=start, end=end, units_available=units)
+            for start, end, units in _runs(taken, whole.is_workday)
+            if units < capacity
+        ]
+    return [longer.get(task.id, task) for task in tasks]
+
+
+def _without(row: CapacityException, days: Iterable[date], whole: WorkCalendar) -> list[CapacityException]:
+    """The row with the days taken out of it, in as many parts as that leaves."""
+    out, start = [], row.start
+    for day in [*sorted(day for day in days if row.start <= day <= row.end), row.end + ONE_DAY]:
+        if any(map(whole.is_workday, dates(start, day - ONE_DAY))):
+            out.append(row.model_copy(update={"start": start, "end": day - ONE_DAY}))
+        start = day + ONE_DAY
     return out
 
 
@@ -223,13 +414,13 @@ def _always(day: date) -> bool:
     return True
 
 
-def _runs(days: dict[date, ExceptionReason], works: Works) -> list[Run]:
-    """The days as ranges of one reason. A gap in which nobody ``works`` does not break a range."""
-    out: list[Run] = []
+def _runs(days: dict[date, T], works: Works) -> list[tuple[date, date, T]]:
+    """The days as ranges of one value. A gap in which nobody ``works`` does not break a range."""
+    out: list[tuple[date, date, T]] = []
     for day in sorted(days):
         if (
             out
-            and out[-1][2] is days[day]
+            and out[-1][2] == days[day]
             and not any(map(works, dates(out[-1][1] + ONE_DAY, day - ONE_DAY)))
         ):
             out[-1] = (out[-1][0], day, days[day])
@@ -252,7 +443,7 @@ def _name_closures(
         ]
         apart = sorted(code for code, days in told.items() if days != set().union(*told.values()))
         report.note(
-            f"{resource.name}: закрыт {_said_list(said)}"
+            f"{resource.name}: закрыт {listed(said)}"
             + (f"; в {', '.join(apart)} эти дни указаны не все" if apart else ""),
             code="RESOURCE_CLOSED",
             object_id=resource.name,
@@ -261,7 +452,7 @@ def _name_closures(
         said = [f"{_said_range(row.start, row.end)} — {_said_units(row.units_available)}" for row in fewer]
         report.note(
             f"{resource.name}: мощность меняется по датам. Взята наибольшая, "
-            f"{_said_units(resource.capacity_units)}; меньше её: {_said_list(said)}",
+            f"{_said_units(resource.capacity_units)}; меньше её: {listed(said)}",
             code="CAPACITY_BY_DATE",
             object_id=resource.name,
         )
@@ -279,7 +470,7 @@ def _name_split_work(
     for task in tasks:
         units = sum(demand.units for demand in task.demands if demand.resource_id == resource.id)
         start, finish = task.planned_start, task.planned_finish
-        if not units or start is None or finish is None or task.status is TaskStatus.DONE:
+        if not units or start is None or finish is None or task.status is not TaskStatus.PLANNED:
             continue
         if any(
             row.units_available < units
@@ -290,7 +481,7 @@ def _name_split_work(
     if through:
         report.note(
             f"{resource.name}: в исходных планах через дни, когда ресурс недоступен, идут работы "
-            f"{_said_list(through)}. В программе работа не прерывается: она встанет до этих дней или после",
+            f"{listed(through)}. В программе работа не прерывается: она встанет до этих дней или после",
             code="WORK_THROUGH_CLOSURE",
             object_id=resource.name,
             action="approximated",
@@ -308,7 +499,7 @@ def _compare_week(
     if _open(week) == _open(usual) and same_hours:
         return
     report.note(
-        f"{resource.name}: рабочая неделя ресурса — {_said_week(own)}; в программе он доступен все рабочие "
+        f"{resource.name}: рабочая неделя ресурса — {own.said}; в программе он доступен все рабочие "
         "дни недели целиком",
         code="RESOURCE_WEEK",
         object_id=resource.name,
@@ -323,19 +514,6 @@ def _open(week: Iterable[float]) -> tuple[int, ...]:
     return tuple(k for k, minutes in enumerate(week) if minutes > 0)
 
 
-def _said_open(days: tuple[int, ...]) -> str:
-    if not days:
-        return "без рабочих дней"
-    if len(days) > 2 and days == tuple(range(days[0], days[-1] + 1)):
-        return f"{_WEEKDAYS[days[0]]}–{_WEEKDAYS[days[-1]]}"
-    return ", ".join(_WEEKDAYS[k] for k in days)
-
-
-def _said_week(calendar: SourceCalendar) -> str:
-    hours = f"{sum(calendar.usual) / 60:g}".replace(".", ",")
-    return f"{_said_open(_open(calendar.usual))}, {hours} ч"
-
-
 def _said_range(start: date, end: date) -> str:
     if start == end:
         return f"{start:%d.%m.%Y}"
@@ -344,13 +522,8 @@ def _said_range(start: date, end: date) -> str:
 
 def _said_days(days: list[date], works: Works) -> str:
     runs = _runs(dict.fromkeys(days, ExceptionReason.OTHER), works)
-    return _said_list([_said_range(start, end) for start, end, _ in runs])
+    return listed([_said_range(start, end) for start, end, _ in runs])
 
 
 def _said_units(units: int) -> str:
     return f"{units / FTE_UNITS:g}".replace(".", ",")
-
-
-def _said_list(items: list[str], most: int = 5) -> str:
-    more = f" и ещё {len(items) - most}" if len(items) > most else ""
-    return ", ".join(items[:most]) + more

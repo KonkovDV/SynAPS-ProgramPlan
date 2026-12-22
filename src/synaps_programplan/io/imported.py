@@ -1,12 +1,30 @@
-"""What a reader of MS Project or Primavera files hands over: a project and what it lost."""
+"""What a reader of MS Project or Primavera files hands over: a project and what it lost.
+
+Both programs know the same eight date constraints; they are named here the way MS Project does:
+ASAP and ALAP, as soon and as late as possible; MSO and MFO, must start and must finish on a date;
+SNET, SNLT, FNET and FNLT, start or finish no earlier or no later than it.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Any, NamedTuple
 
 from synaps_programplan.io.calendars import SourceCalendar, Units
-from synaps_programplan.model import Dependency, Resource, Task, WBSNode
+from synaps_programplan.model import FTE_UNITS, Dependency, Resource, Task, TaskStatus, WBSNode
+from synaps_programplan.wording import listed
+
+# By the numbers MS Project gives them.
+CONSTRAINTS = ("ASAP", "ALAP", "MSO", "MFO", "SNET", "SNLT", "FNET", "FNLT")
+
+
+class DateRule(NamedTuple):
+    """A constraint that becomes bounds of the task once the calendar of the program is known."""
+
+    task_id: str
+    kind: str  # MSO, MFO, SNLT or FNET
+    day: date
 
 
 @dataclass
@@ -21,11 +39,17 @@ class ImportedProject:
     start: date | None
     finish: date | None
     source_hash: str = ""
+    # The date the whole project is due by: one that binds the plan or one it is measured against.
+    deadline: date | None = None
+    due_date: date | None = None
     # The calendar of the plan, None when the file has none.
     calendar: SourceCalendar | None = None
     # By resource id: its own calendar, and the days that have fewer units than its capacity.
     resource_calendars: dict[str, SourceCalendar] = field(default_factory=dict)
     fewer_units: dict[str, list[Units]] = field(default_factory=dict)
+    # By task id: the calendar of a task that has one of its own.
+    task_calendars: dict[str, SourceCalendar] = field(default_factory=dict)
+    rules: list[DateRule] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -84,3 +108,97 @@ class ImportReport:
                 object_id=object_id,
                 action="approximated",
             )
+
+    def units(self, share: float, *, label: str, object_id: str) -> int:
+        """Tenths of a full-time unit; the least a resource or an assignment can have is one."""
+        exact = share * FTE_UNITS
+        units = max(1, round(exact))
+        self.rounded(exact, units, label=label, unit="ед.", object_id=object_id, code="UNITS_ROUNDED")
+        return units
+
+    def without_dates(self, task_id: str, percent: float) -> None:
+        self.note(
+            f"{task_id}: выполнена на {percent:g} % без фактических дат — оставлена плановой",
+            code="STATUS_WITHOUT_DATES",
+            object_id=task_id,
+            action="approximated",
+        )
+
+    def shorter(self, name: str, assignments: list[tuple[str, float, float]]) -> None:
+        """Name the tasks a resource does part of: id, minutes of its work, minutes of the whole task."""
+        said = [f"{task_id} — {_hours(work)} из {_hours(whole)} ч" for task_id, work, whole in assignments]
+        self.note(
+            f"{name}: занят не всю работу: {listed(said)}. В программе он занят с начала до конца работы",
+            code="ASSIGNMENT_SHORTER",
+            object_id=name,
+            action="approximated",
+        )
+
+    def recounted(self, plan: str, calendar: SourceCalendar, task_ids: list[str]) -> None:
+        """Name the work whose length was counted anew, because its week is not of five usual days."""
+        self.note(
+            f"{plan}: календарь «{calendar.name}» — {calendar.said} в неделю. Длительность пересчитана "
+            f"в рабочие дни программы (пн–пт): {listed(task_ids)}",
+            code="CALENDAR_WEEK",
+            object_id=plan,
+            action="approximated",
+        )
+
+
+def _hours(minutes: float) -> str:
+    return f"{round(minutes / 60, 1):g}".replace(".", ",")
+
+
+def constrained(
+    kind: str,
+    when: date | None,
+    *,
+    named: str,
+    task_id: str,
+    status: TaskStatus,
+    held: date | None,
+    report: ImportReport,
+    rules: list[DateRule],
+) -> dict[str, Any]:
+    """The fields of a task that keep its date constraint; one that needs a calendar goes to ``rules``.
+
+    ``named`` is what the file calls the constraint. ``held`` is the start a pinned task stays at, that
+    of the baseline when there is one: a start fixed on another day is not a pin. The start of work
+    under way is a fact, only its finish is ahead.
+    """
+    if kind == "ALAP":
+        report.note(
+            f"{task_id}: ограничение {named} («как можно позже») не поддерживается и проигнорировано",
+            code="CONSTRAINT_UNSUPPORTED",
+            object_id=task_id,
+            action="skipped",
+        )
+    if kind in ("ASAP", "ALAP") or when is None:
+        return {}
+    if kind == "SNET":
+        return {"earliest_start": when}
+    if kind == "FNLT":
+        return {"latest_finish": when}
+    if kind == "MSO" and when == held:
+        return {"pinned": True}
+    if status is TaskStatus.PLANNED:
+        rules.append(DateRule(task_id, kind, when))
+        return {}
+    if status is TaskStatus.IN_PROGRESS and kind in ("MFO", "FNET"):
+        report.note(
+            f"{task_id}: работа начата, поэтому {named} («окончание не раньше {when:%d.%m.%Y}») не действует",
+            code="CONSTRAINT_UNSUPPORTED",
+            object_id=task_id,
+            action="skipped",
+        )
+        return {"latest_finish": when} if kind == "MFO" else {}
+    return {}
+
+
+def stored_percent(status: TaskStatus, percent: float | None) -> int | None:
+    """Percent complete as a task keeps it: only where it agrees with the status."""
+    if status is TaskStatus.DONE:
+        return 100
+    if percent is None or percent >= 100 or (status is TaskStatus.PLANNED and percent):
+        return None
+    return int(percent)

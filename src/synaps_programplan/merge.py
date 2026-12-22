@@ -3,6 +3,8 @@
 * every imported file becomes one OKR project (ids are prefixed by its code);
 * resources with the same normalised name are one shared resource: that is
   exactly where cross-project overloads come from;
+* a start or a finish the source plan fixes on a day becomes bounds of the task, counted
+  in the calendar of the program;
 * the days off that every plan states go into the calendar of the program, leave and
   repair of a resource into its closures (``availability``);
 * cross-project links come from a separate table (CSV), because separate
@@ -19,7 +21,8 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from synaps_programplan.availability import closures, program_calendar
-from synaps_programplan.io.imported import ImportedProject, ImportReport
+from synaps_programplan.calendar import DayCounter, WorkCalendar
+from synaps_programplan.io.imported import DateRule, ImportedProject, ImportReport
 from synaps_programplan.model import (
     Calendar,
     CapacityException,
@@ -35,6 +38,7 @@ from synaps_programplan.model import (
     Resource,
     Task,
 )
+from synaps_programplan.wording import listed
 
 
 @dataclass
@@ -133,7 +137,13 @@ def merge_projects(
     # Plans are often merged before the first of them starts.
     first = min(*starts, status)
     calendar = program_calendar(projects, first, horizon, report, calendar_id="ru")
+    counter = DayCounter(WorkCalendar.from_model(calendar))
+    index = {task.id: number for number, task in enumerate(tasks)}
+    for rule in (rule for project in projects for rule in project.rules):
+        tasks[index[rule.task_id]] = _held(tasks[index[rule.task_id]], rule, counter)
     by_id = {row.id: row for row in sorted(shared.values(), key=lambda row: row.id)}
+    span = first, status, horizon
+    shut, tasks = _closures(projects, remap, by_id, tasks, calendar, span, report, kept=resource_calendars)
     program = OKRProgram(
         program=Program(
             id=program_id,
@@ -144,17 +154,45 @@ def merge_projects(
             status_date=status,
         ),
         calendars=[calendar],
-        projects=[Project(id=p.code, code=p.code, name=p.name) for p in projects],
+        projects=[
+            Project(id=p.code, code=p.code, name=p.name, due_date=p.due_date, deadline=p.deadline)
+            for p in projects
+        ],
         wbs=wbs,
         tasks=tasks,
         dependencies=dependencies,
         resources=list(by_id.values()),
-        capacity_exceptions=_closures(
-            projects, remap, by_id, tasks, calendar, first, horizon, report, kept=resource_calendars
-        ),
+        capacity_exceptions=shut,
         provenance=provenance or Provenance(kind=ProvenanceKind.EXPERIMENT, source="mspdi merge"),
     )
     return program, report
+
+
+def _held(task: Task, rule: DateRule, counter: DayCounter) -> Task:
+    """The task with the bounds that keep its start or finish where the source plan fixes it.
+
+    The length of an imported task is given, so a bound on the start is one on the finish and the
+    other way round. A day off means the working day before it for "no later" and "on", the one
+    after it for "no earlier"; work that must start on a day off starts on the next working day.
+    """
+    length = max(1, task.duration_wd)
+    by, since = counter.boundary_after(rule.day) - 1, counter.ordinal_on_or_after(rule.day)
+    first = {
+        "MSO": since if task.duration_wd else by,
+        "MFO": by - length + 1,
+        "FNET": since - length + 1,
+    }.get(rule.kind)
+    last = {"MSO": (since if task.duration_wd else by) + length - 1, "MFO": by, "SNLT": by + length - 1}.get(
+        rule.kind
+    )
+    bounds: dict[str, date] = {}
+    if first is not None:
+        day = counter.date_of(max(0, first))
+        bounds["earliest_start"] = max(day, task.earliest_start or day)
+    if last is not None:
+        day = counter.date_of(max(0, last))
+        bounds["latest_finish"] = min(day, task.latest_finish or day)
+    return task.model_copy(update=bounds)
 
 
 def _closures(
@@ -163,15 +201,14 @@ def _closures(
     resources: dict[str, Resource],
     tasks: list[Task],
     calendar: Calendar,
-    first: date,
-    last: date,
+    span: tuple[date, date, date],
     report: MergeReport,
     *,
     kept: bool,
-) -> list[CapacityException]:
+) -> tuple[list[CapacityException], list[Task]]:
     if kept:
-        return closures(projects, remap, resources, tasks, calendar, first, last, report)
-    left_out = closures(projects, remap, resources, tasks, calendar, first, last, ImportReport())
+        return closures(projects, remap, resources, tasks, calendar, *span, report)
+    left_out, _ = closures(projects, remap, resources, tasks, calendar, *span, ImportReport())
     if left_out:
         owners = len({row.resource_id for row in left_out})
         report.note(
@@ -181,7 +218,7 @@ def _closures(
             object_id="program",
             action="skipped",
         )
-    return []
+    return [], tasks
 
 
 def _status_date(
@@ -206,7 +243,7 @@ def _status_date(
     if stated is not None:
         late = sorted(fact for fact in facts if fact[0] > stated)
         if late:
-            shown = ", ".join(text for _, text in late[:3]) + (f" и ещё {len(late) - 3}" if late[3:] else "")
+            shown = listed([text for _, text in late], 3)
             raise ValueError(
                 f"факт позже даты статуса {stated:%d.%m.%Y}: {shown}. Задайте --status-date не раньше "
                 f"{late[-1][0]:%d.%m.%Y} или исправьте факт в исходном плане"

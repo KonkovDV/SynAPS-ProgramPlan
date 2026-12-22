@@ -34,6 +34,12 @@ def _p(template: str) -> re.Pattern[str]:
     return re.compile(pattern + "$")
 
 
+def listed(items: list[str], most: int = 5) -> str:
+    """The first ``most`` of the items and how many more there are."""
+    more = f" и ещё {len(items) - most}" if len(items) > most else ""
+    return ", ".join(items[:most]) + more
+
+
 class Names:
     def __init__(self, program: OKRProgram) -> None:
         self.projects = {p.id: p.code for p in program.projects}

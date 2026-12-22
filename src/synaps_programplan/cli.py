@@ -165,7 +165,7 @@ def cmd_import(args: argparse.Namespace) -> int:
     aliases = _read(read_aliases_csv, args.aliases) if args.aliases else {}
     for index, path in enumerate(args.files):
         if path.suffix.lower() == ".xer":
-            imported, cross = _read(read_xer, path, report=report)
+            imported, cross = _read(read_xer, path, report=report, deadline_hard=not args.soft_deadlines)
             for project in imported:
                 project.source_hash = file_sha256(path)
             projects.extend(imported)
@@ -196,6 +196,7 @@ def cmd_import(args: argparse.Namespace) -> int:
         links=links,
         provenance=provenance,
         aliases=aliases,
+        resource_calendars=not args.no_resource_calendars,
     )
     losses = [item.as_dict() for item in report.losses + merge.losses]
     blocking = [item for item in losses if item["action"] != "info"]
@@ -770,7 +771,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--program-id", default="program")
     p.add_argument("--name", default="Программа ОКР")
     p.add_argument("--status-date", type=date.fromisoformat)
-    p.add_argument("--soft-deadlines", action="store_true", help="Deadline из MS Project как плановый срок")
+    p.add_argument(
+        "--soft-deadlines",
+        action="store_true",
+        help="крайний срок из MS Project и Primavera (Deadline, Must Finish By) как плановый, не директивный",
+    )
+    p.add_argument(
+        "--no-resource-calendars",
+        action="store_true",
+        help="не переносить отпуска, ремонты и мощность по датам из календарей ресурсов",
+    )
     p.add_argument("--provenance", choices=[k.value for k in ProvenanceKind], default="experiment")
     p.add_argument(
         "--strict",

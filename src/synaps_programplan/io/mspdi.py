@@ -1,20 +1,8 @@
 """MS Project XML (MSPDI) import and export.
 
-Import maps one MSPDI file to one OKR project:
-
-* summary tasks -> WBS nodes (outline hierarchy), leaf tasks -> tasks;
-* PredecessorLink Type 0/1/2/3 -> FF/FS/SF/SS, LinkLag (tenths of minutes,
-  working time) -> working days; percent lags use the predecessor duration;
-  elapsed lags are approximated and reported;
-* ConstraintType SNET -> earliest start, FNLT -> latest finish, MSO -> pinned,
-  MFO -> latest finish + earliest start; Deadline -> hard deadline (or a soft
-  due date with ``deadline_hard=False``); SNLT / FNET / ALAP are reported as
-  unsupported and ignored;
-* work resources -> people (MaxUnits 1.0 = 10 units of 0.1 FTE), material
-  resources are ignored; assignments -> demands;
-* PercentComplete / ActualStart / ActualFinish -> status.
-
-Every approximation is listed in ``ImportReport.notes`` - nothing is silent.
+The import reads the file into the rows of ``msproject``, which says what becomes of them. What is
+particular to the XML is here: codes of link types, lag units and constraints, minutes as ISO 8601
+durations, and the calendars with their recurring exceptions.
 """
 
 from __future__ import annotations
@@ -28,19 +16,41 @@ from pathlib import Path
 from defusedxml import ElementTree as SafeET
 
 from synaps_programplan.io import number, xml_text
-from synaps_programplan.io.imported import ImportedProject, ImportReport
+from synaps_programplan.io.calendars import (
+    DAILY,
+    MONTHLY,
+    SINGLE,
+    USUAL_WEEK,
+    WEEKLY,
+    YEARLY,
+    SourceCalendar,
+    Spell,
+    Week,
+    by_day,
+    by_month,
+    by_week,
+    in_order,
+    link_bases,
+    open_range,
+    shift_minutes,
+)
+from synaps_programplan.io.imported import CONSTRAINTS, ImportedProject, ImportReport
+from synaps_programplan.io.msproject import (
+    PROJECT,
+    AssignmentRow,
+    LinkRow,
+    PlanRows,
+    ResourceRow,
+    Span,
+    TaskRow,
+    to_project,
+)
 from synaps_programplan.model import (
     FTE_UNITS,
-    Demand,
-    Dependency,
     DependencyType,
     OKRProgram,
-    Resource,
     ResourceKind,
-    Task,
-    TaskKind,
     TaskStatus,
-    WBSKind,
     WBSNode,
 )
 from synaps_programplan.result import PlanResult, TaskPlan
@@ -48,7 +58,10 @@ from synaps_programplan.result import PlanResult, TaskPlan
 NS = "http://schemas.microsoft.com/project"
 _LINK = {"0": DependencyType.FF, "1": DependencyType.FS, "2": DependencyType.SF, "3": DependencyType.SS}
 _ELAPSED_FORMATS = {"4", "6", "8", "10", "12", "36", "38", "40", "42", "44"}
-_PERCENT_FORMATS = {"19", "20"}
+_PERCENT_FORMATS = {"19", "20", "51", "52"}
+# How an exception recurs, by its type; types 1 and 7 to 9 count days.
+_RECURS = {"2": YEARLY, "3": YEARLY, "4": MONTHLY, "5": MONTHLY, "6": WEEKLY}
+_EVERY_DAY, _MONDAY_TO_FRIDAY = frozenset(range(7)), frozenset(range(5))
 _DURATION = re.compile(r"^-?PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$")
 
 
@@ -80,11 +93,6 @@ def duration_minutes(value: str | None) -> float:
     return -total if value.startswith("-") else total
 
 
-def elapsed_days(minutes: float) -> float:
-    """Working days in elapsed time: it runs round the clock, and five dates of seven are working days."""
-    return minutes / 1440 * 5 / 7
-
-
 def read_mspdi(
     path: Path,
     *,
@@ -102,183 +110,78 @@ def read_mspdi(
     minutes_per_day = number(_text(root, "MinutesPerDay") or 480, "MSPDI MinutesPerDay")
     if minutes_per_day <= 0:
         raise ValueError(f"{path.name}: MinutesPerDay must be above zero, not {minutes_per_day:g}")
-    name = _text(root, "Title") or _text(root, "Name") or path.stem
-    prefix = f"{code}."
-    tasks_node = root.find(_q("Tasks"))
-    raw = list(tasks_node) if tasks_node is not None else []
-    summary_uids: set[str] = set()
-    wbs: list[WBSNode] = []
-    outline_parent: dict[int, str] = {}
-    leaf: list[tuple[ET.Element, str | None]] = []
-    for node in raw:
-        uid = _text(node, "UID") or ""
-        if uid == "0" or _text(node, "IsNull") == "1":
-            continue
-        level = int(_text(node, "OutlineLevel") or 1)
-        parent = outline_parent.get(level - 1)
-        if _text(node, "Summary") == "1":
-            summary_uids.add(uid)
-            wbs_id = f"{prefix}w{uid}"
-            wbs.append(
-                WBSNode(
-                    id=wbs_id,
-                    project_id=code,
-                    parent_id=parent,
-                    code=_text(node, "OutlineNumber") or uid,
-                    name=_text(node, "Name") or uid,
-                    kind=WBSKind.STAGE if level == 1 else WBSKind.PACKAGE,
-                )
-            )
-            outline_parent[level] = wbs_id
-            for deeper in [k for k in outline_parent if k > level]:
-                del outline_parent[deeper]
-        else:
-            leaf.append((node, parent))
-    durations: dict[str, int] = {}
-    tasks: list[Task] = []
-    links: list[tuple[str, ET.Element]] = []
-    for node, parent in leaf:
-        task, duration = _task(node, parent, code, prefix, minutes_per_day, report, deadline_hard)
-        durations[task.id] = duration
-        tasks.append(task)
-        links.extend((task.id, link) for link in node.findall(_q("PredecessorLink")))
-    dependencies = _links(links, prefix, summary_uids, durations, minutes_per_day, report)
-    resources, demands = _resources(root, prefix, report)
-    tasks = [
-        t.model_copy(update={"demands": demands.get(t.id, [])}) if t.duration_wd > 0 else t for t in tasks
-    ]
-    return ImportedProject(
-        code=code,
-        name=name,
-        tasks=tasks,
-        wbs=wbs,
-        dependencies=dependencies,
-        resources=resources,
-        status_date=_date(_text(root, "StatusDate")),
+    calendars = _calendars(root, report)
+    plan = PlanRows(
+        name=_text(root, "Title") or _text(root, "Name") or path.stem,
+        minutes_per_day=minutes_per_day,
         start=_date(_text(root, "StartDate")),
         finish=_date(_text(root, "FinishDate")),
+        status_date=_date(_text(root, "StatusDate")),
+        calendar=calendars.get(_text(root, "CalendarUID") or ""),
+        tasks=_tasks(root, calendars),
+        resources=_resources(root, calendars),
+        assignments=_assignments(root),
     )
+    return to_project(plan, code=code, uid_name="mspdi_uid", report=report, deadline_hard=deadline_hard)
 
 
-def _task(
-    node: ET.Element,
-    parent: str | None,
-    code: str,
-    prefix: str,
-    minutes_per_day: float,
-    report: ImportReport,
-    deadline_hard: bool,
-) -> tuple[Task, int]:
-    uid = _text(node, "UID") or ""
-    task_id = f"{prefix}{uid}"
-    name = _text(node, "Name") or task_id
-    minutes = duration_minutes(_text(node, "Duration"))
+# ---------- tasks ----------
+
+
+def _tasks(root: ET.Element, calendars: dict[str, SourceCalendar]) -> list[TaskRow]:
+    """Rows of the tasks; one with deeper rows right after it is a summary task."""
+    rows: list[TaskRow] = []
+    above: dict[int, TaskRow] = {}  # the last row of every level up to the current one
+    for node in root.iterfind(f"{_q('Tasks')}/{_q('Task')}"):
+        if _text(node, "IsNull") == "1":
+            continue
+        row = _task(node, calendars)
+        above = {level: task for level, task in above.items() if level < row.level}
+        if above:
+            parent = above[max(above)]
+            parent.summary = True
+            row.parent = parent.uid
+        row.summary = row.uid == PROJECT
+        above[row.level] = row
+        rows.append(row)
+    for row in rows:
+        if row.summary:
+            row.elsewhere = None  # the tasks of the inserted project are here
+    return rows
+
+
+def _task(node: ET.Element, calendars: dict[str, SourceCalendar]) -> TaskRow:
     elapsed = _text(node, "DurationFormat") in _ELAPSED_FORMATS
-    exact_duration = elapsed_days(minutes) if elapsed else minutes / minutes_per_day
-    duration = round(exact_duration)
-    milestone = _text(node, "Milestone") == "1" or minutes == 0
-    if milestone:
-        duration = 0
-    elif duration == 0:
-        duration = 1
-        report.note(
-            f"{task_id}: длительность < 1 раб. дня округлена до 1",
-            code="DURATION_ROUNDED",
-            object_id=task_id,
-            action="approximated",
-        )
-    elif elapsed:
-        report.note(
-            f"{task_id}: календарная длительность приближена рабочими днями ({duration})",
-            code="ELAPSED_DURATION",
-            object_id=task_id,
-            action="approximated",
-        )
-    else:
-        report.rounded(exact_duration, duration, label="длительность", object_id=task_id)
-    start, finish = _date(_text(node, "Start")), _date(_text(node, "Finish"))
-    actual_start, actual_finish = _date(_text(node, "ActualStart")), _date(_text(node, "ActualFinish"))
-    raw_percent = _text(node, "PercentComplete")
-    percent = int(number(raw_percent, "MSPDI PercentComplete")) if raw_percent not in (None, "") else None
-    pct = 0 if percent is None else percent
-    status = TaskStatus.PLANNED
-    if pct >= 100 and actual_start and actual_finish:
-        status = TaskStatus.DONE
-    elif actual_start is not None and pct < 100:
-        status = TaskStatus.IN_PROGRESS
-    remaining = None
-    if status is TaskStatus.IN_PROGRESS:
-        remaining_minutes = duration_minutes(_text(node, "RemainingDuration"))
-        if remaining_minutes:
-            exact_remaining = (
-                elapsed_days(remaining_minutes) if elapsed else remaining_minutes / minutes_per_day
-            )
-            remaining = max(1, round(exact_remaining))
-            if not elapsed:
-                report.rounded(exact_remaining, remaining, label="остаток", object_id=task_id)
-        actual_finish = None
-    constraint = _text(node, "ConstraintType") or "0"
-    constraint_date = _date(_text(node, "ConstraintDate"))
-    earliest = latest = None
-    pinned = False
-    if constraint == "4":
-        earliest = constraint_date
-    elif constraint == "7":
-        latest = constraint_date
-    elif constraint == "2":
-        pinned = True
-    elif constraint == "3":
-        latest = constraint_date
-        earliest = start
-        report.note(
-            f"{task_id}: ограничение «окончание на дату» приближено окончанием не позже",
-            code="CONSTRAINT_APPROXIMATED",
-            object_id=task_id,
-            action="approximated",
-        )
-    elif constraint in ("1", "5", "6"):
-        label = {"1": "ALAP", "5": "SNLT", "6": "FNET"}[constraint]
-        report.note(
-            f"{task_id}: ограничение {label} не поддерживается и проигнорировано",
-            code="CONSTRAINT_UNSUPPORTED",
-            object_id=task_id,
-            action="skipped",
-        )
-    deadline = _date(_text(node, "Deadline"))
-    task = Task(
-        id=task_id,
-        project_id=code,
-        wbs_id=parent,
-        name=name,
-        duration_wd=duration,
-        kind=TaskKind.MILESTONE if milestone else TaskKind.WORK,
-        earliest_start=earliest,
-        latest_finish=latest,
-        deadline=deadline if deadline_hard else None,
-        due_date=None if deadline_hard else deadline,
-        pinned=pinned,
-        status=status,
-        remaining_wd=remaining,
-        percent_complete=_stored_percent(status, percent),
-        actual_start=actual_start if status is not TaskStatus.PLANNED else None,
-        actual_finish=actual_finish if status is TaskStatus.DONE else None,
-        planned_start=start,
-        planned_finish=finish,
+    constraint = int(number(_text(node, "ConstraintType") or 0, "MSPDI ConstraintType"))
+    percent = _text(node, "PercentComplete")
+    elsewhere = None
+    if "1" in (_text(node, "ExternalTask"), _text(node, "IsSubproject")):
+        elsewhere = _text(node, "ExternalTaskProject") or _text(node, "SubprojectName") or ""
+    return TaskRow(
+        uid=_text(node, "UID") or "",
+        name=_text(node, "Name") or "",
+        level=int(number(_text(node, "OutlineLevel") or 1, "MSPDI OutlineLevel")),
+        outline=_text(node, "OutlineNumber") or "",
+        wbs=_text(node, "WBS"),
+        duration=Span(duration_minutes(_text(node, "Duration")), elapsed),
+        left=Span(duration_minutes(_text(node, "RemainingDuration")), elapsed),
+        milestone=_text(node, "Milestone") == "1",
+        percent=None if percent is None else number(percent, "MSPDI PercentComplete"),
+        start=_date(_text(node, "Start")),
+        finish=_date(_text(node, "Finish")),
+        actual_start=_date(_text(node, "ActualStart")),
+        actual_finish=_date(_text(node, "ActualFinish")),
         baseline_start=_date(_baseline(node, "Start")),
         baseline_finish=_date(_baseline(node, "Finish")),
-        domain_attributes={"mspdi_uid": uid, "wbs": _text(node, "WBS")},
+        deadline=_date(_text(node, "Deadline")),
+        constraint=CONSTRAINTS[constraint] if 0 <= constraint < len(CONSTRAINTS) else "ASAP",
+        constraint_date=_date(_text(node, "ConstraintDate")),
+        calendar=calendars.get(_text(node, "CalendarUID") or ""),
+        active=_text(node, "Active") != "0",
+        elsewhere=elsewhere,
+        manual=_text(node, "Manual") == "1",
+        links=[_link(link) for link in node.iterfind(_q("PredecessorLink"))],
     )
-    return task, duration
-
-
-def _stored_percent(status: TaskStatus, percent: int | None) -> int | None:
-    if status is TaskStatus.DONE:
-        return 100
-    if status is TaskStatus.IN_PROGRESS and percent is not None and percent < 100:
-        return percent
-    if status is TaskStatus.PLANNED and percent == 0:
-        return 0
-    return None
 
 
 def _baseline(node: ET.Element, tag: str) -> str | None:
@@ -288,107 +191,173 @@ def _baseline(node: ET.Element, tag: str) -> str | None:
     return None
 
 
-def _links(
-    links: list[tuple[str, ET.Element]],
-    prefix: str,
-    summary_uids: set[str],
-    durations: dict[str, int],
-    minutes_per_day: float,
-    report: ImportReport,
-) -> list[Dependency]:
-    out: list[Dependency] = []
-    for dst, link in links:
-        pred = _text(link, "PredecessorUID") or ""
-        src = f"{prefix}{pred}"
-        if pred in summary_uids:
-            report.note(
-                f"{dst}: связь от суммарной задачи {pred} пропущена (свяжите листовые работы)",
-                code="SUMMARY_LINK_SKIPPED",
-                object_id=dst,
-                action="skipped",
-            )
-            continue
-        if src not in durations:
-            report.note(
-                f"{dst}: предшественник {pred} не найден (внешняя связь?) — пропущено",
-                code="PREDECESSOR_MISSING",
-                object_id=dst,
-                action="skipped",
-            )
-            continue
-        kind = _LINK.get(_text(link, "Type") or "1", DependencyType.FS)
-        lag_raw = number(_text(link, "LinkLag") or 0, "MSPDI LinkLag")
-        lag_format = _text(link, "LagFormat") or "7"
-        if lag_format in _PERCENT_FORMATS:
-            exact_lag = durations[src] * lag_raw / 100
-            lag = round(exact_lag)
-            report.rounded(exact_lag, lag, label="задержка", object_id=f"{src}->{dst}")
-        else:
-            if lag_format in _ELAPSED_FORMATS:
-                lag = round(elapsed_days(lag_raw / 10))
-                report.note(
-                    f"{src}->{dst}: календарный лаг приближён рабочими днями ({lag})",
-                    code="ELAPSED_LAG",
-                    object_id=f"{src}->{dst}",
-                    action="approximated",
-                )
-            else:
-                exact_lag = lag_raw / 10 / minutes_per_day
-                lag = round(exact_lag)
-                report.rounded(exact_lag, lag, label="задержка", object_id=f"{src}->{dst}")
-        out.append(Dependency(src_task_id=src, dst_task_id=dst, type=kind, lag_wd=lag))
-    return out
+def _link(node: ET.Element) -> LinkRow:
+    lag, unit = number(_text(node, "LinkLag") or 0, "MSPDI LinkLag"), _text(node, "LagFormat")
+    share = unit in _PERCENT_FORMATS
+    return LinkRow(
+        predecessor=_text(node, "PredecessorUID") or "",
+        type=_LINK.get(_text(node, "Type") or "1", DependencyType.FS),
+        lag=Span() if share else Span(lag / 10, unit in _ELAPSED_FORMATS),  # tenths of a minute
+        percent=lag if share else None,
+        elsewhere=_text(node, "CrossProjectName"),
+    )
 
 
-def _resources(
-    root: ET.Element, prefix: str, report: ImportReport
-) -> tuple[list[Resource], dict[str, list[Demand]]]:
-    resources: list[Resource] = []
-    by_uid: dict[str, Resource] = {}
-    node = root.find(_q("Resources"))
-    for item in list(node) if node is not None else []:
-        uid = _text(item, "UID") or ""
-        name = _text(item, "Name")
-        if uid == "0" or not name:
-            continue
-        if (_text(item, "Type") or "1") != "1":
-            report.note(
-                f"ресурс {name}: материальный/затратный ресурс пропущен",
-                code="MATERIAL_RESOURCE",
-                object_id=name,
-                action="skipped",
-            )
-            continue
-        exact_units = number(_text(item, "MaxUnits") or 1, "MSPDI MaxUnits") * FTE_UNITS
-        units = max(1, round(exact_units))
-        report.rounded(exact_units, units, label="мощность", unit="ед.", object_id=name, code="UNITS_ROUNDED")
-        kind = ResourceKind.GROUP if units > FTE_UNITS else ResourceKind.PERSON
-        resource = Resource(id=f"{prefix}r{uid}", kind=kind, code=name, name=name, capacity_units=units)
-        resources.append(resource)
-        by_uid[uid] = resource
-    demands: dict[str, list[Demand]] = {}
-    node = root.find(_q("Assignments"))
-    for item in list(node) if node is not None else []:
-        res_uid = _text(item, "ResourceUID") or ""
-        if res_uid not in by_uid:
-            continue
-        task_id = f"{prefix}{_text(item, 'TaskUID')}"
-        exact_units = number(_text(item, "Units") or 1, "MSPDI Units") * FTE_UNITS
-        units = max(1, round(exact_units))
-        report.rounded(
-            exact_units, units, label="назначение", unit="ед.", object_id=task_id, code="UNITS_ROUNDED"
+# ---------- resources ----------
+
+
+def _resources(root: ET.Element, calendars: dict[str, SourceCalendar]) -> list[ResourceRow]:
+    return [
+        ResourceRow(
+            uid=_text(node, "UID") or "",
+            name=_text(node, "Name") or "",
+            kind=ResourceKind.PERSON if (_text(node, "Type") or "1") == "1" else None,
+            share=number(_text(node, "MaxUnits") or 1, "MSPDI MaxUnits"),
+            calendar=calendars.get(_text(node, "CalendarUID") or ""),
+            by_date=_availability(node),
         )
-        resource = by_uid[res_uid]
-        if units > resource.capacity_units:
-            report.note(
-                f"{task_id}: назначение {resource.code} {units / FTE_UNITS:g} > MaxUnits, ограничено",
-                code="ASSIGNMENT_CLAMPED",
-                object_id=task_id,
-                action="clamped",
+        for node in root.iterfind(f"{_q('Resources')}/{_q('Resource')}")
+        if _text(node, "Name") and _text(node, "UID") != "0"
+    ]
+
+
+def _availability(node: ET.Element) -> list[tuple[date, date, float]]:
+    """Units of a resource by dates. ``MaxUnits`` is what it has on the day the file was saved."""
+    rows = [
+        (_text(row, "AvailableFrom"), _text(row, "AvailableTo"), _text(row, "AvailableUnits") or 0)
+        for row in node.iterfind(f"{_q('AvailabilityPeriods')}/{_q('AvailabilityPeriod')}")
+    ]
+    if not rows:
+        rows = [(_text(node, "AvailableFrom"), _text(node, "AvailableTo"), _text(node, "MaxUnits") or 1)]
+    return [
+        (*open_range(_date(first), _date(last)), number(share, "MSPDI AvailableUnits"))
+        for first, last, share in rows
+    ]
+
+
+def _assignments(root: ET.Element) -> list[AssignmentRow]:
+    rows = []
+    for node in root.iterfind(f"{_q('Assignments')}/{_q('Assignment')}"):
+        work = _text(node, "Work")
+        rows.append(
+            AssignmentRow(
+                task=_text(node, "TaskUID") or "",
+                resource=_text(node, "ResourceUID") or "",
+                share=number(_text(node, "Units") or 1, "MSPDI Units"),
+                work=None if work is None else duration_minutes(work),
             )
-            units = resource.capacity_units
-        demands.setdefault(task_id, []).append(Demand(resource_id=resource.id, units=units))
-    return resources, demands
+        )
+    return rows
+
+
+# ---------- calendars ----------
+
+
+def _calendars(root: ET.Element, report: ImportReport) -> dict[str, SourceCalendar]:
+    """Calendars of the file by their UID."""
+    found: dict[str, SourceCalendar] = {}
+    base_of: dict[str, str] = {}
+    for item in root.iterfind(f"{_q('Calendars')}/{_q('Calendar')}"):
+        uid = _text(item, "UID") or ""
+        row = SourceCalendar(_text(item, "Name") or uid, week=_week(item))
+        # Until 2007 exceptions were days of type 0 among the days of the week. Newer files repeat
+        # them there for old readers, without the way they recur.
+        entries = item.findall(f"{_q('Exceptions')}/{_q('Exception')}") or [
+            day for day in _weekdays(item) if _text(day, "DayType") == "0"
+        ]
+        row.spells = in_order([_spells(entry, row.name, report) for entry in entries])
+        for week in item.iterfind(f"{_q('WorkWeeks')}/{_q('WorkWeek')}"):
+            first, last = _period(week)
+            if first is not None and last is not None and _weekdays(week):
+                # A day that such a week does not list is a day off.
+                row.spans.append((first, last, tuple(minutes or 0.0 for minutes in _week(week))))
+        found[uid] = row
+        base_of[uid] = _text(item, "BaseCalendarUID") or ""
+    link_bases(found, base_of)
+    return found
+
+
+def _weekdays(node: ET.Element) -> list[ET.Element]:
+    return node.findall(f"{_q('WeekDays')}/{_q('WeekDay')}")
+
+
+def _week(node: ET.Element) -> Week:
+    """Working minutes from Monday to Sunday; ``DayType`` counts from 1, Sunday."""
+    week: list[float | None] = [None] * 7
+    for day in _weekdays(node):
+        kind = _text(day, "DayType") or ""
+        if kind in {"1", "2", "3", "4", "5", "6", "7"}:
+            week[(int(kind) + 5) % 7] = _open_minutes(day)
+    return tuple(week)
+
+
+def _open_minutes(node: ET.Element) -> float:
+    """Minutes of the shifts of a day; a working day without them has eight hours, an exception none."""
+    if _text(node, "DayWorking") == "0":
+        return 0.0
+    shifts = [
+        shift_minutes(_text(row, "FromTime") or "00:00", _text(row, "ToTime") or "00:00")
+        for row in node.iterfind(f"{_q('WorkingTimes')}/{_q('WorkingTime')}")
+    ]
+    usual = _text(node, "DayWorking") == "1" and _text(node, "DayType") not in (None, "0")
+    return sum(shifts) if shifts or not usual else USUAL_WEEK[0]
+
+
+def _period(node: ET.Element) -> tuple[date | None, date | None]:
+    period = node.find(_q("TimePeriod"))
+    if period is None:
+        return None, None
+    return _date(_text(period, "FromDate")), _date(_text(period, "ToDate"))
+
+
+def _spells(entry: ET.Element, calendar: str, report: ImportReport) -> list[Spell]:
+    first, last = _period(entry)
+    if first is None or last is None:
+        return []
+    days = _recurring(entry, first, last)
+    if days is None:
+        report.note(
+            f"календарь «{calendar}»: повторяющееся исключение {first:%d.%m.%Y}–{last:%d.%m.%Y} не прочитано",
+            code="CALENDAR_RECURRENCE",
+            object_id=calendar,
+            action="skipped",
+        )
+        return []
+    recurs = _RECURS.get(_text(entry, "Type") or "", DAILY) if len(days) > 1 else SINGLE
+    minutes, name = _open_minutes(entry), _text(entry, "Name") or ""
+    return [Spell(start, end, minutes, name, recurs) for start, end in days]
+
+
+def _recurring(entry: ET.Element, first: date, last: date) -> list[tuple[date, date]] | None:
+    """The days of an exception by its ``Type``; None when the file repeats it in an unknown way."""
+
+    def whole(tag: str, default: int = 0) -> int:
+        return int(number(_text(entry, tag) or default, f"MSPDI {tag}"))
+
+    kind, every = _text(entry, "Type") or "9", max(1, whole("Period", 1))
+    if kind == "9" or (kind in {"1", "7", "8"} and every == 1):
+        return [(first, last)]
+    if kind in {"1", "7"}:
+        days = by_day(first, last, every)
+    elif kind == "6":
+        mask = whole("DaysOfWeek")  # 1 is Sunday, 2 Monday, 64 Saturday
+        days = by_week(first, last, every, frozenset((k + 6) % 7 for k in range(7) if mask >> k & 1))
+    elif kind in {"2", "3", "4", "5"}:
+        month = whole("Month") + 1 if kind in {"2", "3"} else None
+        item = whole("MonthItem")  # a day, a working day, a day of the weekend; 3 is Sunday, 9 Saturday
+        among = {0: _EVERY_DAY, 1: _MONDAY_TO_FRIDAY, 2: _EVERY_DAY - _MONDAY_TO_FRIDAY}
+        days = by_month(
+            first,
+            last,
+            every,
+            month=month,
+            day=whole("MonthDay", 1),
+            position=whole("MonthPosition"),
+            weekdays=among.get(item, frozenset({(item - 4) % 7})) if kind in {"3", "5"} else None,
+        )
+    else:
+        return None
+    return [(day, day) for day in days]
 
 
 # ---------- export ----------
