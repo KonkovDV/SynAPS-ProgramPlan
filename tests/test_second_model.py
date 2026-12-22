@@ -21,9 +21,9 @@ from synaps_programplan.model import OKRProgram
 from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import REFUTED_PROOF, Claim
-from synaps_programplan.second_model import Schedule, SecondLook, second_look
+from synaps_programplan.second_model import PlanProof, Schedule, SecondLook, second_look
 from synaps_programplan.synthetic import SyntheticSpec, generate
-from synaps_programplan.wording import verdict
+from synaps_programplan.wording import proven_again, verdict
 from tests.conftest import dep, needs, person, program, stand, task, uses
 
 SHORT = SolveConfig(time_limit_s=2)
@@ -37,6 +37,7 @@ def test_it_stays_independent_of_the_compiler_and_the_kernel() -> None:
         "synaps_programplan.calendar",
         "synaps_programplan.levers",
         "synaps_programplan.model",
+        "synaps_programplan.result",
     }
 
 
@@ -246,3 +247,34 @@ def test_the_longest_lag_and_the_order_of_a_stand_hold_in_its_plan() -> None:
     dates = look.found.dates
     assert 1 <= dates["b"][0] - dates["a"][1] <= 2
     assert dates["a"][1] <= dates["c"][0] or dates["c"][1] <= dates["a"][0]
+
+
+# ---------- a saved plan asked about again ----------
+
+
+def test_a_saved_plan_is_proven_again_or_beaten() -> None:
+    prog = generate(SyntheticSpec(projects=1, seed=3, deadline_slack=1.8))
+    best, quick = plan(prog, SolveConfig(time_limit_s=5)), plan(prog, SolveConfig(solver="greedy"))
+    assert best.outcome.claim is Claim.OPTIMAL
+    proof = second_model.prove(prog, best, limit_s=5)
+    assert proof.value == proof.bound == best.metadata["objective"]["value"]
+    assert (proof.gap, proof.better) == (0.0, None)
+    assert proven_again(proof) == "повторный расчёт доказал: по цели расчёта лучшего плана нет"
+    beaten = second_model.prove(prog, quick, limit_s=5)
+    assert beaten.better == proof.value < beaten.value
+    assert proven_again(beaten).startswith("повторный расчёт нашёл план лучше: на ")
+
+
+@pytest.mark.parametrize(
+    ("proof", "says"),
+    [
+        (PlanProof(1000, 1001), "проверка и расчёт поняли правила по-разному"),
+        (PlanProof(1000, 999), "лучше не больше чем на 0,1 % по цели расчёта"),
+        (PlanProof(10_000, 9_199), "лучше не больше чем на 8,1 % по цели расчёта"),
+        (PlanProof(10_000, 0, better=9_781), "нашёл план лучше: на 2,1 % по цели расчёта"),
+        (PlanProof(10_000, 0, better=9_999), "нашёл план лучше: меньше чем на 0,1 % по цели расчёта"),
+    ],
+)
+def test_what_is_said_about_a_plan_asked_again(proof: PlanProof, says: str) -> None:
+    """What can still be won is rounded up, what was won is rounded down."""
+    assert proven_again(proof).endswith(says)

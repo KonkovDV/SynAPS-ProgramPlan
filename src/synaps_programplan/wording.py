@@ -18,10 +18,14 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from datetime import date
+from typing import TYPE_CHECKING
 
 from synaps_programplan.calendar import DayCounter, WorkCalendar
 from synaps_programplan.model import FTE_UNITS, OKRProgram, Resource
 from synaps_programplan.result import REFUTED_PROOF, Claim, Outcome, Violation
+
+if TYPE_CHECKING:
+    from synaps_programplan.second_model import PlanProof
 
 _ID = r"(?P<{}>\S+?)"
 _DAY = r"(?P<{}>\d{{4}}-\d{{2}}-\d{{2}})"
@@ -127,6 +131,28 @@ def verdict(outcome: Outcome, program: OKRProgram, *, published: bool = True, va
     return says
 
 
+def proven_again(proof: PlanProof) -> str:
+    """What the second model says about a saved plan (``second_model.prove``)."""
+    if proof.bound > proof.value:
+        return "повторный расчёт не признаёт этот план: проверка и расчёт поняли правила по-разному"
+    if proof.better is not None:
+        tenths = 1000 * (proof.value - proof.better) // proof.value  # at least so much
+        by = f"на {tenths // 10},{tenths % 10} %" if tenths else "меньше чем на 0,1 %"
+        return f"повторный расчёт нашёл план лучше: {by} по цели расчёта"
+    if not proof.gap:
+        return "повторный расчёт доказал: по цели расчёта лучшего плана нет"
+    return (
+        "повторный расчёт не нашёл плана лучше: такой план, если он есть, "
+        f"лучше не больше чем на {_percent(proof.gap)} по цели расчёта"
+    )
+
+
+def _percent(gap: float) -> str:
+    """An upper bound is rounded up: the figure on the screen never promises more than was proven."""
+    tenths = -(-round(gap * 10_000) // 10)
+    return f"{tenths // 10},{tenths % 10} %"
+
+
 def _verdict_says(outcome: Outcome) -> str:
     claim = outcome.claim
     by = "двумя независимыми расчётами" if outcome.proofs == 2 else "одним из двух независимых расчётов"
@@ -139,12 +165,8 @@ def _verdict_says(outcome: Outcome) -> str:
     if claim is Claim.FEASIBLE and outcome.gap is None:
         return "план проверен, но насколько он хуже лучшего, расчёт не оценил"
     if claim is Claim.FEASIBLE and outcome.gap is not None:
-        # An upper bound: rounded up, so the figure on the screen never promises more than was proven.
-        tenths = -(-round(outcome.gap * 10_000) // 10)
-        return (
-            "доказано: лучший план может быть лучше этого не больше чем на "
-            f"{tenths // 10},{tenths % 10} % по цели расчёта"
-        )
+        best = _percent(outcome.gap)
+        return f"доказано: лучший план может быть лучше этого не больше чем на {best} по цели расчёта"
     says = _NO_PLAN.get(claim.value) or _NO_PLAN.get(outcome.solver_status)
     return says or f"расчёт не выполнен: {outcome.detail}"
 

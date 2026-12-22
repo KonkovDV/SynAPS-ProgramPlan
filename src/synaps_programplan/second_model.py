@@ -28,7 +28,7 @@ from typing import Any
 from ortools.sat.python import cp_model
 
 from synaps_programplan.calendar import DayCounter, WorkCalendar, reference_anchor, started_work_left
-from synaps_programplan.levers import Adjustments, reserved_units
+from synaps_programplan.levers import Adjustments, adjustments_of, reserved_units
 from synaps_programplan.model import (
     Demand,
     DependencyType,
@@ -39,6 +39,7 @@ from synaps_programplan.model import (
     okr_finishes,
     own_dates,
 )
+from synaps_programplan.result import PlanResult
 
 # The clock limit of all looks together, in time limits. They take one or two on four cores and up
 # to four on one core; only a much slower machine meets it, and then the answer depends on the
@@ -110,6 +111,20 @@ class _Score:
 
     late: int
     value: int
+
+
+@dataclass(frozen=True)
+class PlanProof:
+    """A saved plan as the second model sees it, with nothing of the kernel in between."""
+
+    value: int  # what the plan minimises
+    bound: int  # no plan is below it; when it is above ``value`` the model refuses the plan itself
+    better: int | None = None  # the value of a better plan, when one was found
+
+    @property
+    def gap(self) -> float:
+        """The largest share of ``value`` a better plan can save, as in ``Outcome.gap``."""
+        return max(0, math.ceil(10_000 * (self.value - self.bound) / max(1, self.value))) / 10_000
 
 
 @dataclass(frozen=True)
@@ -655,3 +670,21 @@ def second_look(
         if status != cp_model.OPTIMAL and work < look.share * limit_s:
             out = replace(out, on_clock=True)
     return out
+
+
+def prove(program: OKRProgram, saved: PlanResult, *, limit_s: float) -> PlanProof:
+    """Is a saved plan the best one? Asked again from its file: the program, the dates, the settings.
+
+    The proof stored in the file is not read. The caller has the plan checked first (``publish``).
+    """
+    stored = saved.evidence["config"]
+    levers, settings = adjustments_of(saved), stored["solve"]
+    rows = [row for row in saved.tasks if row.status is not TaskStatus.DONE]
+    plan = Schedule(
+        {row.task_id: (row.start_index, row.end_index) for row in rows},
+        {row.task_id: row.mode_code for row in rows if row.mode_code is not None},
+        {row.task_id: row.bound for row in rows},
+    )
+    look = second_look(program, levers, settings["objective"], plan, limit_s=limit_s, seed=settings["seed"])
+    score = _Rules(program, levers, settings["objective"]).score
+    return PlanProof(score(plan).value, look.bound, None if look.found is None else score(look.found).value)

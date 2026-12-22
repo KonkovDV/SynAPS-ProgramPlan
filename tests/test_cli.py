@@ -6,10 +6,12 @@ from pathlib import Path
 
 import pytest
 
+from synaps_programplan import cli
 from synaps_programplan.cli import main
 from synaps_programplan.io import load_plan, save_program
 from synaps_programplan.io.mspdi import read_mspdi
 from synaps_programplan.journal import append_decision
+from synaps_programplan.second_model import PlanProof
 from tests.conftest import dep, program, stand, task, uses
 
 
@@ -55,6 +57,46 @@ def test_check_and_replan_with_moves(tmp_path: Path) -> None:
     replanned = load_plan(out)
     assert replanned.outcome.ok and replanned.task("a").start == date(2026, 10, 12)
     assert replanned.task("b").start == date(2026, 10, 19)
+
+
+def test_check_proves_a_saved_plan_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    program_path, plan_path, _code = _solve(tmp_path, None)
+    capsys.readouterr()
+    ask = ["check", str(program_path), str(plan_path), "--prove", "--time-limit", "5"]
+    assert main(ask) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert (said["hard"], said["proof"]["gap"]) == (0, 0.0) and "лучшего плана нет" in said["proof"]["says"]
+    # A better plan refutes a file that says OPTIMAL.
+    monkeypatch.setattr(cli, "prove", lambda *args, **kwargs: PlanProof(value=100, bound=0, better=90))
+    assert main(ask) == 1
+    said = json.loads(capsys.readouterr().out)
+    assert said["proof"] == {
+        "says": "повторный расчёт нашёл план лучше: на 10,0 % по цели расчёта",
+        "gap": None,
+    }
+    moves = tmp_path / "moves.json"
+    moves.write_text(json.dumps({"moves": {"a": "2026-10-12"}}), encoding="utf-8")
+    assert main([*ask, "--moves", str(moves)]) == 2
+    assert "с правками (--moves) сначала пересчитайте его" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("arguments", "says"),
+    [
+        (["solve", "p.json", "--out", "x.json", "--time-limit", "0"], "нужно целое число от 1, а не 0"),
+        (["risk", "p.json", "x.json", "--runs", "-5"], "нужно целое число от 1, а не -5"),
+        (["synth", "--out", "p.json", "--projects", "много"], "нужно целое число от 1, а не 'много'"),
+        (["risk", "p.json", "x.json", "--seed", "-1"], "нужно целое число от 0 до 2147483647, а не -1"),
+    ],
+)
+def test_a_number_out_of_its_range_is_refused_before_any_work(
+    arguments: list[str], says: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as refused:
+        main(arguments)
+    assert refused.value.code == 2 and says in capsys.readouterr().err
 
 
 def test_report_with_risk_and_journal_command(tmp_path: Path) -> None:

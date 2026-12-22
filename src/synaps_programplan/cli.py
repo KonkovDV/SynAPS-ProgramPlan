@@ -46,12 +46,13 @@ from synaps_programplan.montecarlo import DEFAULT_RUNS, RiskResult, simulate
 from synaps_programplan.planner import MAX_SEED, SolveConfig, plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.report import build_report
-from synaps_programplan.result import PlanResult, Severity
+from synaps_programplan.result import Claim, PlanResult, Severity
 from synaps_programplan.scenarios import WhatIf, compare, program_for_plan, run_scenarios
+from synaps_programplan.second_model import prove
 from synaps_programplan.signing import made_here
 from synaps_programplan.synthetic import SyntheticSpec, generate
 from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_COMMIT, VERSION
-from synaps_programplan.wording import verdict
+from synaps_programplan.wording import proven_again, verdict
 
 
 def _print(payload: Any) -> None:
@@ -101,7 +102,7 @@ def _config(args: argparse.Namespace) -> SolveConfig:
 
 def _solve_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--solver", choices=["cpsat", "greedy"], default="cpsat")
-    parser.add_argument("--time-limit", type=int, default=20)
+    parser.add_argument("--time-limit", type=_whole(1), default=20)
     parser.add_argument("--seed", type=_seed, default=42)
     parser.add_argument("--objective", choices=["finish", "due", "stability"], default="finish")
     parser.add_argument("--edge-mode", choices=["native", "windows"], default="native")
@@ -289,6 +290,8 @@ def cmd_check(args: argparse.Namespace) -> int:
     if rejected:
         _print({"accepted": False, "claim": result.outcome.claim.value, "error": rejected})
         return 1
+    if args.moves and args.prove:
+        raise ValueError("--prove доказывает сохранённый план: с правками (--moves) сначала пересчитайте его")
     if args.moves:
         checked = check_moves(program, result, _moves(args.moves))
         _print(
@@ -302,8 +305,14 @@ def cmd_check(args: argparse.Namespace) -> int:
         return 1 if checked["hard"] else 0
     violations = check_plan(program, result.tasks)
     hard = [v for v in violations if v.severity is Severity.HARD]
-    _print({"hard": len(hard), "violations": [v.model_dump(mode="json") for v in violations[:200]]})
-    return 1 if hard else 0
+    report = {"hard": len(hard), "violations": [v.model_dump(mode="json") for v in violations[:200]]}
+    if not args.prove or hard:
+        _print(report)
+        return 1 if hard else 0
+    proof = prove(program, result, limit_s=args.time_limit)
+    beaten = proof.better is not None or proof.bound > proof.value
+    _print({**report, "proof": {"says": proven_again(proof), "gap": None if beaten else proof.gap}})
+    return 1 if beaten and result.outcome.claim is Claim.OPTIMAL else 0
 
 
 def cmd_replan(args: argparse.Namespace) -> int:
@@ -736,15 +745,24 @@ def cmd_version(_: argparse.Namespace) -> int:
 _RISK_RUNS_HELP = f"раздел риска: число выборок, обычно {DEFAULT_RUNS}; по умолчанию 0 — без раздела"
 
 
-def _seed(text: str) -> int:
-    """A seed for CP-SAT and the risk draws: a whole number from 0 to 2^31 - 1."""
-    try:
-        value = int(text)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
-    if not 0 <= value <= MAX_SEED:
-        raise argparse.ArgumentTypeError(f"{value} is outside 0..{MAX_SEED}")
-    return value
+def _whole(least: int, most: int | None = None) -> Callable[[str], int]:
+    """An argument type: a whole number from ``least`` to ``most``."""
+
+    def read(text: str) -> int:
+        span = f"от {least}" + (f" до {most}" if most is not None else "")
+        try:
+            value = int(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"нужно целое число {span}, а не {text!r}") from None
+        if value < least or (most is not None and value > most):
+            raise argparse.ArgumentTypeError(f"нужно целое число {span}, а не {value}")
+        return value
+
+    return read
+
+
+# A seed for CP-SAT and the risk draws.
+_seed = _whole(0, MAX_SEED)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -756,7 +774,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("synth", help="сгенерировать синтетическую программу")
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--projects", type=int, default=4)
+    p.add_argument("--projects", type=_whole(1), default=4)
     p.add_argument("--seed", type=_seed, default=7)
     p.add_argument("--slack", type=float, default=1.8)
     p.add_argument("--infeasible", action="store_true")
@@ -819,7 +837,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("program", type=Path)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--explain", action="store_true")
-    p.add_argument("--counterfactuals", type=int, default=0)
+    p.add_argument("--counterfactuals", type=_whole(0), default=0)
     _solve_args(p)
     p.set_defaults(func=cmd_solve)
 
@@ -827,6 +845,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("program", type=Path)
     p.add_argument("plan", type=Path)
     p.add_argument("--moves", type=Path, help="JSON правок из отчёта: {moves: {task_id: дата}}")
+    p.add_argument(
+        "--prove",
+        action="store_true",
+        help="доказать заново, без ядра, что плана лучше нет, или найти его",
+    )
+    p.add_argument(
+        "--time-limit", type=_whole(1), default=60, help="предел работы --prove, с (по умолчанию 60)"
+    )
     p.set_defaults(func=cmd_check)
 
     p = sub.add_parser("replan", help="закрепить ручные правки и пересчитать остальной план")
@@ -848,21 +874,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("program", type=Path)
     p.add_argument("plans", type=Path, nargs="+")
     p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--port", type=_whole(1, 65535), default=8765)
     p.add_argument("--journal", type=Path, default=Path("decisions.jsonl"))
     p.add_argument("--save-dir", type=Path, help="куда сохранять принятые варианты с правками")
     p.add_argument("--tls-cert", type=Path, help="сертификат TLS; обязателен, если --host не локальный")
     p.add_argument("--tls-key", type=Path, help="закрытый ключ TLS")
     p.add_argument("--witness", type=Path)
-    p.add_argument("--risk-runs", type=int, default=0, help=_RISK_RUNS_HELP)
+    p.add_argument("--risk-runs", type=_whole(0), default=0, help=_RISK_RUNS_HELP)
     _solve_args(p)
     p.set_defaults(func=cmd_serve)
 
     p = sub.add_parser("explain", help="объяснить сдвиги принятого плана")
     p.add_argument("program", type=Path)
     p.add_argument("plan", type=Path)
-    p.add_argument("--limit", type=int)
-    p.add_argument("--counterfactuals", type=int, default=3)
+    p.add_argument("--limit", type=_whole(1))
+    p.add_argument("--counterfactuals", type=_whole(0), default=3)
     p.add_argument("--out", type=Path)
     p.set_defaults(func=cmd_explain)
 
@@ -877,10 +903,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("witness", help="почему программа невыполнима")
     p.add_argument("program", type=Path)
-    p.add_argument("--time-limit", type=int, default=8)
+    p.add_argument("--time-limit", type=_whole(1), default=8)
     p.set_defaults(func=cmd_witness)
 
-    p = sub.add_parser("scenarios", help="варианты A-E")
+    p = sub.add_parser("scenarios", help="варианты A, B, C, D и P; с --what-if и E")
     p.add_argument("program", type=Path)
     p.add_argument("--out-dir", type=Path, required=True)
     p.add_argument("--what-if", help="JSON со списком сценариев «что если»")
@@ -892,7 +918,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("program", type=Path)
     p.add_argument("plans", type=Path, nargs="+")
     p.add_argument("--witness", type=Path)
-    p.add_argument("--risk-runs", type=int, default=0, help=_RISK_RUNS_HELP)
+    p.add_argument("--risk-runs", type=_whole(0), default=0, help=_RISK_RUNS_HELP)
     p.add_argument("--risk-scenario", help="вариант для раздела риска (по умолчанию первый принятый)")
     p.add_argument("--seed", type=_seed, default=42)
     p.add_argument("--out", type=Path, required=True)
@@ -908,7 +934,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("program", type=Path)
     p.add_argument("plan", type=Path)
     p.add_argument("--status-date", type=date.fromisoformat, required=True)
-    p.add_argument("--freeze-wd", type=int, default=10)
+    p.add_argument("--freeze-wd", type=_whole(0), default=10)
     p.add_argument("--delay", action="append", default=[], help="task_id=+рабочих дней")
     p.add_argument("--unavailable", action="append", default=[], help="resource_id:YYYY-MM-DD:YYYY-MM-DD")
     p.add_argument("--out", type=Path, required=True)
@@ -920,7 +946,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("program", type=Path)
     p.add_argument("plan", type=Path)
     p.add_argument(
-        "--runs", type=int, default=DEFAULT_RUNS, help=f"число выборок (по умолчанию {DEFAULT_RUNS})"
+        "--runs", type=_whole(1), default=DEFAULT_RUNS, help=f"число выборок (по умолчанию {DEFAULT_RUNS})"
     )
     p.add_argument("--seed", type=_seed, default=42)
     p.add_argument("--out", type=Path, help="сохранить результат в JSON")
@@ -929,13 +955,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("demo", help="демонстрация одной командой")
     p.add_argument("--out-dir", type=Path, default=Path("out/demo"))
-    p.add_argument("--projects", type=int, default=4)
+    p.add_argument("--projects", type=_whole(1), default=4)
     p.add_argument("--seed", type=_seed, default=7)
-    p.add_argument("--time-limit", type=int, default=10)
-    p.add_argument("--counterfactuals", type=int, default=3)
+    p.add_argument("--time-limit", type=_whole(1), default=10)
+    p.add_argument("--counterfactuals", type=_whole(0), default=3)
     p.add_argument(
         "--risk-runs",
-        type=int,
+        type=_whole(0),
         default=DEFAULT_RUNS,
         help=f"число выборок риска варианта A (по умолчанию {DEFAULT_RUNS})",
     )
@@ -943,7 +969,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("journal", help="журнал решений: записи и проверка целостности цепочки")
     p.add_argument("journal", type=Path)
-    p.add_argument("--tail", type=int, default=0)
+    p.add_argument("--tail", type=_whole(0), default=0)
     p.add_argument("--anchor", help="хеш последней записи, сохранённый вне журнала")
     keys = p.add_mutually_exclusive_group()
     keys.add_argument(
