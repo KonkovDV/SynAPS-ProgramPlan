@@ -119,7 +119,7 @@ def verdict(outcome: Outcome, program: OKRProgram, *, published: bool = True) ->
     if outcome.ok and outcome.detail == REFUTED_PROOF:
         return f"{says}; один из расчётов ошибся: он «доказал», что такого плана нет, и его вывод не учтён"
     if outcome.claim is Claim.INFEASIBLE:
-        return ". ".join([says, *_reasons(outcome.detail, Names(program))])
+        return ". ".join([says, *reasons(outcome.detail, program)])
     return says
 
 
@@ -517,9 +517,9 @@ _WHY: list[tuple[re.Pattern[str], Callable[[dict[str, str], Names], str]]] = [
 ]
 
 
-def _reasons(detail: str, names: Names) -> list[str]:
+def reasons(detail: str, program: OKRProgram) -> list[str]:
     """The reasons of the compiler in Russian; what this module does not know is left out."""
-    said = []
+    said, names = [], Names(program)
     for text in detail.split("; "):
         for pattern, render in _WHY:
             if match := pattern.match(text):

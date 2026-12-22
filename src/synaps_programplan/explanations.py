@@ -37,8 +37,16 @@ from synaps_programplan.evidence import fingerprint
 from synaps_programplan.levers import Adjustments, adjustments_of
 from synaps_programplan.model import Dependency, OKRProgram, ResourceKind, TaskStatus
 from synaps_programplan.planner import SolveConfig, plan, plan_hash
-from synaps_programplan.result import CauseKind, Claim, Explanation, ExplanationFact, PlanResult, TaskPlan
-from synaps_programplan.wording import LINK_WORDS, fte_share, joined, plural
+from synaps_programplan.result import (
+    CauseKind,
+    Claim,
+    Explanation,
+    ExplanationFact,
+    Outcome,
+    PlanResult,
+    TaskPlan,
+)
+from synaps_programplan.wording import LINK_WORDS, fte_share, joined, plural, reasons
 
 
 @dataclass(frozen=True)
@@ -940,8 +948,11 @@ def relax(program: OKRProgram, dropped: list[Requirement]) -> OKRProgram:
 
 
 def _status(program: OKRProgram, config: SolveConfig) -> str:
-    """``infeasible`` needs a CP-SAT proof over every choice of people; ``feasible`` a plan checked twice."""
-    outcome = plan(program, config, any_plan=True).outcome
+    return _known(plan(program, config, any_plan=True).outcome)
+
+
+def _known(outcome: Outcome) -> str:
+    """``infeasible`` needs a proof over every choice of people; ``feasible`` a plan checked twice."""
     if outcome.ok:
         return "feasible"
     return "infeasible" if outcome.claim is Claim.INFEASIBLE else "unknown"
@@ -981,14 +992,15 @@ def infeasibility_witness(
             "advice": "Уменьшите загрузку одной из начатых работ, дайте ей другой ресурс или отложите её "
             "остаток: сделанное отметьте выполненным, а остаток заведите новой работой",
         }
-    if _status(relax(program, requirements), config) == "infeasible":
+    bare = plan(relax(program, requirements), config, any_plan=True).outcome
+    if _known(bare) == "infeasible":
+        why = "; ".join(reasons(bare.detail, program)) or "не хватает горизонта планирования или ресурсов"
         return {
             "infeasible": True,
             "fact_kind": CauseKind.INFEASIBILITY_CONFLICT.value,
             "witness": [],
             "minimal": True,
-            "text": "Даже без директивных сроков и закреплений план не строится: "
-            "не хватает горизонта планирования или ресурсов (резерв ресурса < требования работы)",
+            "text": f"Даже без директивных сроков и закреплений план не строится: {why}",
         }
     kept = list(requirements)
     probes, minimal = 0, True
