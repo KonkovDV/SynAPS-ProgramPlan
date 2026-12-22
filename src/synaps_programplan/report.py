@@ -20,7 +20,14 @@ from synaps_programplan.calendar import DayCounter, is_provisional, reference_an
 from synaps_programplan.compiler import Compiled, compile_program, program_calendar
 from synaps_programplan.conflicts import Analysis
 from synaps_programplan.kpi import resource_profiles
-from synaps_programplan.model import OKRProgram, TaskStatus, okr_finishes, own_dates, required_changeover
+from synaps_programplan.model import (
+    OKRProgram,
+    TaskStatus,
+    counted_links,
+    okr_finishes,
+    own_dates,
+    required_changeover,
+)
 from synaps_programplan.montecarlo import RiskResult
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.readiness import readiness_map
@@ -97,6 +104,7 @@ def report_data(
                     "finish": row.finish.isoformat(),
                     "duration": row.duration_wd,
                     "milestone": row.is_milestone,
+                    **({"opens": True} if tasks[row.task_id].opens_day else {}),
                     "status": row.status.value,
                     "critical": row.critical,
                     "float": row.total_float_wd,
@@ -142,7 +150,7 @@ def report_data(
             "lag": e.lag_wd,
             "max_lag": e.max_lag_wd,
         }
-        for e in program.dependencies
+        for e in counted_links(program)  # the page compares boundaries of days, as the plan does
         if e.hard
     ]
     years = sorted({d.year for d in compiled.axis.days})
@@ -203,7 +211,7 @@ def _edit_rules(program: OKRProgram, compiled: Compiled) -> dict[str, dict[str, 
                 frozen = freeze.freeze_until is not None and start < freeze.freeze_until
                 held = frozen or (task.pinned and freeze.freeze_pinned)
                 if held or task.shift_limit_wd is not None:
-                    anchor = reference_anchor(counter, start, finish, task.duration_wd == 0)
+                    anchor = reference_anchor(counter, start, finish, task.closes_day)
                     rules["ref_at"] = anchor - compiled.base_ordinal
                     if held:
                         rules["held"] = "PINNED_MOVED" if task.pinned else "FROZEN_MOVED"

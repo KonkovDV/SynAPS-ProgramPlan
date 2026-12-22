@@ -38,6 +38,7 @@ from synaps_programplan.model import (
     ProvenanceKind,
     Resource,
     Task,
+    TaskKind,
 )
 from synaps_programplan.wording import listed
 
@@ -139,6 +140,7 @@ def merge_projects(
     first = min(*starts, status)
     calendar = program_calendar(projects, first, horizon, report, calendar_id="ru")
     counter = DayCounter(WorkCalendar.from_model(calendar))
+    tasks = _opened(tasks, set().union(*(project.mornings for project in projects)), dependencies)
     index = {task.id: number for number, task in enumerate(tasks)}
     for rule in (rule for project in projects for rule in project.rules):
         tasks[index[rule.task_id]] = _held(tasks[index[rule.task_id]], rule, counter)
@@ -171,6 +173,18 @@ def merge_projects(
     return program, report
 
 
+def _opened(tasks: list[Task], mornings: set[str], links: list[Dependency]) -> list[Task]:
+    """The tasks, with the milestones of ``mornings`` that work follows as events that open their day.
+
+    A planner types «Сдача 30.11», and the file has the morning of that day. With no work after it, it is
+    an event of the day, and the work before it may take the whole day. Work after it begins on that
+    very morning.
+    """
+    opening = mornings & {link.src_task_id for link in links}
+    kind = {"kind": TaskKind.START_MILESTONE}
+    return [task.model_copy(update=kind) if task.id in opening else task for task in tasks]
+
+
 def _held(task: Task, rule: DateRule, counter: DayCounter) -> Task:
     """The task with the bounds that keep its start or finish where the source plan fixes it.
 
@@ -180,14 +194,9 @@ def _held(task: Task, rule: DateRule, counter: DayCounter) -> Task:
     """
     length = max(1, task.duration_wd)
     by, since = counter.boundary_after(rule.day) - 1, counter.ordinal_on_or_after(rule.day)
-    first = {
-        "MSO": since if task.duration_wd else by,
-        "MFO": by - length + 1,
-        "FNET": since - length + 1,
-    }.get(rule.kind)
-    last = {"MSO": (since if task.duration_wd else by) + length - 1, "MFO": by, "SNLT": by + length - 1}.get(
-        rule.kind
-    )
+    on = by if task.closes_day else since
+    first = {"MSO": on, "MFO": by - length + 1, "FNET": since - length + 1}.get(rule.kind)
+    last = {"MSO": on + length - 1, "MFO": by, "SNLT": by + length - 1}.get(rule.kind)
     bounds: dict[str, date] = {}
     if first is not None:
         day = counter.date_of(max(0, first))

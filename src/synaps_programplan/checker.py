@@ -18,6 +18,7 @@ from synaps_programplan.model import (
     OKRProgram,
     Task,
     TaskStatus,
+    event_day,
     okr_finishes,
     own_dates,
     required_changeover,
@@ -42,11 +43,18 @@ class _Ctx:
         self.own_dates = own_dates(program)
 
     def start_anchor(self, task: Task, row: TaskPlan) -> int:
-        if task.duration_wd == 0:
+        """Where links to and from the start count: the morning of its day.
+
+        A milestone at the end of its day has no other moment, and one under way began on a morning.
+        """
+        if task.closes_day and task.status is not TaskStatus.IN_PROGRESS:
             return self.counter.boundary_after(row.finish)
         return self.counter.ordinal_on_or_after(row.start)
 
-    def end_anchor(self, row: TaskPlan) -> int:
+    def end_anchor(self, task: Task, row: TaskPlan) -> int:
+        """Where links to and from the end count: the evening of its day, or the morning it opens."""
+        if task.opens_day:
+            return self.counter.ordinal_on_or_after(row.start)
         return self.counter.boundary_after(row.finish)
 
 
@@ -187,7 +195,7 @@ def _check_task(ctx: _Ctx, task: Task, row: TaskPlan, out: list[Violation]) -> N
                 task_ids=ids,
             )
         )
-    end = ctx.end_anchor(row)
+    end = ctx.end_anchor(task, row)
     if task.status is TaskStatus.IN_PROGRESS:
         # The remaining work the compiler schedules: given, or the duration
         # less the working days elapsed since the actual start.
@@ -243,7 +251,16 @@ def _check_task(ctx: _Ctx, task: Task, row: TaskPlan, out: list[Violation]) -> N
                     task_ids=ids,
                 )
             )
-        earliest_ok = start >= ctx.base + (1 if task.duration_wd == 0 else 0)
+        if task.duration_wd == 0 and row.start != row.finish:
+            out.append(
+                Violation(
+                    code="DURATION_MISMATCH",
+                    severity=HARD,
+                    message=f"milestone {task.id} is one event, not a span from {row.start} to {row.finish}",
+                    task_ids=ids,
+                )
+            )
+        earliest_ok = start >= ctx.base + (1 if task.closes_day else 0)
         if not earliest_ok or row.start < ctx.planning_start:
             out.append(
                 Violation(
@@ -331,7 +348,7 @@ def _check_reference(ctx: _Ctx, task: Task, row: TaskPlan, start: int, out: list
     ids = [task.id]
     # The working day the approved dates stand for, as the compiler reads them:
     # an approved date on a weekend or a holiday is not a move.
-    ref = reference_anchor(ctx.counter, ref_start, ref_finish, task.duration_wd == 0)
+    ref = reference_anchor(ctx.counter, ref_start, ref_finish, task.closes_day)
     frozen = ctx.program.freeze.freeze_until is not None and ref_start < ctx.program.freeze.freeze_until
     if (task.pinned and ctx.program.freeze.freeze_pinned) or frozen:
         if start != ref:
@@ -374,12 +391,12 @@ def _check_dependencies(ctx: _Ctx, rows: dict[str, TaskPlan], out: list[Violatio
         if dst.status is TaskStatus.IN_PROGRESS and not dst_end:
             continue
         src_value = (
-            ctx.end_anchor(src_row)
+            ctx.end_anchor(src, src_row)
             if edge.type in (DependencyType.FS, DependencyType.FF)
             else ctx.start_anchor(src, src_row)
         )
-        dst_value = ctx.end_anchor(dst_row) if dst_end else ctx.start_anchor(dst, dst_row)
-        delta = dst_value - src_value
+        dst_value = ctx.end_anchor(dst, dst_row) if dst_end else ctx.start_anchor(dst, dst_row)
+        delta = dst_value - src_value - event_day(edge, src, dst)
         severity = HARD if edge.hard else Severity.WARNING
         ids = [edge.src_task_id, edge.dst_task_id]
         if delta < edge.lag_wd:
@@ -408,7 +425,7 @@ def _occupancy(ctx: _Ctx, task: Task, row: TaskPlan) -> tuple[int, int] | None:
     if task.status is TaskStatus.DONE or task.duration_wd == 0:
         return None
     start = ctx.base if task.status is TaskStatus.IN_PROGRESS else ctx.counter.ordinal_on_or_after(row.start)
-    end = ctx.end_anchor(row)
+    end = ctx.end_anchor(task, row)
     return (start, end) if end > start else None
 
 
@@ -439,7 +456,7 @@ def _check_changeover(
             continue
         if task.duration_wd == 0:
             continue
-        groups[named.resource_id].append((task, ctx.start_anchor(task, row), ctx.end_anchor(row)))
+        groups[named.resource_id].append((task, ctx.start_anchor(task, row), ctx.end_anchor(task, row)))
     for resource_id, items in groups.items():
         items.sort(key=lambda item: (item[1], item[0].id))
         last, last_end = items[0][0], items[0][2]

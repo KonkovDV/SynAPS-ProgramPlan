@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
+from synaps_programplan.conflicts import analyze
 from synaps_programplan.io.calendars import Units, dates
 from synaps_programplan.io.imported import DateRule, ImportedProject, ImportReport
 from synaps_programplan.io.mpp import read_mpp
 from synaps_programplan.io.xer import read_xer
 from synaps_programplan.merge import merge_projects
+from synaps_programplan.model import TaskKind, TaskStatus
+from synaps_programplan.planner import SolveConfig
+from synaps_programplan.planner import plan as solve
 from tests.xer_file import (
     DAY,
     A,
@@ -245,6 +249,77 @@ def test_days_off_of_the_calendar_of_a_task_are_named(read: Read) -> None:
     assert ("TASK_CALENDAR", "approximated", "okr") in _losses(report)
     said = next(loss.message for loss in report.losses if loss.code == "TASK_CALENDAR")
     assert "«Аэродром»" in said and "okr.T2" in said and "23.11.2026–27.11.2026" in said
+
+
+def test_a_milestone_stands_on_the_morning_or_on_the_evening_of_its_day(read: Read) -> None:
+    """By its type; a task of no hours, by its time and by the work after it."""
+    monday, morning = "2026-11-23", "2026-11-23 09:00"
+    begins = {"task_type": "TT_Mile", "early_end_date": ""}
+    ends = {"task_type": "TT_FinMile", "early_start_date": ""}
+    rows = [
+        task(1),
+        task(2, 0, **ends),
+        task(3, 0, monday, **begins),
+        task(4, 40, monday, "2026-11-27"),
+        task(5, 0, last="2026-11-27", **ends),
+        task(6, 0, last="2026-11-20", **ends),  # Primavera may give the evening before for that morning
+        task(7, 0, morning, morning),
+        task(8, 0, morning, morning, task_type="TT_Rsrc"),
+        task(9, 0, first="2026-11-20 18:00"),
+    ]
+    links = [link(1, 2), link(1, 3), link(3, 4), link(4, 5), link(4, 6, "SS"), link(1, 7), link(1, 8)]
+    project, _ = read(plan(rows, [*links, link(8, 4), link(1, 9), link(9, 4)], last_recalc_date=f"{A} 09:00"))
+    program, _ = merge_projects([project], program_id="p", name="п")
+    assert analyze(program).conflicts == []
+    result = solve(program, SolveConfig(time_limit_s=5))
+    assert result.outcome.ok
+    evening, opening = TaskKind.MILESTONE, TaskKind.START_MILESTONE
+    friday, after, last = date(2026, 11, 20), date(2026, 11, 23), date(2026, 11, 27)
+    found = {item.id: (item.kind, result.task(item.id).start) for item in program.tasks if item.is_milestone}
+    assert found == {
+        "okr.T2": (evening, friday),
+        "okr.T3": (opening, after),
+        "okr.T5": (evening, last),
+        "okr.T6": (evening, after),
+        "okr.T7": (evening, friday),  # nothing follows it: it may stand as soon as the work ends
+        "okr.T8": (opening, after),
+        "okr.T9": (evening, friday),
+    }
+    assert {row.task_id for row in result.tasks if row.shift_wd} == {"okr.T6", "okr.T7"}
+
+
+def test_the_actual_date_of_a_milestone_is_its_fact(read: Read) -> None:
+    """Primavera files have the milestone of a start under way, and the one of a finish not started."""
+    rows = [
+        task(1, 0, task_type="TT_Mile", status_code="TK_Active", act_start_date="2026-10-01 09:00"),
+        task(2, 0, task_type="TT_FinMile", act_end_date="2026-10-02 18:00"),
+        task(3, 0, task_type="TT_FinMile"),
+    ]
+    project, _ = read(plan(rows))
+    facts = [(item.status, item.actual_start, item.actual_finish) for item in project.tasks]
+    first, second = date(2026, 10, 1), date(2026, 10, 2)
+    assert facts == [
+        (TaskStatus.DONE, first, first),
+        (TaskStatus.DONE, second, second),
+        (TaskStatus.PLANNED, None, None),
+    ]
+
+
+def test_work_that_begins_or_ends_inside_a_day_is_named(read: Read) -> None:
+    rows = [
+        task(1, 20, A, "2026-11-18 13:00"),
+        task(2, 20, "2026-11-18 14:00", B),
+        task(3, 18, "2026-10-01", "2026-10-07 11:00", **STARTED | {"act_start_date": "2026-10-01 15:00"}),
+    ]
+    project, report = read(plan(rows, [link(1, 2)]))
+    assert [(item.starts_at, item.ends_at) for item in project.tasks] == [
+        (None, None),
+        (datetime(2026, 11, 18, 14), None),
+        (datetime(2026, 10, 1, 15), datetime(2026, 10, 7, 11)),
+    ]
+    said = [loss for loss in report.losses if loss.code == "PART_DAY"]
+    assert [(loss.action, loss.object_id) for loss in said] == [("approximated", "okr")]
+    assert "okr.T2, okr.T3" in said[0].message
 
 
 def test_one_code_of_two_tasks_does_not_join_them(read: Read) -> None:

@@ -50,14 +50,20 @@ def link(uid: int, kind: str = "FS", lag: int = 0, unit: int = 7, **more: object
     return f"<PredecessorLink>{head}{tags(LinkLag=lag, LagFormat=unit)}</PredecessorLink>"
 
 
+def _at(when: str, hour: str) -> str:
+    return f"{when if 'T' in when else f'{when}T{hour}'}:00"
+
+
 def task(uid: int, level: int, first: str, last: str, hours: int, *links: str, **more: object) -> str:
-    """A task of ``hours`` named by its uid; ``more`` are other fields, ``Baseline`` a pair of dates."""
+    """A task of ``hours`` named by its uid; ``more`` are other fields, ``Baseline`` a pair of dates.
+
+    It begins at 09:00 and ends at 18:00 where ``first`` and ``last`` have no time of the day.
+    """
     based = more.pop("Baseline", None)
     fields = {"Name": f"Работа {uid}", "Milestone": int(not hours), "DurationFormat": 7} | more
-    dates = tags(Start=f"{first}T09:00:00", Finish=f"{last}T18:00:00", Duration=f"PT{hours}H0M0S")
+    dates = tags(Start=_at(first, "09:00"), Finish=_at(last, "18:00"), Duration=f"PT{hours}H0M0S")
     if isinstance(based, tuple):
-        start, finish = based
-        row = tags(Number=0, Start=f"{start}T09:00:00", Finish=f"{finish}T18:00:00")
+        row = tags(Number=0, Start=_at(based[0], "09:00"), Finish=_at(based[1], "18:00"))
         links = (*links, f"<Baseline>{row}</Baseline>")
     return f"<Task>{tags(UID=uid, ID=uid, OutlineLevel=level, **fields)}{dates}{''.join(links)}</Task>"
 

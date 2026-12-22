@@ -59,20 +59,24 @@ def cpm(
     lower: dict[str, int],
     upper_end: dict[str, int] | None = None,
     project_end: int | None = None,
+    opens: frozenset[str] = frozenset(),
 ) -> CpmResult:
     """Early/late starts. ``upper_end`` are hard end bounds; ``project_end`` caps all ends.
 
     Without ``project_end`` the late pass is anchored at the early finish, so
     float is measured against the unconstrained program finish; deadlines in
     ``upper_end`` can make float negative (a guaranteed miss without resources).
+
+    ``opens``: milestones on the morning of their day. The program is not over
+    before that day is.
     """
     nodes = sorted(durations)
     early, cyclic = _longest(nodes, constraints, {n: lower.get(n, 0) for n in nodes})
-    finish = max((early[n] + durations[n] for n in nodes), default=0)
+    finish = max((early[n] + durations[n] + (n in opens) for n in nodes), default=0)
     anchor = finish if project_end is None else project_end
     neg_late = {}
     for node in nodes:
-        bound = anchor - durations[node]
+        bound = anchor - durations[node] - (node in opens)
         if upper_end and node in upper_end:
             bound = min(bound, upper_end[node] - durations[node])
         neg_late[node] = -bound

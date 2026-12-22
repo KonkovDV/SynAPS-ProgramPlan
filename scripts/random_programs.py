@@ -82,8 +82,11 @@ class _Draw:
         return bool(self.force.get(name, drawn))
 
 
-def random_program(seed: int, *, horizon_days: int = 330, **force: Any) -> OKRProgram:
-    """The programme of ``seed``. Raises ``ValueError`` when the draw breaks a rule of the model."""
+def random_program(seed: int, *, horizon_days: int = 330, events: bool = False, **force: Any) -> OKRProgram:
+    """The programme of ``seed``. Raises ``ValueError`` when the draw breaks a rule of the model.
+
+    ``events``: more milestones, on the morning of their day as well as at its end, and finished ones.
+    """
     # The order of the draws is part of the contract: a seed named in a test must keep its programme.
     rng = random.Random(seed)
     five = CalendarBase.FIVE_DAY
@@ -100,6 +103,9 @@ def random_program(seed: int, *, horizon_days: int = 330, **force: Any) -> OKRPr
     count = int(force.get("tasks", count))
     exceptions = _outages(draw)
     tasks = _tasks(draw, projects, count)
+    if events:
+        # Drawn apart from the rest, so the other features of the seed stay as they were.
+        tasks = [_event(random.Random(f"{seed}:{task.id}"), draw.calendar, task) for task in tasks]
     return OKRProgram(
         program=Program(
             id="random",
@@ -293,6 +299,21 @@ def _task(draw: _Draw, index: int, projects: list[Project], started: bool, appro
         status=status,
         **fields,
     )
+
+
+def _event(rng: random.Random, calendar: Calendar, task: Task) -> Task:
+    """The task, now and then a milestone instead of the work; half of the milestones open their day."""
+    fields = task.model_dump()
+    simple = task.status is TaskStatus.PLANNED and not task.modes and task.stand_state_id is None
+    if task.duration_wd and not (simple and rng.random() < 0.3):
+        return task
+    kind = rng.choice([TaskKind.MILESTONE, TaskKind.START_MILESTONE])
+    fields.update(duration_wd=0, kind=kind, demands=[], planned_finish=task.planned_start)
+    if rng.random() < 0.15:
+        day = _workday(calendar, START, -rng.randint(1, 12))
+        fields.update(status=TaskStatus.DONE, actual_start=day, actual_finish=day)
+        fields.update(pinned=False, shift_limit_wd=None)
+    return Task(**fields)
 
 
 def _history(draw: _Draw, duration: int, fields: dict[str, Any]) -> TaskStatus:

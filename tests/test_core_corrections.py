@@ -124,12 +124,17 @@ def test_the_gate_rebuilds_every_row_field_from_the_dates(
     assert error == f"plan rows do not match the program and the dates: task a, field {field}"
 
 
-def test_the_gate_reads_a_milestone_from_its_finish(shifted: tuple[OKRProgram, PlanResult]) -> None:
+def test_the_gate_reads_a_milestone_as_one_event(shifted: tuple[OKRProgram, PlanResult]) -> None:
     prog, result = shifted
-    assert result.task("m").start > START
+    finish = result.task("m").finish
+    assert finish > START
     rows = [row.model_copy(update={"start": START}) if row.task_id == "m" else row for row in result.tasks]
+    assert _hard(check_plan(prog, rows)) == ["DURATION_MISMATCH"]
     error = attestation_error(prog, _restamped(prog, result, rows))
-    assert error == "plan rows do not match the program and the dates: task m, field start"
+    assert error == (
+        "plan fails the independent check (1 hard): DURATION_MISMATCH "
+        f"milestone m is one event, not a span from {START} to {finish}"
+    )
 
 
 def test_the_gate_refuses_a_person_named_for_a_skill_the_task_does_not_need() -> None:

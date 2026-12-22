@@ -182,6 +182,10 @@ def _clock(text: str) -> int:
     return hour * 60 + int(match[2])
 
 
+def is_midnight(text: str | None) -> bool:
+    return _clock(text or "00:00") % 1440 == 0
+
+
 def shift_minutes(start: str, end: str) -> float:
     """Minutes between two times of a day; midnight as the end is the end of the day."""
     return float((_clock(end) - _clock(start)) % 1440 or 1440)

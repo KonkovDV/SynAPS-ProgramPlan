@@ -175,7 +175,7 @@ const peakOf=k=>Math.max(0,...((k&&k.resources)||[]).map(r=>r.peak_pct));
 const loadItems=k=>k.pool_peak_pct!=null?[["Пик загрузки пулов специалистов, %",Math.round(k.pool_peak_pct)],["Дней без запаса у специалистов",k.pool_limit_days]]:[["Пик загрузки ресурса, %",Math.round(peakOf(k))]];
 function kpiItems(k){return [["Окончание программы",fmt(k.program_finish)],["Просрочено вех/сроков",k.late_count],["Суммарная просрочка, р.д.",k.tardiness_wd],["Сдвинуто работ",k.moved_count],["Σ сдвигов, р.д.",k.shift_sum_wd],...loadItems(k)]}
 const tip=$("tip");function showTip(e,h){tip.innerHTML=h;tip.style.display="block";const x=Math.min(e.clientX+14,innerWidth-440);tip.style.left=x+"px";tip.style.top=(e.clientY+14)+"px"}function hideTip(){tip.style.display="none"}
-function taskTip(t){let h=`<b>${esc(t.name)}</b><br>${esc(projName[t.project]||t.project)} · ${t.milestone?"веха "+fmt(t.finish):fmt(t.start)+" — "+fmt(t.finish)+" ("+t.duration+" р.д.)"}`;
+function taskTip(t){let h=`<b>${esc(t.name)}</b><br>${esc(projName[t.project]||t.project)} · ${t.milestone?(t.opens?"веха на начало дня ":"веха ")+fmt(t.finish):fmt(t.start)+" — "+fmt(t.finish)+" ("+t.duration+" р.д.)"}`;
  if(t.edited)h+=`<br><b>Правка:</b> было ${t.milestone?fmt(t.orig.finish):fmt(t.orig.start)+" — "+fmt(t.orig.finish)}`;
  if(t.ref_start)h+=`<br>Исходный план: ${fmt(t.ref_start)} — ${fmt(t.ref_finish)}`;if(t.shift)h+=`<br>Сдвиг: ${t.shift>0?"+":""}${t.shift} р.д.`;
  if(t.mode)h+=`<br>Режим: ${esc(t.mode)}`;
@@ -217,12 +217,12 @@ async function remoteCheck(){const s=cur(),seq=++checkSeq;$("editResult").innerH
 function localCheck(){const s=cur(),ts=patched(s),by=Object.fromEntries(ts.map(t=>[t.id,t])),m=edits(),out=[],n=D.axis.length;
  const hard=(code,message)=>out.push({severity:"hard",code,message}),name=t=>`«${t.name}»`;
  const late=(t,day,whose)=>out.push({severity:"kpi",code:"DUE_MISSED",task:t.id,message:`${name(t)} позже планового срока${whose} ${fmt(day)}`});
- const at=t=>!t.edited?t.at:t.milestone?[bAfter(t.finish),bAfter(t.finish)]:[idxOn(t.start),idxOn(t.start)+t.duration];
+ const at=t=>!t.edited?t.at:t.milestone&&!t.opens?[bAfter(t.finish),bAfter(t.finish)]:[idxOn(t.start),idxOn(t.start)+t.duration];
  D.edges.forEach(e=>{const a=by[e.src],b=by[e.dst];if(!a||!b||!(m[e.src]||m[e.dst])||b.status==="DONE"||(b.status==="IN_PROGRESS"&&e.type[1]==="S"))return;
   const gap=at(b)[e.type[1]==="F"?1:0]-at(a)[e.type[0]==="F"?1:0];
   if(gap<e.lag)hard(`PRECEDENCE_${e.type}_BROKEN`,`${e.type} ${name(a)} → ${name(b)}: не хватает ${e.lag-gap} р.д.`);
   if(e.max_lag!=null&&gap>e.max_lag)hard("MAX_LAG_BROKEN",`${name(a)} → ${name(b)}: превышен максимальный лаг на ${gap-e.max_lag} р.д.`)});
- ts.forEach(t=>{if(!m[t.id])return;const [b,e]=at(t),p=D.projects.find(p=>p.id===t.project);
+ ts.forEach(t=>{if(!m[t.id])return;const [b,x]=at(t),e=x+(t.opens?1:0),p=D.projects.find(p=>p.id===t.project); // dates count to the end of the day
   if(e>n)hard("HORIZON_BROKEN",`${name(t)} не помещается в горизонт программы`);
   if(t.earliest&&anchor(t)<t.earliest)hard("WINDOW_BROKEN",`${name(t)} начинается раньше допустимого начала ${fmt(t.earliest)}`);
   if(t.held&&b!==t.ref_at)hard(t.held,`${name(t)} закреплена на утверждённой дате`);
@@ -255,6 +255,7 @@ function gantt(){const s=cur(),box=$("gantt");if(!s){box.innerHTML="";return}
  const t0=new Date(Math.min(...all,toD(D.program.status_date))-14*DAY),t1=new Date(Math.max(...all)+30*DAY);
  const LW=300,RH=24,HH=34,z=$("zoom").value,pxd=z==="fit"?Math.max(0.2,(box.clientWidth-LW-24)/((t1-t0)/DAY)):+z;G.pxd=pxd;
  const X=d=>Math.round((toD(d)-t0)/DAY*pxd),mstep=Math.max(1,Math.ceil(42/(30.4*pxd)));
+ const S=d=>LW+X(d),E=d=>S(d)+pxd,span=(t,s,f)=>t.milestone?(t.opens?[S(s),S(s)]:[E(f),E(f)]):[S(s),E(f)]; // the morning and the evening of a day
  const closed=G.closed||(G.closed={});
  const rows=[];D.projects.forEach(p=>{const ts=tasks.filter(t=>t.project===p.id);if(!ts.length)return;rows.push({hdr:p,fold:"p:"+p.id});if(closed["p:"+p.id])return;const byStage={};ts.forEach(t=>{(byStage[t.wbs||""] ||= []).push(t)});Object.keys(byStage).forEach(wid=>{const members=byStage[wid].sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:0);const node=(D.wbs||[]).find(n=>n.id===wid);if(node){rows.push({hdr:{code:node.code,name:node.name},fold:"w:"+wid,stage:true});if(closed["w:"+wid])return}members.forEach(t=>rows.push({t}))})});
  const W=LW+Math.round((t1-t0)/DAY*pxd),H=HH+rows.length*RH+10;const pos={};
@@ -265,21 +266,21 @@ function gantt(){const s=cur(),box=$("gantt");if(!s){box.innerHTML="";return}
   svg+=`<line x1="${x}" y1="${HH-14}" x2="${x}" y2="${H}" stroke="#eef0f3"/>`;const m=d.getUTCMonth();if((d.getUTCFullYear()*12+m)%mstep===0)svg+=`<text x="${x+3}" y="${HH-18}">${String(m+1).padStart(2,"0")}.${String(d.getUTCFullYear()).slice(2)}</text>`}
  const sx=LW+X(D.program.status_date);svg+=`<line x1="${sx}" y1="${HH-14}" x2="${sx}" y2="${H}" stroke="#3b7dd8" stroke-dasharray="4 3"/><text x="${sx+3}" y="${HH-4}" style="fill:#3b7dd8">статус</text>`;
  visible.forEach(({row:r,i})=>{const y=HH+i*RH;if(r.hdr){const mark=closed[r.fold]?"▸":"▾";svg+=`<rect x="0" y="${y}" width="${W}" height="${RH}" fill="${r.stage?"#f7f8fa":"#f2f4f7"}"/><text x="${r.stage?16:6}" y="${y+14}" data-fold="${esc(r.fold)}" style="font-weight:700;cursor:pointer">${mark} ${esc(r.hdr.code)} — ${esc(r.hdr.name)}</text>`;
-   if(r.hdr.deadline){const x=LW+X(r.hdr.deadline);svg+=`<line x1="${x}" y1="${y}" x2="${x}" y2="${H}" stroke="var(--crit)" stroke-width="1" stroke-dasharray="2 3" opacity=".6"/>`}return}
+   if(r.hdr.deadline){const x=E(r.hdr.deadline);svg+=`<line x1="${x}" y1="${y}" x2="${x}" y2="${H}" stroke="var(--crit)" stroke-width="1" stroke-dasharray="2 3" opacity=".6"/>`}return}
   const t=r.t,c=t.critical?"var(--crit)":projColor[t.project],lbl=t.name.length>44?t.name.slice(0,43)+"…":t.name;
   svg+=`<text x="14" y="${y+14}" data-id="${esc(t.id)}"${t.edited?" style='font-weight:700'":""}>${t.edited?"✎ ":""}${esc(lbl)}${t.article?" · "+esc(t.article):""}</text>`;
-  if(base&&(t.baseline_start||t.ref_start)){const bs=t.baseline_start||t.ref_start,bf=t.baseline_finish||t.ref_finish,a=LW+X(bs),b=LW+X(bf)+(t.milestone?0:pxd);svg+=t.milestone?`<path d="M${a} ${y+12}l3 3-3 3-3-3z" fill="var(--base)"/>`:`<rect x="${a}" y="${y+11}" width="${Math.max(2,b-a)}" height="3" fill="var(--base)"/>`}
-  if(t.edited){const o=t.orig,a=LW+X(o.start),b=LW+X(o.finish)+(o.milestone?0:pxd);svg+=o.milestone?`<path d="M${a} ${y+2}l6 7-6 7-6-7z" fill="none" stroke="#9aa3b2" stroke-dasharray="2 2"/>`:`<rect x="${a}" y="${y+3}" width="${Math.max(2,b-a)}" height="10" rx="2" fill="none" stroke="#9aa3b2" stroke-dasharray="2 2"/>`}
-  const a=LW+X(t.start),b=LW+X(t.finish)+(t.milestone?0:pxd);pos[t.id]={a,b,y:y+8};
+  if(base&&(t.baseline_start||t.ref_start)){const [a,b]=span(t,t.baseline_start||t.ref_start,t.baseline_finish||t.ref_finish);svg+=t.milestone?`<path d="M${a} ${y+12}l3 3-3 3-3-3z" fill="var(--base)"/>`:`<rect x="${a}" y="${y+11}" width="${Math.max(2,b-a)}" height="3" fill="var(--base)"/>`}
+  if(t.edited){const o=t.orig,[a,b]=span(o,o.start,o.finish);svg+=o.milestone?`<path d="M${a} ${y+2}l6 7-6 7-6-7z" fill="none" stroke="#9aa3b2" stroke-dasharray="2 2"/>`:`<rect x="${a}" y="${y+3}" width="${Math.max(2,b-a)}" height="10" rx="2" fill="none" stroke="#9aa3b2" stroke-dasharray="2 2"/>`}
+  const [a,b]=span(t,t.start,t.finish);pos[t.id]={a,b,y:y+8};
   const mv=ed&&t.status==="PLANNED",sel=selected===t.id&&ed,stroke=t.edited||sel?` stroke="${sel?"var(--focus)":"#111"}" stroke-width="2"`:"";
   const attrs=`data-id="${esc(t.id)}"${mv?` data-move="1" tabindex="0" role="button" aria-label="${esc(t.name)}: ${t.milestone?fmt(t.finish):fmt(t.start)+" — "+fmt(t.finish)}"`:""}${stroke}`;
   if(t.milestone)svg+=`<path d="M${a} ${y+2}l6 7-6 7-6-7z" fill="${c}" ${attrs}/>`;
   else svg+=`<rect x="${a}" y="${y+2}" width="${Math.max(2,b-a)}" height="8" rx="2" fill="${c}" opacity="${t.status==="DONE"?.55:.9}" ${attrs}/>`;
-  if(t.setup){const s1=LW+X(t.setup.start),s2=LW+X(t.setup.finish)+pxd;svg+=`<rect data-id="${esc(t.id)}" x="${s1}" y="${y+2}" width="${Math.max(2,s2-s1)}" height="8" fill="${c}" opacity=".35" stroke="${c}" stroke-dasharray="2 1"/>`}
-  if(fact&&t.actual_start){const a1=LW+X(t.actual_start),a2=LW+X(t.actual_finish||D.program.status_date);svg+=`<rect x="${Math.min(a1,a2)}" y="${y+15}" width="${Math.max(2,Math.abs(a2-a1))}" height="3" fill="#1d2330"/>`}
-  if(fact&&t.forecast_start&&t.status==="IN_PROGRESS"){const f1=LW+X(t.forecast_start),f2=LW+X(t.forecast_finish)+(t.milestone?0:pxd);svg+=`<rect x="${f1}" y="${y+19}" width="${Math.max(2,f2-f1)}" height="3" fill="${c}" opacity=".45"/>`}
+  if(t.setup){const s1=S(t.setup.start),s2=E(t.setup.finish);svg+=`<rect data-id="${esc(t.id)}" x="${s1}" y="${y+2}" width="${Math.max(2,s2-s1)}" height="8" fill="${c}" opacity=".35" stroke="${c}" stroke-dasharray="2 1"/>`}
+  if(fact&&t.actual_start){const [a1,a2]=t.actual_finish?span(t,t.actual_start,t.actual_finish):[S(t.actual_start),S(D.program.status_date)];svg+=`<rect x="${Math.min(a1,a2)}" y="${y+15}" width="${Math.max(2,Math.abs(a2-a1))}" height="3" fill="#1d2330"/>`}
+  if(fact&&t.forecast_start&&t.status==="IN_PROGRESS"){const [f1,f2]=span(t,t.forecast_start,t.forecast_finish);svg+=`<rect x="${f1}" y="${y+19}" width="${Math.max(2,f2-f1)}" height="3" fill="${c}" opacity=".45"/>`}
   if(t.id in p80late)svg+=`<circle cx="${b+12}" cy="${y+8}" r="4" fill="${p80late[t.id]?"var(--crit)":"#2e7d32"}"/>`;
-  if(t.deadline){const x=LW+X(t.deadline);svg+=`<path d="M${x-4} ${y}h8l-4 6z" fill="var(--crit)"/>`}else if(t.due||okrDue[t.id]){const x=LW+X(t.due||okrDue[t.id]);svg+=`<path d="M${x-4} ${y}h8l-4 6z" fill="none" stroke="var(--warn)"/>`}});
+  if(t.deadline){const x=E(t.deadline);svg+=`<path d="M${x-4} ${y}h8l-4 6z" fill="var(--crit)"/>`}else if(t.due||okrDue[t.id]){const x=E(t.due||okrDue[t.id]);svg+=`<path d="M${x-4} ${y}h8l-4 6z" fill="none" stroke="var(--warn)"/>`}});
  if($("showEdges").checked)D.edges.forEach(e=>{const p=pos[e.src],q2=pos[e.dst];if(!p||!q2)return;const x1=e.type[0]==="F"?p.b:p.a,x2=e.type[1]==="F"?q2.b:q2.a;
   svg+=`<path d="M${x1} ${p.y}h4V${q2.y}H${x2}" fill="none" stroke="#9aa3b2" stroke-width="1"/>`});
  svg+=`<line x1="${LW-1}" y1="0" x2="${LW-1}" y2="${H}" stroke="var(--line)"/></svg>`;const keep=box.scrollLeft,keepT=box.scrollTop;G.painting=true;box.innerHTML=svg;box.scrollLeft=keep;box.scrollTop=keepT;G.painting=false;

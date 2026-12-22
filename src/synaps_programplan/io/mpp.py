@@ -25,11 +25,12 @@ from synaps_programplan.io.calendars import (
     Spell,
     Week,
     in_order,
+    is_midnight,
     link_bases,
     open_range,
     shift_minutes,
 )
-from synaps_programplan.io.imported import CONSTRAINTS, ImportedProject, ImportReport
+from synaps_programplan.io.imported import CONSTRAINTS, ImportedProject, ImportReport, Moments, moment
 from synaps_programplan.io.msproject import (
     PROJECT,
     AssignmentRow,
@@ -66,6 +67,7 @@ def read_mpp(
         finish=_date(props.getFinishDate()),
         status_date=_date(props.getStatusDate()),
         calendar=calendars.get(_uid(project.getDefaultCalendar())),
+        night=_works_until_midnight(project),
         tasks=[
             _task(node, props, calendars)
             for node in project.getTasks()
@@ -128,13 +130,10 @@ def _task(node: Any, props: Any, calendars: dict[str, SourceCalendar]) -> TaskRo
         left=_span(node.getRemainingDuration(), props),
         milestone=bool(node.getMilestone()),
         percent=None if percent is None else float(percent),
-        start=_date(node.getStart()),
-        finish=_date(node.getFinish()),
-        actual_start=_date(node.getActualStart()),
-        actual_finish=_date(node.getActualFinish()),
+        planned=_moments(node.getStart(), node.getFinish()),
+        actual=_moments(node.getActualStart(), node.getActualFinish()),
+        baseline=_moments(node.getBaselineStart(), node.getBaselineFinish()),
         resume=_date(node.getResume()),
-        baseline_start=_date(node.getBaselineStart()),
-        baseline_finish=_date(node.getBaselineFinish()),
         deadline=_date(node.getDeadline()),
         constraint="ASAP" if constraint is None else _CONSTRAINTS[int(constraint.getValue())],
         constraint_date=_date(node.getConstraintDate()),
@@ -203,9 +202,20 @@ def _calendars(project: Any) -> dict[str, SourceCalendar]:
     return found
 
 
+def _works_until_midnight(project: Any) -> bool:
+    from java.time import DayOfWeek  # type: ignore[import-not-found]
+
+    return any(
+        is_midnight(str(shift.getEnd()))
+        for calendar in project.getCalendars()
+        for day in DayOfWeek.values()
+        for shift in calendar.getCalendarHours(day) or []
+    )
+
+
 def _week(days: Any) -> Week:
     """Working minutes from Monday to Sunday."""
-    from java.time import DayOfWeek  # type: ignore[import-not-found]
+    from java.time import DayOfWeek
 
     week: list[float | None] = []
     for day in DayOfWeek.values():
@@ -237,6 +247,10 @@ def _span(duration: Any, props: Any) -> Span:
 
     minutes = duration.convertUnits(TimeUnit.MINUTES, props).getDuration()
     return Span(float(minutes), bool(duration.getUnits().isElapsed()))
+
+
+def _moments(start: Any, finish: Any) -> Moments:
+    return Moments(*(None if when is None else moment(str(when)) for when in (start, finish)))
 
 
 def _date(value: Any) -> date | None:

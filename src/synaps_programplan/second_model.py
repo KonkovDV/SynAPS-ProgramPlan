@@ -35,6 +35,7 @@ from synaps_programplan.model import (
     OKRProgram,
     Task,
     TaskStatus,
+    event_day,
     okr_finishes,
     own_dates,
 )
@@ -54,10 +55,6 @@ class Schedule:
     dates: dict[str, tuple[int, int]]  # open task -> start and end in working days from the status date
     modes: dict[str, str]
     people: dict[str, dict[str, str]]  # task -> skill -> person
-
-    @property
-    def ends(self) -> dict[str, int]:
-        return {task_id: end for task_id, (_start, end) in self.dates.items()}
 
 
 @dataclass(frozen=True)
@@ -136,6 +133,8 @@ class _Job:
     fixed: bool = False  # it cannot move: under way, or with a pinned or a frozen start
     # Where links from its start count from; for started work a day before the status date.
     begun: int | None = None
+    # A milestone on the morning of its day: that day ends one boundary after it.
+    opens: bool = False
     stand: tuple[str, str] | None = None
 
 
@@ -173,8 +172,8 @@ class _Rules:
         for task in program.tasks:
             if task.status is TaskStatus.DONE:
                 assert task.actual_start is not None and task.actual_finish is not None
-                end = self._after(task.actual_finish)
-                self.done[task.id] = (end if task.duration_wd == 0 else self._on(task.actual_start), end)
+                start, end = self._on(task.actual_start), self._after(task.actual_finish)
+                self.done[task.id] = (end if task.closes_day else start, start if task.opens_day else end)
             else:
                 self.jobs[task.id] = self._job(task, deadlines[task.project_id], refs.get(task.id))
         self.dues = self._dues(objective == "finish")
@@ -199,14 +198,16 @@ class _Rules:
             )
             ways = [_way(None, left, task.demands)]
             job = _Job(task.id, 0, hi, ways, 0, True, True, begun=self._on(task.actual_start))
-        elif task.duration_wd == 0:
+        elif task.opens_day:
+            job = _Job(task.id, 0, hi - 1, [_Way(None, 0, {}, {})], hi - 1, opens=True)
+        elif task.closes_day:
             job = _Job(task.id, 1, hi, [_Way(None, 0, {}, {})], hi)
         else:
             ways = [_way(mode.code, mode.duration_wd, mode.demands) for mode in task.modes]
             job = _Job(task.id, 0, hi, ways or [_way(None, task.duration_wd, task.demands)], hi)
         if not job.started:
             if task.earliest_start is not None:
-                job.lo = max(job.lo, self._on(task.earliest_start) + (1 if task.duration_wd == 0 else 0))
+                job.lo = max(job.lo, self._on(task.earliest_start) + task.closes_day)
             if reference is not None:
                 self._keep_to_reference(job, task, reference)
         levers = self.levers
@@ -220,7 +221,7 @@ class _Rules:
 
     def _keep_to_reference(self, job: _Job, task: Task, reference: tuple[date, date]) -> None:
         freeze = self.program.freeze
-        anchor = reference_anchor(self.counter, *reference, task.duration_wd == 0) - self.base
+        anchor = reference_anchor(self.counter, *reference, task.closes_day) - self.base
         frozen = freeze.freeze_until is not None and reference[0] < freeze.freeze_until
         if (task.pinned and freeze.freeze_pinned) or frozen:
             job.lo, job.last_start, job.fixed = max(job.lo, anchor), min(job.last_start, anchor), True
@@ -236,8 +237,11 @@ class _Rules:
         override = self.levers.due_override or {}
         own = own_dates(self.program)
         out = [
-            _Due((task_id,), max(0, override[task_id]) if task_id in override else self._after(own[task_id]))
-            for task_id in self.jobs
+            _Due(
+                (task_id,),
+                max(0, override[task_id]) + job.opens if task_id in override else self._after(own[task_id]),
+            )
+            for task_id, job in self.jobs.items()
             if (task_id in override or task_id in own) and project_of[task_id] not in ignored
         ]
         for okr in okr_finishes(self.program):
@@ -247,7 +251,7 @@ class _Rules:
         return out
 
     def score(self, plan: Schedule) -> _Score:
-        ends = plan.ends
+        ends = {task_id: plan.dates[task_id][1] + job.opens for task_id, job in self.jobs.items()}
         late = sum(max(0, max(ends[t] for t in due.tasks) - due.boundary) for due in self.dues)
         finish = max(ends[t] for t in self.jobs) if self.finish_counts else 0
         return _Score(late, late * (self.size + 1) + finish)
@@ -418,7 +422,12 @@ class _Model:
             return placed.end
         return placed.start if job.begun is None else job.begun
 
+    def _last_day(self, task_id: str) -> Any:
+        """The end of the day the task ends on: lateness and the finish of the program count days."""
+        return self.placed[task_id].end + self.rules.jobs[task_id].opens
+
     def _links(self) -> None:
+        tasks = {task.id: task for task in self.rules.program.tasks}
         for edge in self.rules.program.dependencies:
             into_end = edge.type in (DependencyType.FF, DependencyType.SF)
             dst = self.rules.jobs.get(edge.dst_task_id)
@@ -426,6 +435,7 @@ class _Model:
                 continue
             from_end = edge.type in (DependencyType.FS, DependencyType.FF)
             gap = self._anchor(edge.dst_task_id, into_end) - self._anchor(edge.src_task_id, from_end)
+            gap -= event_day(edge, tasks[edge.src_task_id], tasks[edge.dst_task_id])
             self.m.add(gap >= edge.lag_wd)
             if edge.max_lag_wd is not None:
                 self.m.add(gap <= edge.max_lag_wd)
@@ -514,13 +524,13 @@ class _Model:
         for index, due in enumerate(rules.dues):
             days = m.new_int_var(0, rules.size if most is None else most.late, f"late:{index}")
             for task_id in due.tasks:
-                m.add(days >= self.placed[task_id].end - due.boundary)
+                m.add(days >= self._last_day(task_id) - due.boundary)
             late.append(days)
         terms = [days * (rules.size + 1) for days in late]
         if rules.finish_counts:
             finish = m.new_int_var(0, rules.size, "finish")
-            for placed in self.placed.values():
-                m.add(finish >= placed.end)
+            for task_id in self.placed:
+                m.add(finish >= self._last_day(task_id))
             terms.append(finish)
         if not terms:
             return

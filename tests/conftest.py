@@ -61,8 +61,13 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
 
 
 def task(task_id: str, duration: int, project: str = "p1", **extra: Any) -> Task:
-    kind = TaskKind.MILESTONE if duration == 0 else TaskKind.WORK
-    return Task(id=task_id, project_id=project, name=task_id, duration_wd=duration, kind=kind, **extra)
+    extra.setdefault("kind", TaskKind.MILESTONE if duration == 0 else TaskKind.WORK)
+    return Task(id=task_id, project_id=project, name=task_id, duration_wd=duration, **extra)
+
+
+def morning(task_id: str, project: str = "p1", **extra: Any) -> Task:
+    """A milestone on the morning of its day."""
+    return task(task_id, 0, project, kind=TaskKind.START_MILESTONE, **extra)
 
 
 def stand(resource_id: str = "st", capacity: int = 1) -> Resource:

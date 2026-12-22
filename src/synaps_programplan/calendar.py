@@ -208,7 +208,10 @@ class WorkdayAxis:
         return self.days[min(max(index, 0), len(self.days) - 1)]
 
     def finish_date(self, start_index: int, end_boundary: int) -> date:
-        """Finish date: the last occupied day; a milestone reports the day it closes."""
+        """Finish date: the last occupied day; a milestone reports the day it closes.
+
+        One that opens its day has the ``start_date`` of its boundary.
+        """
         if end_boundary > start_index:
             return self.days[end_boundary - 1]
         if end_boundary <= 0:
@@ -260,16 +263,17 @@ class DayCounter:
         return self._origin
 
 
-def reference_anchor(counter: DayCounter, start: date, finish: date, milestone: bool) -> int:
+def reference_anchor(counter: DayCounter, start: date, finish: date, closes_day: bool) -> int:
     """Working-day ordinal a pin, a freeze or a shift limit holds a task to.
 
-    Work is held at its first working day on or after the approved start; a
-    milestone at the boundary closing the last working day on or before its
-    approved date. The compiler and the checker both read approved dates
-    through this, so a date on a weekend or a holiday means the same day to
-    both. Dates before the counter origin count from the origin.
+    Work and a milestone that opens its day are held at the first working day on
+    or after the approved start; a milestone that ``closes_day`` at the boundary
+    closing the last working day on or before its approved date. The compiler and
+    the checker both read approved dates through this, so a date on a weekend or a
+    holiday means the same day to both. Dates before the counter origin count from
+    the origin.
     """
-    if milestone:
+    if closes_day:
         return counter.boundary_after(max(finish, counter.origin))
     return counter.ordinal_on_or_after(max(start, counter.origin))
 

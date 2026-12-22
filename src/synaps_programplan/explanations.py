@@ -23,7 +23,7 @@ from datetime import date
 from itertools import product
 from typing import Any
 
-from synaps_programplan.compaction import decided_links
+from synaps_programplan.compaction import between_decided
 from synaps_programplan.compiler import (
     MAX_WAYS_PER_TASK,
     Compiled,
@@ -35,7 +35,7 @@ from synaps_programplan.compiler import (
 from synaps_programplan.conflicts import started_overloads
 from synaps_programplan.evidence import fingerprint
 from synaps_programplan.levers import Adjustments, adjustments_of
-from synaps_programplan.model import Dependency, OKRProgram, TaskStatus
+from synaps_programplan.model import Dependency, OKRProgram, Task, TaskStatus, event_day
 from synaps_programplan.planner import SolveConfig, plan, plan_hash
 from synaps_programplan.result import (
     CauseKind,
@@ -94,10 +94,11 @@ class _Ctx:
     needs: dict[str, dict[str, int]]
     load: dict[str, list[int]]
     users: dict[str, list[TaskPlan]]
-    # Links between two dates the plan decides (``compaction.decided_links``).
+    # Links between two dates the plan decides (``compaction.between_decided``).
     links: list[Dependency]
     # End boundary each task is wanted at, when the plan counts its delay from one.
     wanted: dict[str, int]
+    tasks: dict[str, Task]
     names: dict[str, str]
     projects: dict[str, str]
     # Working days of changeover a job books its resources over before it starts.
@@ -330,8 +331,9 @@ def _context(program: OKRProgram, result: PlanResult) -> _Ctx:
         needs=needs,
         load=load,
         users=users,
-        links=decided_links(program, compiled),
+        links=between_decided(program.dependencies, compiled),
         wanted=levers.due_override or {},
+        tasks=tasks,
         names={task.id: task.name for task in program.tasks},
         projects={task.id: task.project_id for task in program.tasks},
         leads=leads,
@@ -389,10 +391,12 @@ def _fixed_cause(ctx: _Ctx, row: TaskPlan) -> _Cause | None:
 
 
 def _gap(ctx: _Ctx, edge: Dependency) -> int:
-    """Working days between the two dates the link compares."""
+    """Working days between the two dates the link compares, as its lag counts them."""
     src, dst = ctx.rows[edge.src_task_id], ctx.rows[edge.dst_task_id]
-    return (dst.end_index if anchor_is_end_dst(edge.type) else dst.start_index) - (
-        src.end_index if anchor_is_end_src(edge.type) else src.start_index
+    return (
+        (dst.end_index if anchor_is_end_dst(edge.type) else dst.start_index)
+        - (src.end_index if anchor_is_end_src(edge.type) else src.start_index)
+        - event_day(edge, ctx.tasks[edge.src_task_id], ctx.tasks[edge.dst_task_id])
     )
 
 

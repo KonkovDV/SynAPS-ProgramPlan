@@ -9,6 +9,7 @@ the same in either format, and what a program cannot hold goes into the import r
 * A link, a date and a deadline of a summary task go to the tasks under it that begin or end it:
   a stage ends when the last of them does. The project summary task is the project itself.
 * The length of a task is counted in working days of a five-day week by the calendar its dates follow.
+* A moment stands for the nearer end of its day: before noon for the morning, after it for the evening.
 * A resource holds a task from its start to its finish, at the units of the assignment.
 """
 
@@ -24,6 +25,7 @@ from synaps_programplan.io.imported import (
     DateRule,
     ImportedProject,
     ImportReport,
+    Moments,
     constrained,
     stored_percent,
 )
@@ -39,6 +41,7 @@ from synaps_programplan.model import (
     TaskStatus,
     WBSKind,
     WBSNode,
+    is_morning,
 )
 from synaps_programplan.wording import listed
 
@@ -78,13 +81,10 @@ class TaskRow:
     left: Span = Span()
     milestone: bool = False
     percent: float | None = None
-    start: date | None = None
-    finish: date | None = None
-    actual_start: date | None = None
-    actual_finish: date | None = None
+    planned: Moments = Moments()
+    actual: Moments = Moments()
+    baseline: Moments = Moments()
     resume: date | None = None
-    baseline_start: date | None = None
-    baseline_finish: date | None = None
     deadline: date | None = None
     constraint: str = "ASAP"
     constraint_date: date | None = None
@@ -122,6 +122,8 @@ class PlanRows:
     finish: date | None = None
     status_date: date | None = None
     calendar: SourceCalendar | None = None
+    # Whether some calendar of the file has working time until midnight.
+    night: bool = False
     tasks: list[TaskRow] = field(default_factory=list)
     resources: list[ResourceRow] = field(default_factory=list)
     assignments: list[AssignmentRow] = field(default_factory=list)
@@ -156,6 +158,7 @@ class _Mapping:
         # Uid of a summary task -> ids of the imported tasks under it, at any depth.
         self.under: dict[str, list[str]] = defaultdict(list)
         self.tasks: dict[str, Task] = {}
+        self.mornings: set[str] = set()  # milestones before noon
         self.task_calendars: dict[str, SourceCalendar] = {}
         self.rules: list[DateRule] = []
         self.resumes: dict[str, date] = {}
@@ -199,6 +202,7 @@ class _Mapping:
             task_calendars=self.task_calendars,
             rules=self.rules,
             resumes=self.resumes,
+            mornings=self.mornings,
         )
 
     # ---------- tasks ----------
@@ -258,6 +262,10 @@ class _Mapping:
                     "со связями",
                 )
                 continue
+            night = self.plan.night or row.duration.elapsed
+            row.planned, row.actual, row.baseline = (
+                span.settled(night) for span in (row.planned, row.actual, row.baseline)
+            )
             calendar = self._followed(row, calendars.get(row.uid, []))
             task = self._task(row, task_id, calendar, demands.get(row.uid, []))
             self.tasks[task_id] = task
@@ -279,6 +287,7 @@ class _Mapping:
                     split.append(task_id)
         for calendar, ids in recounted.values():
             self.report.recounted(self.code, calendar, ids)
+        self.report.part_days(self.code, self.tasks.values())
         if split:
             self.note(
                 "TASK_SPLIT",
@@ -311,9 +320,10 @@ class _Mapping:
         One more is usual: work that begins at noon ends at noon of the day after the last.
         """
         minutes, week = row.duration.minutes, [minutes for minutes in calendar.usual if minutes > 0]
-        if row.duration.elapsed or not (minutes and week and row.start and row.finish):
+        first, last = row.planned.days
+        if row.duration.elapsed or not (minutes and week and first and last):
             return False
-        return calendar.open_days(row.start, row.finish) - minutes / (sum(week) / len(week)) >= 2
+        return calendar.open_days(first, last) - minutes / (sum(week) / len(week)) >= 2
 
     def _days(self, span: Span, calendar: SourceCalendar | None) -> float:
         if span.elapsed:
@@ -349,14 +359,19 @@ class _Mapping:
                 task_id,
                 f"{task_id}: отмечена вехой, но длится {duration} раб. дн. — перенесена как работа",
             )
-        status = self._status(row, task_id)
+        planned, actual, baseline = row.planned, row.actual, row.baseline
+        if not duration:
+            planned, actual, baseline = planned.event(), actual.event(), baseline.event()
+            if planned.finish is not None and is_morning(planned.finish):
+                self.mornings.add(task_id)
+        status = self._status(task_id, row.percent or 0, actual, milestone=not duration)
         remaining = None
         if status is TaskStatus.IN_PROGRESS and row.left.minutes:
             left = self._days(row.left, calendar)
             remaining = max(1, round(left))
             if not row.left.elapsed:
                 self.report.rounded(left, remaining, label="остаток", object_id=task_id)
-        based = row.baseline_start is not None and row.baseline_finish is not None
+        approved = baseline if all(baseline) else planned
         return Task(
             id=task_id,
             project_id=self.code,
@@ -370,30 +385,30 @@ class _Mapping:
             status=status,
             remaining_wd=remaining,
             percent_complete=stored_percent(status, row.percent),
-            actual_start=row.actual_start if status is not TaskStatus.PLANNED else None,
-            actual_finish=row.actual_finish if status is TaskStatus.DONE else None,
-            planned_start=row.start,
-            planned_finish=row.finish,
-            baseline_start=row.baseline_start,
-            baseline_finish=row.baseline_finish,
+            actual_start=actual.days[0] if status is not TaskStatus.PLANNED else None,
+            actual_finish=actual.days[1] if status is TaskStatus.DONE else None,
+            planned_start=planned.days[0],
+            planned_finish=planned.days[1],
+            baseline_start=baseline.days[0],
+            baseline_finish=baseline.days[1],
             domain_attributes={self.uid_name: row.uid, "wbs": row.wbs},
+            **(approved.inside_a_day if duration else {}),
             **constrained(
                 row.constraint,
                 row.constraint_date,
                 named=row.constraint,
                 task_id=task_id,
                 status=status,
-                held=row.baseline_start if based else row.start,
+                held=approved.days[0],
                 report=self.report,
                 rules=self.rules,
             ),
         )
 
-    def _status(self, row: TaskRow, task_id: str) -> TaskStatus:
-        percent = row.percent or 0
-        if percent >= 100 and row.actual_start and row.actual_finish:
+    def _status(self, task_id: str, percent: float, actual: Moments, *, milestone: bool) -> TaskStatus:
+        if all(actual) and (percent >= 100 or milestone):  # an actual date is all an event has
             return TaskStatus.DONE
-        if percent < 100 and row.actual_start:
+        if actual.start and percent < 100:
             return TaskStatus.IN_PROGRESS
         if percent > 0:
             self.report.without_dates(task_id, percent)
@@ -653,7 +668,7 @@ class _Mapping:
             calendar = self.resource_rows[item.resource].calendar or self.plan.calendar
             if calendar is not None:
                 calendars[item.task].append(calendar)
-            whole = 0.0 if row.duration.elapsed or row.actual_start else item.share * row.duration.minutes
+            whole = 0.0 if row.duration.elapsed or row.actual.start else item.share * row.duration.minutes
             if item.work is not None and item.work < 0.9 * whole:
                 shorter[resource.name].append((task_id, item.work, whole))
         for name, assignments in shorter.items():

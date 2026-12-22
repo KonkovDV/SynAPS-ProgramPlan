@@ -107,7 +107,10 @@ class WBSNode(_Strict):
 
 class TaskKind(StrEnum):
     WORK = "WORK"
+    # An event at the end of its day, after the work of that day: a delivery, an acceptance.
     MILESTONE = "MILESTONE"
+    # An event on the morning of its day, before the work of that day: the start of a stage.
+    START_MILESTONE = "START_MILESTONE"
     TEST = "TEST"
     REVIEW = "REVIEW"
 
@@ -168,6 +171,10 @@ class Task(_Strict):
     planned_finish: date | None = None
     baseline_start: date | None = None
     baseline_finish: date | None = None
+    # The start after noon and the finish before noon of the approved dates, when the source plan has
+    # work begin or end inside a day. The analysis of that plan counts the half days by them.
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
     okr_stage: str | None = None
     product_id: str | None = None
     configuration_id: str | None = None
@@ -188,10 +195,15 @@ class Task(_Strict):
             raise ValueError(
                 f"task {self.id} names readiness level {self.trl_level} without a critical element"
             )
-        if self.kind is TaskKind.MILESTONE and self.duration_wd != 0:
-            raise ValueError(f"milestone {self.id} must have duration_wd = 0")
-        if self.kind is TaskKind.MILESTONE and (self.demands or self.modes):
-            raise ValueError(f"milestone {self.id} cannot demand resources")
+        if self.kind in (TaskKind.MILESTONE, TaskKind.START_MILESTONE):
+            if self.duration_wd != 0:
+                raise ValueError(f"milestone {self.id} must have duration_wd = 0")
+            if self.demands or self.modes:
+                raise ValueError(f"milestone {self.id} cannot demand resources")
+        if self.opens_day and self.status is TaskStatus.IN_PROGRESS:
+            raise ValueError(f"milestone {self.id} is an event: it is planned or done, never under way")
+        if self.opens_day and self.actual_start != self.actual_finish:
+            raise ValueError(f"milestone {self.id} is an event: its actual start and finish are one day")
         if self.modes:
             if self.demands:
                 raise ValueError(f"task {self.id} keeps demands on its modes, not on the task")
@@ -249,7 +261,7 @@ class Task(_Strict):
         if isinstance(data, dict) and data.get("stand_state_id") is None:
             data.pop("stand_state_id", None)
         if isinstance(data, dict):
-            for key in ("critical_element", "trl_level"):
+            for key in ("critical_element", "trl_level", "starts_at", "ends_at"):
                 if data.get(key) is None:
                     data.pop(key, None)
         return data
@@ -274,6 +286,16 @@ class Task(_Strict):
     @property
     def is_milestone(self) -> bool:
         return self.duration_wd == 0
+
+    @property
+    def opens_day(self) -> bool:
+        """An event on the morning of its day: links count from the start of that day, dates by the day."""
+        return self.kind is TaskKind.START_MILESTONE
+
+    @property
+    def closes_day(self) -> bool:
+        """An event at the end of its day: links count from the end of that day."""
+        return self.duration_wd == 0 and not self.opens_day
 
     @property
     def hard_finish(self) -> date | None:
@@ -1030,6 +1052,36 @@ def planned_dates(program: OKRProgram) -> dict[str, date]:
     return out
 
 
+def is_morning(moment: datetime) -> bool:
+    """A moment of a source plan stands for the nearer end of its day: before noon it is the morning."""
+    return moment.hour < 12
+
+
+def event_day(edge: Dependency, src: Task, dst: Task) -> int:
+    """1 for a link that leads from a morning to a milestone at the end of its day, else 0.
+
+    The evening of a day and the next morning are one boundary of a plan: work follows work without
+    a gap. But of a milestone people see the date, and that is not before the date it follows from:
+    one that waits for the start of a work stands on the day of that start, not on the evening
+    before. So between boundaries such a link counts a day more than its lag.
+    """
+    from_start = edge.type in (DependencyType.SS, DependencyType.SF)
+    from_morning = src.opens_day or (from_start and src.duration_wd > 0)
+    return int(from_morning and dst.closes_day)
+
+
+def counted_links(program: OKRProgram) -> list[Dependency]:
+    """The links with their lags as they count between the boundaries of days (``event_day``)."""
+    tasks = {task.id: task for task in program.tasks}
+    out: list[Dependency] = []
+    for edge in program.dependencies:
+        if event_day(edge, tasks[edge.src_task_id], tasks[edge.dst_task_id]):
+            most = None if edge.max_lag_wd is None else edge.max_lag_wd + 1
+            edge = edge.model_copy(update={"lag_wd": edge.lag_wd + 1, "max_lag_wd": most})
+        out.append(edge)
+    return out
+
+
 def _ends_no_earlier(edge: Dependency, src: Task, dst: Task) -> bool:
     """Does the link hold ``dst`` to finish no earlier than ``src``, whatever their modes?"""
     from_start = edge.type in (DependencyType.SS, DependencyType.SF)
@@ -1038,8 +1090,10 @@ def _ends_no_earlier(edge: Dependency, src: Task, dst: Task) -> bool:
         return False  # history: the link binds nothing
     if from_start and src.status is TaskStatus.IN_PROGRESS:
         return False  # it counts from the actual start, and the work left is another length
-    after_src = edge.lag_wd - (_longest_mode(src) if from_start else 0)
-    return after_src + (dst.duration_wd if into_start else 0) >= 0
+    after_src = edge.lag_wd + event_day(edge, src, dst) - (_longest_mode(src) if from_start else 0)
+    # Of an event on the morning of its day that whole day counts: it is the date of the event.
+    whole_days = dst.opens_day - src.opens_day
+    return after_src + (dst.duration_wd if into_start else 0) + whole_days >= 0
 
 
 def _longest_mode(task: Task) -> int:
@@ -1055,7 +1109,7 @@ def difference_constraints(program: OKRProgram) -> list[tuple[str, str, int]]:
     short = {task.id: task.duration_wd for task in program.tasks}
     long = {task.id: _longest_mode(task) for task in program.tasks}
     out: list[tuple[str, str, int]] = []
-    for edge in program.dependencies:
+    for edge in counted_links(program):
         if not edge.hard:
             continue
         src, dst = edge.src_task_id, edge.dst_task_id

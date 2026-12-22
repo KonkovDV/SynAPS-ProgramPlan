@@ -73,7 +73,15 @@ from synaps_programplan.compiler import Compiled, anchor_is_end_dst, anchor_is_e
 from synaps_programplan.cpm import cpm
 from synaps_programplan.kpi import lateness_targets
 from synaps_programplan.levers import adjustments_of
-from synaps_programplan.model import Dependency, OKRProgram, RiskDriver, Task, TaskStatus, anchor_offset
+from synaps_programplan.model import (
+    Dependency,
+    OKRProgram,
+    RiskDriver,
+    Task,
+    TaskStatus,
+    anchor_offset,
+    counted_links,
+)
 from synaps_programplan.result import PlanResult, TaskPlan
 
 # Draws per analysis unless the caller says otherwise. On the demo plan A the
@@ -341,8 +349,10 @@ class _Model:
     upper: dict[str, int] = field(default_factory=dict)
     # Maximum lags from a fixed anchor: (link, index of the source anchor).
     fixed_lags: list[tuple[Dependency, int]] = field(default_factory=list)
-    # Milestones still to come, whose finish quantiles the result reports.
+    # Milestones still to come, whose finish quantiles the result reports, and those of them on the
+    # morning of their day: a date counts to the end of the day, so they end one boundary later.
     milestones: list[str] = field(default_factory=list)
+    opens: frozenset[str] = frozenset()
     # Tasks the scheme does not put on the dates of the plan even with the planned durations.
     off_plan: list[str] = field(default_factory=list)
 
@@ -388,10 +398,8 @@ def simulate(
 
     milestones: list[MilestoneRisk] = []
     dates = lateness_targets(program)
-    for task in program.tasks:
-        if task.duration_wd != 0:
-            continue
-        values = sample.finishes.get(task.id, [])
+    for task in (model.tasks[task_id] for task_id in model.milestones):
+        values = sample.finishes[task.id]
         found = quantiles(values)
         target, hard = dates[task.id]
         milestones.append(
@@ -720,6 +728,7 @@ def _model(program: OKRProgram, plan: PlanResult) -> tuple[_Model, list[str]]:
         milestones=[
             task.id for task in program.tasks if task.duration_wd == 0 and task.status is not TaskStatus.DONE
         ],
+        opens=frozenset(task_id for task_id, window in compiled.windows.items() if window.opens),
     )
     model.off_plan = _hold_planned_starts(model, rows)
     return model, unbound
@@ -765,7 +774,7 @@ def _links(
     """
     incoming: dict[str, list[Dependency]] = defaultdict(list)
     fixed_lags: list[tuple[Dependency, int]] = []
-    for edge in program.dependencies:
+    for edge in counted_links(program):
         if not edge.hard or edge.dst_task_id not in compiled.windows:
             continue
         if edge.dst_task_id in compiled.fixed_anchor and not anchor_is_end_dst(edge.type):
@@ -839,7 +848,7 @@ def _run(
         # before the overrun keeps its date; the rest counts as later than every kept draw.
         known = {} if dropped == "max_lag" else placed
         ends = {
-            task_id: start + durations[task_id]
+            task_id: start + durations[task_id] + (task_id in model.opens)
             for task_id, start in known.items()
             if model.tasks[task_id].status is not TaskStatus.DONE
         }
@@ -873,7 +882,7 @@ def _critical(model: _Model, placed: dict[str, int], durations: dict[str, int]) 
     arcs.extend(_resource_links(model, placed, spans))
     lower = {task_id: placed[task_id] for task_id in active}
     upper = {task_id: model.upper[task_id] for task_id in active if task_id in model.upper}
-    result = cpm(spans, arcs, lower, upper_end=upper)
+    result = cpm(spans, arcs, lower, upper_end=upper, opens=model.opens)
     return [task_id for task_id in sorted(active) if result.late_start[task_id] - placed[task_id] <= 0]
 
 
@@ -1032,7 +1041,7 @@ def _place(model: _Model, durations: dict[str, int]) -> tuple[dict[str, int], st
         if model.tasks[task_id].status is TaskStatus.DONE:
             placed[task_id] = model.history.get(task_id, (0, 0))[0]
             continue
-        earliest = model.lower.get(task_id, 1 if duration == 0 else 0)
+        earliest = model.lower.get(task_id, 0)
         for edge in model.incoming[task_id]:
             # ``_sequence`` puts every source first: the model refuses cyclic links.
             earliest = max(
@@ -1042,8 +1051,7 @@ def _place(model: _Model, durations: dict[str, int]) -> tuple[dict[str, int], st
                 + edge.lag_wd,
             )
         if duration == 0:
-            earliest = max(earliest, 1)
-            if earliest > horizon:
+            if earliest + (task_id in model.opens) > horizon:
                 overrun = True
                 break
             placed[task_id] = earliest

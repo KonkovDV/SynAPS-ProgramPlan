@@ -50,6 +50,8 @@ def test_it_stays_independent_of_the_compiler_and_the_kernel() -> None:
         (710000, "stability", {"modes": True, "refs": True}),
         (720000, "finish", {"changeover": True}),
         (740100, "due", {}),
+        (750000, "finish", {"events": True}),
+        (760000, "due", {"events": True, "modes": True}),
     ],
 )
 def test_two_models_give_one_verdict_on_random_programs(

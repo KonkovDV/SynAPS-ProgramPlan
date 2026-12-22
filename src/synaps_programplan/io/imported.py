@@ -7,16 +7,76 @@ SNET, SNLT, FNET and FNLT, start or finish no earlier or no later than it.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from typing import Any, NamedTuple
 
 from synaps_programplan.io.calendars import SourceCalendar, Units
-from synaps_programplan.model import FTE_UNITS, Dependency, Resource, Task, TaskStatus, WBSNode
+from synaps_programplan.model import (
+    FTE_UNITS,
+    Dependency,
+    Resource,
+    Task,
+    TaskStatus,
+    WBSNode,
+    is_morning,
+)
 from synaps_programplan.wording import listed
 
 # By the numbers MS Project gives them.
 CONSTRAINTS = ("ASAP", "ALAP", "MSO", "MFO", "SNET", "SNLT", "FNET", "FNLT")
+
+
+def moment(text: str | None, *, end: bool = False) -> datetime | None:
+    """``2026-10-05T09:00:00`` of MS Project or ``2026-10-05 09:00`` of Primavera.
+
+    A date alone is the morning of its day or, at the ``end`` of work, its evening.
+    """
+    text = (text or "").strip()
+    if not text:
+        return None
+    when = datetime.fromisoformat(text).replace(tzinfo=None)
+    return when.replace(hour=18) if end and len(text) == len("2026-10-05") else when
+
+
+class Moments(NamedTuple):
+    """When a file has a task begin and end."""
+
+    start: datetime | None = None
+    finish: datetime | None = None
+
+    def settled(self, night: bool) -> Moments:
+        """The same, with a finish at 00:00 moved into the day it belongs to.
+
+        In a plan with work until midnight (``night``) it is the end of the day before. In any other no
+        work ends at 00:00: the file gives a date without a time.
+        """
+        start, finish = self
+        if finish is None or finish.time() != time() or (night and start == finish):
+            return self
+        return Moments(start, finish + timedelta(minutes=-1 if night else 1439))
+
+    def event(self, *, opens: bool = False) -> Moments:
+        """The one moment of a milestone: the start of one that opens its day, the finish of any other."""
+        when = (self.start or self.finish) if opens else (self.finish or self.start)
+        return Moments(when, when)
+
+    @property
+    def days(self) -> tuple[date | None, date | None]:
+        start, finish = self
+        return None if start is None else start.date(), None if finish is None else finish.date()
+
+    @property
+    def inside_a_day(self) -> dict[str, Any]:
+        """The fields of a task that keep its start after noon and its finish before noon."""
+        start, finish = self
+        found: dict[str, Any] = {}
+        if start is not None and not is_morning(start):
+            found["starts_at"] = start
+        if finish is not None and is_morning(finish):
+            found["ends_at"] = finish
+        return found
 
 
 class DateRule(NamedTuple):
@@ -52,6 +112,8 @@ class ImportedProject:
     rules: list[DateRule] = field(default_factory=list)
     # By the id of work under way: the day the source plan goes on with it.
     resumes: dict[str, date] = field(default_factory=dict)
+    # The milestones it has before noon.
+    mornings: set[str] = field(default_factory=set)
 
 
 @dataclass(frozen=True)
@@ -125,6 +187,19 @@ class ImportReport:
             object_id=task_id,
             action="approximated",
         )
+
+    def part_days(self, plan: str, tasks: Iterable[Task]) -> None:
+        """Name the tasks that begin or end inside a day: a program counts whole days."""
+        ids = [task.id for task in tasks if task.starts_at is not None or task.ends_at is not None]
+        if ids:
+            self.note(
+                f"{plan}: в исходном плане работы начинаются или кончаются внутри дня ({len(ids)}): "
+                f"{listed(ids)}. В программе работа занимает дни целиком, и следующая за ней начинается "
+                "с нового дня",
+                code="PART_DAY",
+                object_id=plan,
+                action="approximated",
+            )
 
     def shorter(self, name: str, assignments: list[tuple[str, float, float]]) -> None:
         """Name the tasks a resource does part of: id, minutes of its work, minutes of the whole task."""

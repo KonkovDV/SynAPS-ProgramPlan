@@ -49,7 +49,9 @@ from synaps_programplan.io.imported import (
     DateRule,
     ImportedProject,
     ImportReport,
+    Moments,
     constrained,
+    moment,
     stored_percent,
 )
 from synaps_programplan.model import (
@@ -65,6 +67,7 @@ from synaps_programplan.model import (
     TaskStatus,
     WBSKind,
     WBSNode,
+    is_morning,
 )
 
 Table = list[dict[str, str]]
@@ -221,6 +224,9 @@ def read_xer(
     used_calendars: dict[str, Counter[str]] = defaultdict(Counter)
     own_calendars: dict[str, dict[str, SourceCalendar]] = defaultdict(dict)
     resumes: dict[str, dict[str, date]] = defaultdict(dict)
+    mornings: dict[str, set[str]] = defaultdict(set)
+    # Whether some calendar of the file has working time until midnight.
+    night = any(re.search(r"f\|(00|24):00", row.get("clndr_data", "")) for row in tables.get("CALENDAR", []))
     tasks_by_project: dict[str, list[Task]] = defaultdict(list)
     for row in tables["TASK"]:
         if row["task_id"] not in task_ids:
@@ -234,7 +240,9 @@ def read_xer(
             calendar = min(theirs, key=lambda row: sum(row.usual), default=calendar)
         elif calendar is not None:
             own_calendars[proj][task_id] = calendar
-        task = _task(row, task_id, code, hpd, known_wbs, own, calendar, report, rules[proj])
+        task = _task(
+            row, task_id, code, hpd, known_wbs, own, calendar, night, report, rules[proj], mornings[proj]
+        )
         if task.status is TaskStatus.IN_PROGRESS and (resume := _date(row.get("resume_date"))) is not None:
             resumes[proj][task_id] = resume
         if calendar is not None and task.duration_wd and not calendar.is_five_days(hpd * 60):
@@ -243,6 +251,8 @@ def read_xer(
         tasks_by_project[proj].append(task)
     for (code, _), (calendar, ids) in recounted.items():
         report.recounted(code, calendar, ids)
+    for proj, tasks in tasks_by_project.items():
+        report.part_days(code_of[proj], tasks)
 
     # The calendar of a project and the one it counts lags in, that of the predecessor by default.
     project_clock: dict[str, Clock] = {}
@@ -337,6 +347,7 @@ def read_xer(
                 fewer_units={rid: fewer_units[rid] for rid in used & fewer_units.keys()},
                 task_calendars={key: own for key, own in own_calendars[proj].items() if own is not calendar},
                 resumes=resumes[proj],
+                mornings=mornings[proj],
             )
         )
     report.note(
@@ -459,14 +470,16 @@ def _task(
     known_wbs: set[str],
     demands: list[Demand],
     calendar: SourceCalendar | None,
+    night: bool,
     report: ImportReport,
     rules: list[DateRule],
+    mornings: set[str],
 ) -> Task:
     kind = row.get("task_type", "TT_Task")
     target_hours = _float(row.get("target_drtn_hr_cnt"), field="target_drtn_hr_cnt")
     exact_duration = working_days(target_hours * 60, calendar, hpd * 60)
     duration = round(exact_duration)
-    milestone = kind in ("TT_Mile", "TT_FinMile")
+    opens, milestone = kind == "TT_Mile", kind in ("TT_Mile", "TT_FinMile")
     if not milestone and duration == 0:
         if exact_duration > 0:
             duration = 1
@@ -489,7 +502,17 @@ def _task(
     if milestone:
         duration = 0
     status_code = row.get("status_code", "TK_NotStart")
-    act_start, act_end = _date(row.get("act_start_date")), _date(row.get("act_end_date"))
+    early, target, actual = (
+        Moments(moment(row.get(f"{when}_start_date")), moment(row.get(f"{when}_end_date"), end=True))
+        for when in ("early", "target", "act")
+    )
+    planned = Moments(early.start or target.start, early.finish or target.finish).settled(night)
+    actual = actual.settled(night)
+    if milestone:
+        planned, actual = planned.event(opens=opens), actual.event(opens=opens)
+        if any(actual):  # an actual date is all an event has, whatever the status says
+            status_code = "TK_Complete"
+    act_start, act_end = actual.days
     status = TaskStatus.PLANNED
     remaining = None
     if status_code == "TK_Complete":
@@ -517,8 +540,14 @@ def _task(
                 object_id=task_id,
                 action="approximated",
             )
-    start = _date(row.get("early_start_date")) or _date(row.get("target_start_date"))
-    finish = _date(row.get("early_end_date")) or _date(row.get("target_end_date"))
+    approved = {
+        TaskStatus.PLANNED: planned,
+        TaskStatus.IN_PROGRESS: Moments(actual.start, planned.finish),
+        TaskStatus.DONE: actual,
+    }[status]
+    undated = milestone and kind not in ("TT_Mile", "TT_FinMile")
+    if undated and approved.finish is not None and is_morning(approved.finish):
+        mornings.add(task_id)
     bounds: dict[str, Any] = {}
     for name in ("cstr_type", "cstr_type2"):
         ctype = row.get(name)
@@ -536,7 +565,7 @@ def _task(
                 named=ctype,
                 task_id=task_id,
                 status=status,
-                held=start,
+                held=planned.days[0],
                 report=report,
                 rules=rules,
             )
@@ -550,7 +579,7 @@ def _task(
         wbs_id=wbs_id,
         name=row.get("task_name") or task_id,
         duration_wd=duration,
-        kind=TaskKind.MILESTONE if milestone else TaskKind.WORK,
+        kind=TaskKind.START_MILESTONE if opens else TaskKind.MILESTONE if milestone else TaskKind.WORK,
         demands=[] if milestone else demands,
         status=status,
         remaining_wd=remaining,
@@ -559,9 +588,10 @@ def _task(
         ),
         actual_start=act_start if status is not TaskStatus.PLANNED else None,
         actual_finish=act_end if status is TaskStatus.DONE else None,
-        planned_start=act_start if status is not TaskStatus.PLANNED and act_start else start,
-        planned_finish=act_end if status is TaskStatus.DONE and act_end else finish,
+        planned_start=approved.days[0],
+        planned_finish=approved.days[1],
         domain_attributes={"xer_task_id": row["task_id"], "xer_task_code": row.get("task_code", "")},
+        **(approved.inside_a_day if duration else {}),
         **bounds,
     )
 

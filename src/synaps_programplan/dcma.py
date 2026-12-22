@@ -175,16 +175,17 @@ def assess(program: OKRProgram) -> DcmaAssessment:
 
 
 def _floats(inputs: CpmInputs) -> _Floats:
-    durations, constraints, lower = inputs.durations, inputs.constraints, inputs.lower
-    forward = cpm(durations, constraints, lower)
+    durations, constraints = inputs.durations, inputs.constraints
+    lower, opens = inputs.lower, inputs.opens
+    forward = cpm(durations, constraints, lower, opens=opens)
     finish: dict[str, int] = {}
     for task_id, task in inputs.tasks.items():
-        end = forward.early_start[task_id] + durations[task_id]
+        end = forward.early_start[task_id] + durations[task_id] + task.opens_day
         finish[task.project_id] = max(finish.get(task.project_id, end), end)
-    own = {task_id: finish[task.project_id] for task_id, task in inputs.tasks.items()}
-    logic = cpm(durations, constraints, lower, upper_end=own)
+    own = {task_id: finish[task.project_id] - task.opens_day for task_id, task in inputs.tasks.items()}
+    logic = cpm(durations, constraints, lower, upper_end=own, opens=opens)
     bounded = {task_id: min(end, inputs.upper.get(task_id, end)) for task_id, end in own.items()}
-    deadlines = cpm(durations, constraints, lower, upper_end=bounded)
+    deadlines = cpm(durations, constraints, lower, upper_end=bounded, opens=opens)
     cyclic = forward.positive_cycle or logic.positive_cycle or deadlines.positive_cycle
     return _Floats(forward, logic, deadlines, finish, cyclic)
 
@@ -476,7 +477,7 @@ def _critical_path_test(ctx: _Context, project_id: str | None) -> DcmaCheck:
     delayed = dict(inputs.durations)
     delayed[first] += CRITICAL_DELAY_WD
     links = start_constraints(ctx.program, inputs.tasks, delayed, set(inputs.started))
-    moved = cpm(delayed, links, inputs.lower)
+    moved = cpm(delayed, links, inputs.lower, opens=inputs.opens)
     if moved.positive_cycle:
         return DcmaCheck(
             12,
@@ -488,7 +489,7 @@ def _critical_path_test(ctx: _Context, project_id: str | None) -> DcmaCheck:
             tasks=(first,),
         )
     end = max(
-        moved.early_start[task_id] + delayed[task_id]
+        moved.early_start[task_id] + delayed[task_id] + task.opens_day
         for task_id, task in inputs.tasks.items()
         if task.project_id == target
     )

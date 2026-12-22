@@ -40,6 +40,7 @@ EDITS_PER_PLAN = 5
 # Every rule the page checks is broken at least this many times in the record, and every
 # record has as many edits that break nothing.
 AT_LEAST = 3
+MORNING = "a milestone on the morning of its day moves"  # not a rule: its days are counted apart
 RULES = (
     "CAPACITY_EXCEEDED",
     "CHANGEOVER_SHORT",
@@ -56,6 +57,7 @@ RULES = (
     "SHIFT_LIMIT_EXCEEDED",
     "WINDOW_BROKEN",
     "DUE_MISSED",
+    MORNING,
     "",
 )
 # What the check adds on top of a rule the page already reports: a changeover that runs into the
@@ -65,7 +67,7 @@ IMPLIED = {"CHANGEOVER_OVERLAP": "CHANGEOVER_SHORT", "SKILL_POOL_EXCEEDED": "CAP
 
 def _program(seed: int) -> OKRProgram | None:
     try:
-        program = random_program(seed, horizon_days=HORIZON_DAYS)
+        program = random_program(seed, horizon_days=HORIZON_DAYS, events=True)
     except ValueError:
         return None
     # Two rules the generator breaks too rarely: the near term frozen as a whole, a near OKR deadline.
@@ -140,11 +142,13 @@ def case(seed: int) -> dict[str, Any] | None:
 def broken(row: dict[str, Any]) -> Counter[str]:
     """How often the edits of one case break each rule; an edit that breaks none counts under ``""``."""
     out: Counter[str] = Counter()
+    mornings = {task["id"] for task in row["data"]["scenarios"][0]["tasks"] if task.get("opens")}
     for edit in row["edits"]:
         rules = [rule for rule in edit["hard"] if rule != "DEADLINE_MISSED" or not edit.get("okr_deadline")]
         rules += ["DUE_MISSED"] if edit["late"] else []
         rules += ["DEADLINE_MISSED of the OKR alone"] if edit.get("okr_deadline") else []
         out.update(rules or [""])
+        out[MORNING] += bool(mornings.intersection(edit["moves"]))
     return out
 
 

@@ -33,6 +33,7 @@ from synaps_programplan.model import (
     Resource,
     Task,
     TaskStatus,
+    event_day,
     required_changeover,
 )
 from synaps_programplan.result import PlanResult, TaskPlan
@@ -152,7 +153,7 @@ class _Writer:
         self.under: dict[Stage, list[TaskPlan]] = defaultdict(list)
         self.lines = self._lines()
         self.uid = {line.row.task_id: line.uid for line in self.lines if line.row is not None}
-        self.span = {row.task_id: _span(row) for row in plan.tasks}
+        self.span = {row.task_id: self._span(row) for row in plan.tasks}
         self.length = {row.task_id: self._length(row) for row in plan.tasks}
         self.links, self.notes = self._links()
         self._note_the_rest()
@@ -332,15 +333,28 @@ class _Writer:
     def _write_baseline(self, node: ET.Element, rows: list[TaskPlan]) -> None:
         """The approved dates; those of a stage only when every task of it has them."""
         spans = [
-            (_Moment(row.reference_start, row.is_milestone), _Moment(row.reference_finish, evening=True))
+            (_Moment(row.reference_start, task.closes_day), _Moment(row.reference_finish, not task.opens_day))
             for row in rows
             if row.reference_start is not None and row.reference_finish is not None
+            for task in (self.tasks[row.task_id],)
         ]
         if len(spans) < len(rows):
             return
         start, finish = min(first for first, _ in spans), max(last for _, last in spans)
         length = _in_days(self._between(start, finish))
         _add(node, "Baseline", Number=0, Start=start, Finish=finish, Duration=length, DurationFormat=7)
+
+    def _span(self, row: TaskPlan) -> tuple[_Moment, _Moment]:
+        """From the morning of the first day to the evening of the last; a milestone is one of the two.
+
+        A milestone before the first working day of the plan has the morning of that day whichever
+        it is: work after it starts then.
+        """
+        if not row.is_milestone:
+            return _Moment(row.start), _Moment(row.finish, evening=True)
+        closes = self.tasks[row.task_id].closes_day
+        when = _Moment(row.finish, closes and (row.status is not TaskStatus.PLANNED or row.end_index > 0))
+        return when, when
 
     def _length(self, row: TaskPlan) -> _Length:
         days, finished = self._between(*self.span[row.task_id]), row.status is TaskStatus.DONE
@@ -376,7 +390,8 @@ class _Writer:
             src, dst = rows[edge.src_task_id], rows[edge.dst_task_id]
             begin = src.end_index if edge.type in (DependencyType.FS, DependencyType.FF) else src.start_index
             end = dst.end_index if edge.type in (DependencyType.FF, DependencyType.SF) else dst.start_index
-            return end - begin - edge.lag_wd
+            day = event_day(edge, self.tasks[edge.src_task_id], self.tasks[edge.dst_task_id])
+            return end - begin - day - edge.lag_wd
 
         for edge in self.program.dependencies:
             if edge.hard:
@@ -553,18 +568,6 @@ class _Writer:
                 Units=units,
                 Work=_hours(a_day * length.days),
             )
-
-
-def _span(row: TaskPlan) -> tuple[_Moment, _Moment]:
-    """From the morning of the first day to the evening of the last.
-
-    A milestone is the evening of its day. One before the first working day of the plan is the
-    morning of that day: work after it starts then.
-    """
-    if row.is_milestone:
-        when = _Moment(row.finish, evening=row.status is not TaskStatus.PLANNED or row.end_index > 0)
-        return when, when
-    return _Moment(row.start), _Moment(row.finish, evening=True)
 
 
 def _share(resource: Resource, units: int) -> str:

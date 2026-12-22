@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 from pydantic import ValidationError
 from playwright.sync_api import sync_playwright
+from scripts.build_page_edits import IMPLIED
 from scripts.random_programs import random_program
 from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.edits import check_moves
@@ -52,7 +53,8 @@ with sync_playwright() as pw:
             except ValueError as exc:
                 if "горизонт" not in str(exc): count["VALUE ERROR"] += 1; show["VALUE ERROR"].append((seed, str(exc))); continue
                 want, wk = {"HORIZON_BROKEN"}, mk; mine &= {"HORIZON_BROKEN"}
-            want.discard("CHANGEOVER_OVERLAP")
+            for extra, rule in IMPLIED.items():
+                if rule in want: want.discard(extra)
             for c in want: codes[c] += 1
             if mine == want and mk == wk: count["same, hard" if want else "same, clean"] += 1
             else:

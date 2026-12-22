@@ -40,14 +40,14 @@ for seed in range(lo, hi):
         err = attestation_error(prog, res)
         if err: note("ATTESTATION", seed, err)
         ctx = X._context(prog, res)
-        comp = compile_program(prog); refs = reference_index(comp, prog)
+        by_id = {t.id: t for t in prog.tasks}; comp = compile_program(prog); refs = reference_index(comp, prog)
         for row in res.tasks:
             if row.status is not TaskStatus.PLANNED: continue
             cause = X._cause(ctx, row.task_id)
-            floor = 1 if row.is_milestone else 0
+            task = by_id[row.task_id]; floor = 1 if task.closes_day else 0
             if row.start_index <= floor: continue
-            day = comp.axis.event_date(row.start_index - 1) if row.is_milestone else comp.axis.days[row.start_index - 1]
-            rows = [_move_row(comp, refs, r, day, prog.program.planning_start) if r.task_id == row.task_id else r for r in res.tasks]
+            day = comp.axis.event_date(row.start_index - 1) if task.closes_day else comp.axis.days[row.start_index - 1]
+            rows = [_move_row(comp, refs, task, r, day, prog.program.planning_start) if r.task_id == row.task_id else r for r in res.tasks]
             broken = [v.message for v in check_plan(prog, rows) if v.severity is Severity.HARD]
             if cause.code == "OPTIMIZER_CHOICE":
                 note("choice, true" if not broken else "FALSE CHOICE", seed, f"{row.task_id} {broken[:2]}")

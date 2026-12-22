@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import re
 import xml.etree.ElementTree as ET  # noqa: S405 - for types; parsing goes through defusedxml
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 from defusedxml import ElementTree as SafeET
@@ -30,11 +30,12 @@ from synaps_programplan.io.calendars import (
     by_month,
     by_week,
     in_order,
+    is_midnight,
     link_bases,
     open_range,
     shift_minutes,
 )
-from synaps_programplan.io.imported import CONSTRAINTS, ImportedProject, ImportReport
+from synaps_programplan.io.imported import CONSTRAINTS, ImportedProject, ImportReport, Moments, moment
 from synaps_programplan.io.msproject import (
     PROJECT,
     AssignmentRow,
@@ -67,9 +68,14 @@ def _text(node: ET.Element, tag: str) -> str | None:
 
 
 def _date(value: str | None) -> date | None:
-    if not value:
-        return None
-    return datetime.fromisoformat(value).date()
+    when = moment(value)
+    return None if when is None else when.date()
+
+
+def _moments(node: ET.Element | None, start: str, finish: str) -> Moments:
+    if node is None:
+        return Moments()
+    return Moments(moment(_text(node, start)), moment(_text(node, finish), end=True))
 
 
 def duration_minutes(value: str | None) -> float:
@@ -110,6 +116,7 @@ def read_mspdi(
         finish=_date(_text(root, "FinishDate")),
         status_date=_date(_text(root, "StatusDate")),
         calendar=calendars.get(_text(root, "CalendarUID") or ""),
+        night=any(is_midnight(_text(row, "ToTime")) for row in root.iter(_q("WorkingTime"))),
         tasks=_tasks(root, calendars),
         resources=_resources(root, calendars),
         assignments=_assignments(root),
@@ -159,13 +166,10 @@ def _task(node: ET.Element, calendars: dict[str, SourceCalendar]) -> TaskRow:
         left=Span(duration_minutes(_text(node, "RemainingDuration")), elapsed),
         milestone=_text(node, "Milestone") == "1",
         percent=None if percent is None else number(percent, "MSPDI PercentComplete"),
-        start=_date(_text(node, "Start")),
-        finish=_date(_text(node, "Finish")),
-        actual_start=_date(_text(node, "ActualStart")),
-        actual_finish=_date(_text(node, "ActualFinish")),
+        planned=_moments(node, "Start", "Finish"),
+        actual=_moments(node, "ActualStart", "ActualFinish"),
+        baseline=_moments(_baseline(node), "Start", "Finish"),
         resume=_date(_text(node, "Resume")),
-        baseline_start=_date(_baseline(node, "Start")),
-        baseline_finish=_date(_baseline(node, "Finish")),
         deadline=_date(_text(node, "Deadline")),
         constraint=CONSTRAINTS[constraint] if 0 <= constraint < len(CONSTRAINTS) else "ASAP",
         constraint_date=_date(_text(node, "ConstraintDate")),
@@ -177,11 +181,9 @@ def _task(node: ET.Element, calendars: dict[str, SourceCalendar]) -> TaskRow:
     )
 
 
-def _baseline(node: ET.Element, tag: str) -> str | None:
-    for baseline in node.findall(_q("Baseline")):
-        if (_text(baseline, "Number") or "0") == "0":
-            return _text(baseline, tag)
-    return None
+def _baseline(node: ET.Element) -> ET.Element | None:
+    rows = node.findall(_q("Baseline"))
+    return next((row for row in rows if (_text(row, "Number") or "0") == "0"), None)
 
 
 def _link(node: ET.Element) -> LinkRow:

@@ -68,6 +68,7 @@ from synaps_programplan.model import (
     OKRProgram,
     Task,
     TaskStatus,
+    counted_links,
     okr_finishes,
     own_dates,
 )
@@ -100,6 +101,16 @@ def anchor_is_end_src(kind: DependencyType) -> bool:
 
 def anchor_is_end_dst(kind: DependencyType) -> bool:
     return kind in (DependencyType.FF, DependencyType.SF)
+
+
+def ordinals(counter: DayCounter, task: Task, start: date, finish: date) -> tuple[int, int]:
+    """Where a task with these dates starts and ends: working days before each, by ``counter``.
+
+    A milestone is one moment: the evening of its day or, when it opens the day, the morning.
+    """
+    first = counter.ordinal_on_or_after(max(start, counter.origin))
+    after = counter.boundary_after(max(finish, counter.origin))
+    return (first, first) if task.opens_day else (after, after) if task.closes_day else (first, after)
 
 
 @dataclass(frozen=True)
@@ -137,9 +148,15 @@ class TaskWindow:
     longest: int = 0
     latest_start: int | None = None
     earliest_end: int | None = None
+    # A milestone that opens its day: its date is the day after its boundary, not the one before.
+    opens: bool = False
 
     def __post_init__(self) -> None:
         self.longest = max(self.longest, self.duration)
+
+    def minute(self, boundary: int) -> tuple[int, int]:
+        """The kernel gives every operation at least one minute. That of a milestone lies in its day."""
+        return (boundary, boundary + 1) if self.opens else (boundary - 1, boundary)
 
     def cap_start(self, start: int, reason: str) -> bool:
         """Start no later than ``start``, whatever the mode; False when the window already says so."""
@@ -352,9 +369,8 @@ def compile_program(
     for task in program.tasks:
         if task.status is TaskStatus.DONE:
             assert task.actual_start is not None and task.actual_finish is not None
-            end = counter.boundary_after(task.actual_finish) - base
-            start = end if task.duration_wd == 0 else (counter.ordinal_on_or_after(task.actual_start) - base)
-            fixed_anchor[task.id] = (start, end)
+            start, end = ordinals(counter, task, task.actual_start, task.actual_finish)
+            fixed_anchor[task.id] = (start - base, end - base)
         elif task.status is TaskStatus.IN_PROGRESS:
             assert task.actual_start is not None
             fixed_anchor[task.id] = (counter.ordinal_on_or_after(task.actual_start) - base, None)
@@ -383,7 +399,7 @@ def compile_program(
     native: list[Dependency] = []
     cross: list[Dependency] = []
     approximated: list[Dependency] = []
-    for edge in program.dependencies:
+    for edge in counted_links(program):
         if not edge.hard:
             continue
         src_fixed = fixed_anchor.get(edge.src_task_id)
@@ -503,7 +519,7 @@ def _due_boundaries(
     override = levers.due_override or {}
     project_of = {task.id: task.project_id for task in program.tasks}
     due = {task_id: axis.boundary_after(day) for task_id, day in own_dates(program).items()}
-    due.update({task_id: max(0, end) for task_id, end in override.items()})
+    due.update({key: max(0, end) + windows[key].opens for key, end in override.items() if key in windows})
     finishes: dict[str, tuple[int, tuple[str, ...]]] = {}
     for okr in okr_finishes(program):
         if okr.due is None and not finish:
@@ -616,12 +632,17 @@ def _chainable(edge: Dependency) -> bool:
 def _kernel_relation(edge: Dependency, windows: dict[str, TaskWindow]) -> DependencyType:
     """Map a domain link onto kernel anchors.
 
-    The kernel gives every operation at least one minute. A milestone (domain
-    duration 0) is the last minute before its boundary, so its boundary is the
-    kernel END, whichever side of the milestone the link is drawn from.
+    A milestone (domain duration 0) is one minute of the kernel beside its boundary
+    (``TaskWindow.minute``). The boundary is the END of that minute, and the START of it
+    when the milestone opens its day, whichever side of it the link is drawn from.
     """
-    src_end = anchor_is_end_src(edge.type) or windows[edge.src_task_id].duration == 0
-    dst_end = anchor_is_end_dst(edge.type) or windows[edge.dst_task_id].duration == 0
+
+    def at_end(task_id: str, drawn_at_end: bool) -> bool:
+        window = windows[task_id]
+        return drawn_at_end if window.duration else not window.opens
+
+    src_end = at_end(edge.src_task_id, anchor_is_end_src(edge.type))
+    dst_end = at_end(edge.dst_task_id, anchor_is_end_dst(edge.type))
     return {
         (True, False): DependencyType.FS,
         (False, False): DependencyType.SS,
@@ -685,18 +706,17 @@ def _base_window(
         # plan that the checker then rejects for the missed deadline.
         _apply_hard_finish(window, axis, task, project_deadline)
         return window
-    milestone = duration == 0
-    lo = 1 if milestone else 0
     window = TaskWindow(
-        lo=lo,
-        hi=len(axis),
+        lo=int(task.closes_day),
+        hi=len(axis) - task.opens_day,
         duration=duration,
         reasons_lo=["status_date"],
         reasons_hi=["horizon"],
         longest=longest,
+        opens=task.opens_day,
     )
     if task.earliest_start is not None:
-        bound = axis.index_on_or_after(task.earliest_start) + (1 if milestone else 0)
+        bound = axis.index_on_or_after(task.earliest_start) + task.closes_day
         if bound > window.lo:
             window.lo = bound
             window.reasons_lo.append("earliest_start")
@@ -704,7 +724,7 @@ def _base_window(
     if reference is not None:
         # Approved dates are read the way the checker reads them, and beyond
         # the axis as well: a pin before the status date cannot be kept.
-        ref_start = reference_anchor(counter, reference[0], reference[1], milestone) - base
+        ref_start = reference_anchor(counter, reference[0], reference[1], task.closes_day) - base
         frozen = program.freeze.freeze_until is not None and reference[0] < program.freeze.freeze_until
         if (task.pinned and program.freeze.freeze_pinned) or frozen:
             # The fixed window is the approved position inside every other
@@ -730,32 +750,32 @@ def _apply_hard_finish(
 ) -> None:
     for label, bound_date in (("deadline", task.hard_finish), ("project_deadline", project_deadline)):
         if bound_date is not None:
-            bound = axis.boundary_after(bound_date)
+            bound = axis.boundary_after(bound_date) - window.opens
             if bound < window.hi:
                 window.hi = bound
                 window.reasons_hi.append(label)
 
 
-def _ref_start_index(axis: WorkdayAxis, start: date, finish: date, milestone: bool) -> int:
+def _ref_start_index(axis: WorkdayAxis, start: date, finish: date, closes_day: bool) -> int:
     """``reference_anchor`` on the axis, cut to it: the figure for shifts and stability targets.
 
     Inside the axis it is the anchor the windows and the checker use. Outside
     it is clamped, so started work that began on its approved date has not
     moved, and a past approved date counts as the status date.
     """
-    if milestone:
+    if closes_day:
         return max(1, axis.boundary_after(finish))
     return axis.index_on_or_after(start)
 
 
 def reference_index(compiled: Compiled, program: OKRProgram) -> dict[str, int]:
     """Reference start index per active task (baseline / source plan)."""
-    milestones = {task.id for task in program.tasks if task.duration_wd == 0}
+    closing = {task.id for task in program.tasks if task.closes_day}
     out: dict[str, int] = {}
     for task_id, (start, finish) in program.reference_dates().items():
         if task_id not in compiled.windows:
             continue
-        out[task_id] = _ref_start_index(compiled.axis, start, finish, task_id in milestones)
+        out[task_id] = _ref_start_index(compiled.axis, start, finish, task_id in closing)
     return out
 
 
@@ -915,7 +935,7 @@ def _build_kernel(
             shared = _shared_books(ways) if len(ways) == 1 or (place and len(durations) == 1) else {}
             start, end = window.lo, window.hi
             if window.duration == 0:
-                start -= 1  # the last minute before the boundary
+                start, end = window.minute(window.lo)[0], window.minute(window.hi)[1]
             elif len(durations) == 1:
                 start, end = window.first_start(ways[0].duration), window.last_end(ways[0].duration)
             choice = [] if len(ways) == 1 else ways

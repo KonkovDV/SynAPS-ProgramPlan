@@ -25,6 +25,7 @@ from synaps_programplan.capacity import Load, overloads
 from synaps_programplan.compiler import (
     booking_table,
     daily_availability,
+    ordinals,
     overfilled_by_started_work,
     program_calendar,
 )
@@ -34,6 +35,9 @@ from synaps_programplan.model import (
     OKRProgram,
     Task,
     TaskStatus,
+    counted_links,
+    event_day,
+    is_morning,
 )
 from synaps_programplan.quality import QualityIssue, quality_issues
 from synaps_programplan.wording import (
@@ -103,16 +107,27 @@ class Analysis:
 
 
 def _source_positions(program: OKRProgram, counter: DayCounter) -> dict[str, tuple[int, int]]:
-    """Active tasks in the source plan, in working days from the status date: a day before it is below 0."""
+    """Active tasks in the source plan, in working days from the status date: a day before it is below 0.
+
+    That plan may have one task end at noon and the next one begin then. Both moments count as the same
+    end of the day, so what follows by the hour follows by the day as well.
+    """
     refs = program.reference_dates()
+    accepted = program.baseline.task_dates if program.baseline is not None else {}
     base = counter.ordinal_on_or_after(program.program.planning_start)
     out: dict[str, tuple[int, int]] = {}
     for task in program.tasks:
         if task.status is TaskStatus.DONE or task.id not in refs:
             continue
         start, finish = refs[task.id]
-        begin, end = counter.ordinal_on_or_after(start) - base, counter.boundary_after(finish) - base
-        out[task.id] = (end, end) if task.duration_wd == 0 else (begin, end)
+        begin, end = ordinals(counter, task, start, finish)
+        # An accepted plan has whole days, whatever file the program came from.
+        first, last = (None, None) if task.id in accepted else (task.starts_at, task.ends_at)
+        if first is not None and first.date() == start and not is_morning(first):
+            begin = counter.boundary_after(max(start, counter.origin))
+        if last is not None and last.date() == finish and is_morning(last):
+            end = max(begin, counter.ordinal_on_or_after(max(finish, counter.origin)))
+        out[task.id] = (begin - base, end - base)
     return out
 
 
@@ -185,6 +200,8 @@ def _overloads(
     loads: dict[str, list[Load]] = defaultdict(list)
     skill_loads: dict[str, list[Load]] = defaultdict(list)
     for task_id, (start, end) in positions.items():
+        if start == end:
+            continue
         for demand in tasks[task_id].demands_for(_default_mode(tasks[task_id])):
             row = Load(start=start, end=end, units=demand.units, ref=task_id)
             if demand.resource_id is not None:
@@ -262,12 +279,14 @@ def _broken_links(program: OKRProgram, positions: dict[str, tuple[int, int]]) ->
         src_value = src[1] if edge.type in (DependencyType.FS, DependencyType.FF) else src[0]
         dst_value = dst[1] if edge.type in (DependencyType.FF, DependencyType.SF) else dst[0]
         delta = dst_value - src_value
-        if delta < edge.lag_wd or (edge.max_lag_wd is not None and delta > edge.max_lag_wd):
+        # To the tool the plan came from the evening of a day and the next morning are one moment,
+        # so it may date a milestone by either of them (``event_day``).
+        day = event_day(edge, tasks[edge.src_task_id], tasks[edge.dst_task_id])
+        short = edge.lag_wd - delta
+        over = 0 if edge.max_lag_wd is None else delta - day - edge.max_lag_wd
+        if short > 0 or over > 0:
             projects = sorted({tasks[edge.src_task_id].project_id, tasks[edge.dst_task_id].project_id})
-            if delta < edge.lag_wd:
-                gap = f"не хватает {edge.lag_wd - delta} р.д."
-            else:
-                gap = f"максимальный лаг превышен на {delta - (edge.max_lag_wd or 0)} р.д."
+            gap = f"не хватает {short} р.д." if short > 0 else f"максимальный лаг превышен на {over} р.д."
             out.append(
                 Conflict(
                     kind=ConflictKind.LINK_BROKEN,
@@ -294,16 +313,19 @@ class CpmInputs:
     # Hard finish bounds: the task's own and the directive deadline of its OKR.
     upper: dict[str, int]
     started: frozenset[str]
+    # Milestones on the morning of their day.
+    opens: frozenset[str]
 
 
 def cpm_inputs(program: OKRProgram, axis: WorkdayAxis) -> CpmInputs:
     """Durations, bounds and links of the work not yet done, on the axis from the status date."""
     tasks = {task.id: task for task in program.tasks if task.status is not TaskStatus.DONE}
     durations = {task_id: task.duration_wd for task_id, task in tasks.items()}
-    lower = {task_id: (1 if task.duration_wd == 0 else 0) for task_id, task in tasks.items()}
+    lower = {task_id: int(task.closes_day) for task_id, task in tasks.items()}
     for task_id, task in tasks.items():
         if task.earliest_start is not None:
-            lower[task_id] = max(lower[task_id], axis.index_on_or_after(task.earliest_start))
+            earliest = axis.index_on_or_after(task.earliest_start) + task.closes_day
+            lower[task_id] = max(lower[task_id], earliest)
     started = _started_spans(program, tasks)
     for task_id, (elapsed, left) in started.items():
         # Started work as the compiler schedules it: begun ``elapsed`` working
@@ -317,8 +339,9 @@ def cpm_inputs(program: OKRProgram, axis: WorkdayAxis) -> CpmInputs:
     for task_id, task in tasks.items():
         bounds = [b for b in (task.hard_finish, projects[task.project_id].deadline) if b is not None]
         if bounds:
-            upper[task_id] = axis.boundary_after(min(bounds))
-    return CpmInputs(tasks, durations, lower, constraints, upper, frozenset(started))
+            upper[task_id] = axis.boundary_after(min(bounds)) - task.opens_day
+    opens = frozenset(task_id for task_id, task in tasks.items() if task.opens_day)
+    return CpmInputs(tasks, durations, lower, constraints, upper, frozenset(started), opens)
 
 
 def _deadline_risk(
@@ -327,7 +350,7 @@ def _deadline_risk(
     inputs = cpm_inputs(program, axis)
     tasks, durations, constraints, upper = inputs.tasks, inputs.durations, inputs.constraints, inputs.upper
     projects = {project.id: project for project in program.projects}
-    result = cpm(durations, constraints, inputs.lower, upper_end=upper)
+    result = cpm(durations, constraints, inputs.lower, upper_end=upper, opens=inputs.opens)
     overloaded = {ref for conflict in conflicts if conflict.peak_units for ref in conflict.tasks}
     preds: dict[str, set[str]] = defaultdict(set)
     for src, dst, _ in constraints:
@@ -403,16 +426,15 @@ def _finished_link_bounds(
     counter = DayCounter(program_calendar(program))
     base = counter.ordinal_on_or_after(program.program.planning_start)
     finished = {task.id: task for task in program.tasks if task.status is TaskStatus.DONE}
-    for edge in program.dependencies:
+    for edge in counted_links(program):
         source = finished.get(edge.src_task_id)
         target = tasks.get(edge.dst_task_id)
         if not edge.hard or source is None or target is None or edge.dst_task_id in started:
             continue
         assert source.actual_start is not None and source.actual_finish is not None
-        end = counter.boundary_after(source.actual_finish) - base
-        start = end if source.duration_wd == 0 else counter.ordinal_on_or_after(source.actual_start) - base
+        start, end = ordinals(counter, source, source.actual_start, source.actual_finish)
         value = end if edge.type in (DependencyType.FS, DependencyType.FF) else start
-        bound = value + edge.lag_wd
+        bound = value - base + edge.lag_wd
         if edge.type in (DependencyType.FF, DependencyType.SF):
             bound -= target.duration_wd
         lower[target.id] = max(lower[target.id], bound)
@@ -444,7 +466,7 @@ def start_constraints(
     out (the compiler does the same), a link to its finish is kept.
     """
     out: list[tuple[str, str, int]] = []
-    for edge in program.dependencies:
+    for edge in counted_links(program):
         src, dst = edge.src_task_id, edge.dst_task_id
         if not edge.hard or src not in tasks or dst not in tasks:
             continue

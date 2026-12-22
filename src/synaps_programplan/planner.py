@@ -539,19 +539,21 @@ def _kernel_span(
 ) -> tuple[int, int] | None:
     """The kernel interval of an operation in a plan with these dates; None when they do not give it.
 
-    A milestone and the finish of an OKR are the last minute before their boundary.
+    The finish of an OKR is the last minute of its last day, a milestone the minute beside its
+    boundary (``TaskWindow.minute``).
     """
     ends = compiled.okr_op.get(operation)
     if ends is not None:
         if any(task_id not in positions for task_id in ends):
             return None
-        end = max(positions[task_id][1] for task_id in ends)
+        end = max(positions[task_id][1] + compiled.windows[task_id].opens for task_id in ends)
         return end - 1, end
     task_id = compiled.op_task.get(operation) or compiled.crew_task.get(operation)
     if task_id is None or task_id not in positions:
         return None
     start, end = positions[task_id]
-    return (end - 1, end) if compiled.windows[task_id].duration == 0 else (start, end)
+    window = compiled.windows[task_id]
+    return (start, end) if window.duration else window.minute(end)
 
 
 def _positions(compiled: Compiled, assignments: list[Assignment]) -> dict[str, tuple[int, int]]:
@@ -565,7 +567,9 @@ def _positions(compiled: Compiled, assignments: list[Assignment]) -> dict[str, t
         if task_id is None:
             continue
         start, end = compiled.index_of(row.start_time), compiled.index_of(row.end_time)
-        out[task_id] = (end, end) if compiled.windows[task_id].duration == 0 else (start, end)
+        window = compiled.windows[task_id]
+        boundary = start if window.opens else end
+        out[task_id] = (start, end) if window.duration else (boundary, boundary)
     return out
 
 
@@ -928,7 +932,9 @@ def rebuild_rows(program: OKRProgram, result: PlanResult) -> tuple[list[TaskPlan
         row = stored[task.id]
         if task.status is TaskStatus.IN_PROGRESS:
             start, end = compiled.windows[task.id].lo, axis.boundary_after(row.finish)
-        elif task.duration_wd == 0:
+        elif task.opens_day:
+            start = end = axis.index_on_or_after(row.start)
+        elif task.closes_day:
             start = end = axis.boundary_after(row.finish)
         else:
             start, end = axis.index_on_or_after(row.start), axis.boundary_after(row.finish)
@@ -969,7 +975,9 @@ def build_rows(
             e_idx = e_idx or 0
         else:
             s_idx, e_idx = positions[task.id]
-            if task.duration_wd == 0:
+            if task.opens_day:
+                start = finish = axis.start_date(s_idx)
+            elif task.closes_day:
                 start = finish = axis.event_date(e_idx)
             else:
                 start = axis.start_date(s_idx)
@@ -1018,7 +1026,8 @@ def _mark_critical(program: OKRProgram, compiled: Compiled, rows: list[TaskPlan]
     arcs.extend(_resource_links(program, by_id, compiled))
     lower = {task_id: row.start_index for task_id, row in by_id.items()}
     upper = {task_id: compiled.windows[task_id].last_end(durations[task_id]) for task_id in by_id}
-    result = cpm(durations, arcs, lower, upper_end=upper)
+    opens = frozenset(task_id for task_id in by_id if compiled.windows[task_id].opens)
+    result = cpm(durations, arcs, lower, upper_end=upper, opens=opens)
     for task_id, row in by_id.items():
         slack = result.late_start[task_id] - row.start_index
         row.total_float_wd = slack

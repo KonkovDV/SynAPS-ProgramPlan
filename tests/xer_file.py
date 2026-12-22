@@ -29,6 +29,7 @@ def calendar(uid: int, name: str, data: str = "", **more: object) -> Row:
 
 
 def task(uid: int, hours: float = 40, first: str = A, last: str = B, **more: object) -> Row:
+    """It begins at 09:00 and ends at 18:00 where ``first`` and ``last`` have no time of the day."""
     return {
         "task_id": uid,
         "proj_id": 1,
@@ -39,8 +40,8 @@ def task(uid: int, hours: float = 40, first: str = A, last: str = B, **more: obj
         "status_code": "TK_NotStart",
         "target_drtn_hr_cnt": hours,
         "remain_drtn_hr_cnt": hours,
-        "early_start_date": f"{first} 09:00",
-        "early_end_date": f"{last} 18:00",
+        "early_start_date": first if " " in first else f"{first} 09:00",
+        "early_end_date": last if " " in last else f"{last} 18:00",
     } | more
 
 

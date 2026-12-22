@@ -4,17 +4,26 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
+from synaps_programplan.conflicts import ConflictKind, analyze
 from synaps_programplan.io.calendars import Units, dates
 from synaps_programplan.io.imported import DateRule, ImportedProject, ImportReport
 from synaps_programplan.io.mpp import read_mpp
 from synaps_programplan.io.mspdi import read_mspdi
 from synaps_programplan.merge import merge_projects
-from synaps_programplan.model import Dependency, Task, TaskKind
+from synaps_programplan.model import (
+    Baseline,
+    BaselineDates,
+    Dependency,
+    OKRProgram,
+    Task,
+    TaskKind,
+    TaskStatus,
+)
 from synaps_programplan.planner import SolveConfig, plan
 from tests.msproject_file import (
     DAY,
@@ -112,6 +121,11 @@ def _rich() -> str:
         task(22, 2, A, "2026-12-02", 96, CalendarUID=3),
         task(23, 2, A, "2026-12-01", 40),
         task(24, 1, "2027-03-31", "2027-03-31", 0, link(5, "FF"), link(7, "SS")),
+        task(25, 2, *["2026-11-23T09:00"] * 2, 0, link(10), Baseline=("2026-11-20T18:00",) * 2),
+        task(26, 2, "2026-11-23", "2026-11-25T13:00", 20, link(25), Baseline=(A, "2026-11-18T11:00")),
+        task(27, 2, "2026-11-25T14:00", "2026-11-27", 20, link(26)),
+        task(28, 2, *["2026-10-20T09:00"] * 2, 0, ActualStart="2026-10-20T09:00:00"),
+        task(29, 2, "2026-11-23T00:00", "2026-11-27T00:00", 40, link(27, "SS")),
     ]
     resources = [
         resource(1, "Иванов", 1, 2),
@@ -149,7 +163,7 @@ def test_both_readers_give_the_same_project(tmp_path: Path) -> None:
         *("ASSIGNMENT_SHORTER", "CONSTRAINT_UNSUPPORTED", "INACTIVE_TASK", "EXTERNAL_TASK"),
         *("ELAPSED_DURATION", "ELAPSED_LAG", "MILESTONE_WITH_DURATION", "CALENDAR_WEEK", "TASK_SPLIT"),
         *("MANUAL_DATES", "PREDECESSOR_MISSING", "SUMMARY_LINK_MOVED", "SUMMARY_LINK_SKIPPED"),
-        "SUMMARY_DATE_MOVED",
+        *("SUMMARY_DATE_MOVED", "PART_DAY", "DURATION_ROUNDED"),
     }
 
 
@@ -383,6 +397,122 @@ def test_a_constraint_does_not_move_work_under_way(read: Callable) -> None:
         ("CONSTRAINT_UNSUPPORTED", "skipped", "okr.2"),
         ("CONSTRAINT_UNSUPPORTED", "skipped", "okr.5"),
     ]
+
+
+# ---------- the time of the day ----------
+
+
+def _joined(*imported: ImportedProject, links: list[Dependency] | None = None) -> OKRProgram:
+    """The program of the files as of Monday, with a source plan that breaks nothing."""
+    codes = [dataclasses.replace(item, status_date=date.fromisoformat(A)) for item in imported]
+    program, _ = merge_projects(codes, program_id="p", name="п", links=links)
+    assert analyze(program).conflicts == []
+    return program
+
+
+def _kept(program: OKRProgram) -> dict[str, tuple[TaskKind, date]]:
+    """The plan leaves all where the source has it; of the milestones: which kind, and the date."""
+    result = plan(program, SolveConfig(time_limit_s=5))
+    assert result.outcome.ok and {row.shift_wd for row in result.tasks} == {0}
+    return {
+        item.id.split(".")[1]: (item.kind, result.task(item.id).start)
+        for item in program.tasks
+        if item.is_milestone
+    }
+
+
+def test_a_milestone_before_noon_opens_its_day_for_the_work_after_it(read: Callable, tmp_path: Path) -> None:
+    monday = "2026-11-23T09:00"
+    rows = [
+        task(1, 1, A, B, 40),
+        task(2, 1, B, B, 0, link(1)),
+        task(3, 1, monday, monday, 0, link(1)),
+        task(4, 1, "2026-11-23", "2026-11-27", 40, link(2), link(3)),
+        task(5, 1, monday, monday, 0, link(4, "SS")),  # nothing after it: an event of that day
+    ]
+    evening, morning = TaskKind.MILESTONE, TaskKind.START_MILESTONE
+    friday, after = date(2026, 11, 20), date(2026, 11, 23)
+    alone, _ = read(project_file(rows))
+    assert _kept(_joined(alone)) == {"2": (evening, friday), "3": (morning, after), "5": (evening, after)}
+
+    # Work of another project after it, by the table of links, counts as well.
+    path = tmp_path / "other.xml"
+    path.write_text(project_file([task(1, 1, "2026-11-23", "2026-11-27", 40)]), encoding="utf-8")
+    across = Dependency(src_task_id="okr.5", dst_task_id="two.1")
+    program = _joined(alone, read_mspdi(path, code="two"), links=[across])
+    assert _kept(program)["5"] == (morning, after)
+
+
+def test_dates_without_a_time_are_whole_days(read: Callable) -> None:
+    day, monday = "2026-11-20T00:00", "2026-11-23T00:00"
+    rows = [
+        task(1, 1, "2026-11-16T00:00", day, 40),
+        task(2, 1, day, day, 0, link(1)),
+        task(3, 1, monday, "2026-11-27T00:00", 40, link(2)),
+    ]
+    imported, report = read(project_file(rows))
+    assert _losses(report) == []
+    assert _kept(_joined(imported)) == {"2": (TaskKind.MILESTONE, date(2026, 11, 20))}
+
+
+def test_a_day_with_work_until_midnight_ends_at_midnight(read: Callable) -> None:
+    clock = calendar(1, "Круглосуточный", week(5, (("00:00", "00:00"),)))
+    night = "2026-11-19T00:00"
+    rows = [
+        task(1, 1, "2026-11-16T00:00", night, 72),
+        task(2, 1, night, night, 0, link(1)),
+        task(3, 1, night, "2026-11-21T00:00", 48, link(2)),
+    ]
+    imported, report = read(project_file(rows, calendars=[clock], MinutesPerDay=1440, MinutesPerWeek=10080))
+    assert _losses(report) == []
+    dates = [(item.planned_start, item.planned_finish) for item in imported.tasks]
+    third = date(2026, 11, 19)
+    assert dates == [(date(2026, 11, 16), date(2026, 11, 18)), (third, third), (third, date(2026, 11, 20))]
+    assert _kept(_joined(imported)) == {"2": (TaskKind.START_MILESTONE, third)}
+
+
+def test_work_that_meets_inside_a_day_does_not_clash_in_the_source_plan(read: Callable) -> None:
+    """One ends in the afternoon and the next begins then: here it begins on the next day."""
+    rows = [
+        task(1, 1, A, "2026-11-18T15:00", 21),
+        task(2, 1, "2026-11-18T15:00", B, 19, link(1)),
+        task(3, 1, "2026-11-23", "2026-11-25T11:00", 18, link(2)),
+        task(4, 1, "2026-11-25T11:00", "2026-11-26", 14, link(3)),
+    ]
+    people = [resource(1, "Иванов")]
+    imported, report = read(project_file(rows, people, [assignment(uid, 1) for uid in (1, 2, 3, 4)]))
+    inside = {uid: (item.starts_at, item.ends_at) for uid, item in _tasks(imported).items()}
+    assert inside == {
+        "1": (None, None),
+        "2": (datetime(2026, 11, 18, 15), None),
+        "3": (None, datetime(2026, 11, 25, 11)),
+        "4": (None, None),
+    }
+    assert ("PART_DAY", "approximated", "okr") in _losses(report)
+    program = _joined(imported)
+    result = plan(program, SolveConfig(time_limit_s=5))
+    assert result.outcome.ok and [row.shift_wd for row in result.tasks] == [0, 1, 0, 0]
+
+    # In an accepted plan the days are whole: the same dates in it are a clash.
+    dates = {
+        item.id: BaselineDates(start=item.planned_start, finish=item.planned_finish) for item in program.tasks
+    }
+    accepted = program.model_copy(update={"baseline": Baseline(id="принятый", task_dates=dates)})
+    assert {found.kind for found in analyze(accepted).conflicts} == {
+        *(ConflictKind.LINK_BROKEN, ConflictKind.OVERLOAD)
+    }
+
+
+@pytest.mark.parametrize("percent", [0, 50, 100])
+def test_an_actual_date_is_all_a_milestone_has(read: Callable, percent: int) -> None:
+    when = "2026-10-05T09:00"
+    fact = {"ActualStart": f"{when}:00", "PercentComplete": percent}
+    imported, report = read(project_file([task(1, 1, when, when, 0, **fact), task(2, 1, A, B, 40, link(1))]))
+    first = imported.tasks[0]
+    assert (first.status, first.actual_start, first.actual_finish) == (
+        *(TaskStatus.DONE, date(2026, 10, 5), date(2026, 10, 5)),
+    )
+    assert _losses(report) == []
 
 
 # ---------- tasks and resources ----------

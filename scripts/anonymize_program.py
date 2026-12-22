@@ -212,6 +212,8 @@ _FIELDS: dict[type[BaseModel], dict[str, _Rule]] = {
         "planned_finish": _DATE,
         "baseline_start": _DATE,
         "baseline_finish": _DATE,
+        "starts_at": _MOMENT,
+        "ends_at": _MOMENT,
         "okr_stage": _TEXT,
         "product_id": _id("product"),
         "configuration_id": _id("configuration"),

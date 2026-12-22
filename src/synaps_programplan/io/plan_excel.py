@@ -220,7 +220,7 @@ def _plan_rows(program: OKRProgram, plan: PlanResult) -> list[list[Any]]:
                 stages.get(task.okr_stage, task.okr_stage) if task.okr_stage else None,
                 row.task_id,
                 row.name,
-                "да" if row.is_milestone else None,
+                "на начало дня" if task.opens_day else "да" if row.is_milestone else None,
                 row.start,
                 row.finish,
                 row.duration_wd,

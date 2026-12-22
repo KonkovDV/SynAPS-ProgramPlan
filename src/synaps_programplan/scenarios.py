@@ -377,6 +377,8 @@ def _reached(program: OKRProgram, result: PlanResult, projects: set[str]) -> dic
     can end with keeps to the finish of its OKR, whichever of them is the last.
     """
     ends = {row.task_id: row.end_index for row in result.tasks if row.status is not TaskStatus.DONE}
+    # A milestone on the morning of its day: an OKR that ends with it lasts to the end of that day.
+    opens = {task.id: task.opens_day for task in program.tasks}
     out = {
         task.id: ends[task.id]
         for task in program.tasks
@@ -385,11 +387,11 @@ def _reached(program: OKRProgram, result: PlanResult, projects: set[str]) -> dic
         and (task.duration_wd == 0 or task.due_date is not None or task.hard_finish is not None)
     }
     for okr in okr_finishes(program):
-        last = [ends[task_id] for task_id in okr.tasks if task_id in ends]
+        last = [ends[task_id] + opens[task_id] for task_id in okr.tasks if task_id in ends]
         if okr.project_id in projects and last:
             for task_id in okr.tasks:
                 if task_id in ends:
-                    out.setdefault(task_id, max(last))
+                    out.setdefault(task_id, max(last) - opens[task_id])
     return out
 
 

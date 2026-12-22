@@ -20,7 +20,7 @@ from synaps_programplan.compiler import Compiled, compile_program, reference_ind
 from synaps_programplan.explanations import explain
 from synaps_programplan.kpi import compute_kpi
 from synaps_programplan.levers import Adjustments
-from synaps_programplan.model import OKRProgram, ResourceKind, TaskStatus
+from synaps_programplan.model import OKRProgram, ResourceKind, Task, TaskStatus
 from synaps_programplan.planner import SolveConfig, _mark_critical, holdable, plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import Claim, PlanResult, Severity, TaskPlan
@@ -30,7 +30,7 @@ ReplanMode = Literal["stable", "optimise"]
 
 
 def _move_row(
-    compiled: Compiled, refs: dict[str, int], row: TaskPlan, new_start: date, status_date: date
+    compiled: Compiled, refs: dict[str, int], task: Task, row: TaskPlan, new_start: date, status_date: date
 ) -> TaskPlan:
     """Row on ``new_start``. A date the working-day axis cannot hold is refused, never moved silently."""
     axis = compiled.axis
@@ -39,16 +39,16 @@ def _move_row(
             f"{row.task_id}: дата {new_start.isoformat()} раньше даты статуса {status_date.isoformat()}"
         )
     last_day = axis.days[-1]
-    if row.is_milestone:
-        if new_start > last_day:
-            raise ValueError(f"{row.task_id}: дата {new_start.isoformat()} позже горизонта программы")
-        boundary = max(1, axis.boundary_after(new_start))
-        start_index = end_index = boundary
-        start = finish = axis.event_date(boundary)
+    if new_start > last_day:
+        raise ValueError(f"{row.task_id}: дата {new_start.isoformat()} позже горизонта программы")
+    if task.closes_day:
+        start_index = end_index = max(1, axis.boundary_after(new_start))
+        start = finish = axis.event_date(end_index)
+    elif task.opens_day:
+        start_index = end_index = axis.index_on_or_after(new_start)
+        start = finish = axis.start_date(start_index)
     else:
         start_index = axis.index_on_or_after(new_start)
-        if start_index >= len(axis):
-            raise ValueError(f"{row.task_id}: дата {new_start.isoformat()} позже горизонта программы")
         end_index = start_index + row.duration_wd
         if end_index > len(axis):
             raise ValueError(
@@ -79,14 +79,15 @@ def apply_moves(program: OKRProgram, base: PlanResult, moves: dict[str, date]) -
     rejected = attestation_error(program, base)
     if rejected:
         raise ValueError(f"only a plan that passes the publish gate can be edited: {rejected}")
-    known = {row.task_id for row in base.tasks}
-    unknown = sorted(set(moves) - known)
+    tasks = {task.id: task for task in program.tasks}
+    unknown = sorted(set(moves) - set(tasks))
     if unknown:
         raise ValueError(f"unknown tasks in moves: {unknown[:5]}")
     compiled = compile_program(program)
     refs = reference_index(compiled, program)
+    status_date = program.program.planning_start
     rows = [
-        _move_row(compiled, refs, row, moves[row.task_id], program.program.planning_start)
+        _move_row(compiled, refs, tasks[row.task_id], row, moves[row.task_id], status_date)
         if row.task_id in moves
         else row.model_copy()
         for row in base.tasks

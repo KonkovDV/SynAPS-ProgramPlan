@@ -16,7 +16,7 @@ from synaps_programplan.compiler import (
     anchor_is_end_src,
     changeover_leads,
 )
-from synaps_programplan.model import Dependency, OKRProgram
+from synaps_programplan.model import Dependency, OKRProgram, counted_links
 
 Spans = dict[str, tuple[int, int]]
 
@@ -26,6 +26,11 @@ _PASSES = 30
 
 
 def decided_links(program: OKRProgram, compiled: Compiled) -> list[Dependency]:
+    """``between_decided`` links of the program, with their lags as boundaries count them."""
+    return between_decided(counted_links(program), compiled)
+
+
+def between_decided(links: list[Dependency], compiled: Compiled) -> list[Dependency]:
     """Hard links between two dates the plan decides.
 
     A link into the start of started work is history, and one from its actual start is a bound
@@ -35,7 +40,7 @@ def decided_links(program: OKRProgram, compiled: Compiled) -> list[Dependency]:
     active = set(compiled.active)
     return [
         edge
-        for edge in program.dependencies
+        for edge in links
         if edge.hard
         and edge.src_task_id in active
         and edge.dst_task_id in active
