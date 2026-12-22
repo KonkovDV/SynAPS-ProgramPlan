@@ -65,7 +65,7 @@ def test_a_plan_filed_with_its_own_what_if_is_neither_exported_nor_accepted(tmp_
     data = client.get("/api/data").json()
     assert next(s for s in data["scenarios"] if s["id"] == "A")["ok"] is False
     row = next(r for r in data["comparison"] if r["scenario"] == "A")
-    assert row["what_if"] == ["+1 ед. ресурса «st»"]
+    assert row["what_if"] == ["«st»: +1 шт."]
 
 
 def test_the_report_counts_a_what_if_plan_apart_from_accepted_plans(tmp_path: Path) -> None:

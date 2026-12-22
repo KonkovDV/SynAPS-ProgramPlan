@@ -22,7 +22,7 @@ from synaps_programplan.auth import TokenStore
 from synaps_programplan.cli import main
 from synaps_programplan.compiler import compile_program
 from synaps_programplan.io import save_plan, save_program
-from synaps_programplan.io.mspdi import write_plan_mspdi
+from synaps_programplan.io.plan_mspdi import write_plan_mspdi
 from synaps_programplan.isolate import plan_isolated
 from synaps_programplan.journal import (
     NOT_WITNESSED,
@@ -301,7 +301,7 @@ def test_a_what_if_plan_is_not_exported_or_accepted_by_the_workbench(tmp_path: P
         r for r in client.get("/api/data").json()["comparison"] if r["scenario"] == changed.scenario_id
     )
     assert row["ok"] is True
-    assert any("ед. ресурса" in part for part in row["what_if"])
+    assert any(part.endswith(": +1 шт.") for part in row["what_if"])
 
 
 # ---------- decision journal: signed witness, crashes, several writers ----------

@@ -8,11 +8,12 @@ from pathlib import Path
 
 from synaps_programplan.calendar import DayCounter, WorkCalendar
 from synaps_programplan.edits import check_moves
+from synaps_programplan.model import ResourceKind
 from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.report import report_data
 from synaps_programplan.result import Severity, Violation
-from synaps_programplan.wording import CODES, describe
-from tests.conftest import dep, program, stand, task, uses
+from synaps_programplan.wording import CODES, Names, describe, resource_load, said_amount
+from tests.conftest import dep, person, program, stand, task, uses
 
 CHECKER = Path(__file__).resolve().parents[1] / "src" / "synaps_programplan" / "checker.py"
 ENGLISH = re.compile(r"\b(task|wd|units|available|planned|before|after|skill|stand)\b")
@@ -139,3 +140,16 @@ def test_each_wording_reads_its_own_message() -> None:
 def test_an_unknown_message_is_shown_as_it_is() -> None:
     odd = Violation(code="DUE_MISSED", severity=Severity.KPI, message="something else entirely")
     assert describe(odd, _program()) == "something else entirely"
+
+
+def test_amounts_are_said_in_rates_and_pieces() -> None:
+    crew = person("crew").model_copy(update={"kind": ResourceKind.GROUP})
+    part = stand().model_copy(update={"units_per_piece": 10})
+    said = [
+        said_amount(row, units) for row, units in ((crew, 10), (crew, 30), (crew, 5), (stand(), 2), (part, 5))
+    ]
+    assert said == ["1 ставка", "3 ставки", "0,5 ставки", "2 шт.", "0,5 шт."]
+    names = Names(program([task("a", 1)], resources=[crew.model_copy(update={"capacity_units": 30}), part]))
+    # Tenths are read as a share, whoever or whatever they are of.
+    assert resource_load(names, "crew", 20, 30) == "«crew»: загрузка 200 % при доступных 300 %"
+    assert resource_load(names, "st", 15, 10) == "«st»: загрузка 150 % при доступных 100 %"

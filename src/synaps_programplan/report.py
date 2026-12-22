@@ -27,7 +27,7 @@ from synaps_programplan.readiness import readiness_map
 from synaps_programplan.result import PlanResult
 from synaps_programplan.scenarios import compare
 from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_COMMIT, VERSION
-from synaps_programplan.wording import described
+from synaps_programplan.wording import described, said_amount
 
 
 def report_data(
@@ -57,7 +57,14 @@ def report_data(
     own = own_dates(program)
     rules = _edit_rules(program, compiled)
     resources = [
-        {"id": r.id, "code": r.code, "name": r.name, "kind": r.kind.value, "capacity": r.capacity_units}
+        {
+            "id": r.id,
+            "code": r.code,
+            "name": r.name,
+            "kind": r.kind.value,
+            "capacity": r.capacity_units,
+            "said": said_amount(r, r.capacity_units),
+        }
         for r in program.resources
     ]
     scenarios: list[dict[str, Any]] = []

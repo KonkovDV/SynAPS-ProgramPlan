@@ -21,12 +21,19 @@ from __future__ import annotations
 import math
 import re
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from datetime import date
-from typing import TypeVar
 
 from synaps_programplan.calendar import DayCounter, WorkCalendar, WorkdayAxis, started_work_left
-from synaps_programplan.io.calendars import ONE_DAY, USUAL_WEEK, SourceCalendar, Spell, dates
+from synaps_programplan.io.calendars import (
+    ONE_DAY,
+    USUAL_WEEK,
+    SourceCalendar,
+    Spell,
+    Works,
+    dates,
+    runs,
+)
 from synaps_programplan.io.imported import ImportedProject, ImportReport
 from synaps_programplan.model import (
     FTE_UNITS,
@@ -39,8 +46,6 @@ from synaps_programplan.model import (
 )
 from synaps_programplan.wording import listed, plural, said_range
 
-T = TypeVar("T")
-Works = Callable[[date], bool]
 # Working days of the program from the status date on: the first and the one after the last.
 Days = tuple[int, int]
 
@@ -269,7 +274,7 @@ def closures(
     shut = {
         key: [
             CapacityException(resource_id=key, start=start, end=end, reason=why)
-            for start, end, why in _runs(closed[key], whole.is_workday)
+            for start, end, why in runs(closed[key], whole.is_workday)
             if any(map(whole.is_workday, dates(start, end)))
         ]
         for key in resources
@@ -450,7 +455,7 @@ def _carry_on(
         rows[key] = [part for row in rows[key] for part in _without(row, taken, whole)]
         rows[key] += [
             CapacityException(resource_id=key, start=start, end=end, units_available=units)
-            for start, end, units in _runs(taken, whole.is_workday)
+            for start, end, units in runs(taken, whole.is_workday)
             if units < capacity
         ]
     return [longer.get(task.id, task) for task in tasks]
@@ -468,21 +473,6 @@ def _without(row: CapacityException, days: Iterable[date], whole: WorkCalendar) 
 
 def _always(day: date) -> bool:
     return True
-
-
-def _runs(days: dict[date, T], works: Works) -> list[tuple[date, date, T]]:
-    """The days as ranges of one value. A gap in which nobody ``works`` does not break a range."""
-    out: list[tuple[date, date, T]] = []
-    for day in sorted(days):
-        if (
-            out
-            and out[-1][2] == days[day]
-            and not any(map(works, dates(out[-1][1] + ONE_DAY, day - ONE_DAY)))
-        ):
-            out[-1] = (out[-1][0], day, days[day])
-        else:
-            out.append((day, day, days[day]))
-    return out
 
 
 def _name_closures(
@@ -571,8 +561,8 @@ def _open(week: Iterable[float]) -> tuple[int, ...]:
 
 
 def _said_days(days: list[date], works: Works) -> str:
-    runs = _runs(dict.fromkeys(days, ExceptionReason.OTHER), works)
-    return listed([said_range(start, end) for start, end, _ in runs])
+    found = runs(dict.fromkeys(days, ExceptionReason.OTHER), works)
+    return listed([said_range(start, end) for start, end, _ in found])
 
 
 def _said_units(units: int) -> str:

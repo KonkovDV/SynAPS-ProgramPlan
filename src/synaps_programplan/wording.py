@@ -20,7 +20,7 @@ from collections.abc import Callable
 from datetime import date
 
 from synaps_programplan.calendar import DayCounter, WorkCalendar
-from synaps_programplan.model import FTE_UNITS, OKRProgram, Resource, ResourceKind
+from synaps_programplan.model import FTE_UNITS, OKRProgram, Resource
 from synaps_programplan.result import REFUTED_PROOF, Claim, Outcome, Violation
 
 _ID = r"(?P<{}>\S+?)"
@@ -69,7 +69,7 @@ class Names:
     def resource_by_code(self, code: str) -> tuple[str, bool]:
         for resource in self.resources.values():
             if resource.code == code:
-                return f"«{resource.name}»", resource.kind is ResourceKind.PERSON
+                return f"«{resource.name}»", in_shares(resource)
         return code, False
 
     def skill(self, skill_id: str) -> str:
@@ -108,9 +108,7 @@ _NO_PLAN = {
 }
 
 
-def verdict(
-    outcome: Outcome, program: OKRProgram, *, published: bool = True, variant: bool = False
-) -> str:
+def verdict(outcome: Outcome, program: OKRProgram, *, published: bool = True, variant: bool = False) -> str:
     """What the verdict says to the planner. ``Outcome.detail`` is its reason in technical terms.
 
     ``published`` is False when the outcome claims acceptance and the publish gate refuses the plan.
@@ -196,16 +194,26 @@ def _max_lag(m: dict[str, str], n: Names, _v: Violation) -> str:
 
 def resource_load(names: Names, resource_id: str, used: int, free: int) -> str:
     resource = names.resources.get(resource_id)
-    return _load(names.resource(resource_id), used, free, person=_is_person(resource))
+    return _load(names.resource(resource_id), used, free, shares=in_shares(resource))
 
 
-def _is_person(resource: Resource | None) -> bool:
-    return resource is not None and resource.kind is ResourceKind.PERSON
+def in_shares(resource: Resource | None) -> bool:
+    """Whether its units are tenths: of a full-time rate, or of a stand that work takes a part of."""
+    return resource is not None and resource.units_in_one == FTE_UNITS
 
 
-def _load(name: str, used: int, free: int, *, person: bool) -> str:
-    """Of a person in shares of full time, of a stand in its units."""
-    if person:
+def said_amount(resource: Resource, units: int) -> str:
+    """«1 ставка», «0,5 ставки», «2 шт.»."""
+    number = f"{units / resource.units_in_one:g}".replace(".", ",")
+    if not resource.is_people:
+        return f"{number} шт."
+    whole, part = divmod(abs(units), resource.units_in_one)
+    return f"{number} {'ставки' if part else plural(whole, 'ставка', 'ставки', 'ставок')}"
+
+
+def _load(name: str, used: int, free: int, *, shares: bool) -> str:
+    """Of people in shares of a full-time rate, of a stand in its units."""
+    if shares:
         return f"{name}: загрузка {fte_share(used)} при доступных {fte_share(free)}"
     return f"{name}: занято {used} при ёмкости {free}"
 
@@ -221,8 +229,8 @@ def _capacity(m: dict[str, str], n: Names, v: Violation) -> str:
     if v.resource_id is not None and v.resource_id in n.resources:
         load = resource_load(n, v.resource_id, used, free)
     else:
-        name, person = n.resource_by_code(m["code"])
-        load = _load(name, used, free, person=person)
+        name, shares = n.resource_by_code(m["code"])
+        load = _load(name, used, free, shares=shares)
     return f"{load}, перегрузка {m['days']} р.д.{n.period(v)}"
 
 

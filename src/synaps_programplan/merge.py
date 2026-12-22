@@ -24,6 +24,7 @@ from synaps_programplan.availability import closures, name_paused, program_calen
 from synaps_programplan.calendar import DayCounter, WorkCalendar
 from synaps_programplan.io.imported import DateRule, ImportedProject, ImportReport
 from synaps_programplan.model import (
+    FTE_UNITS,
     Calendar,
     CapacityException,
     Demand,
@@ -145,6 +146,7 @@ def merge_projects(
     by_id = {row.id: row for row in sorted(shared.values(), key=lambda row: row.id)}
     span = first, status, horizon
     shut, tasks = _closures(projects, remap, by_id, tasks, calendar, span, report, kept=resource_calendars)
+    tasks, shut = _in_pieces(by_id, tasks, shut)
     program = OKRProgram(
         program=Program(
             id=program_id,
@@ -292,6 +294,43 @@ def read_aliases_csv(path: Path) -> dict[str, str]:
             if source.strip() and target.strip():
                 out[normalise(source)] = target.strip()
     return out
+
+
+def _in_pieces(
+    resources: dict[str, Resource], tasks: list[Task], closed: list[CapacityException]
+) -> tuple[list[Task], list[CapacityException]]:
+    """Count the stands nobody takes a part of in pieces, like those of a form.
+
+    A source plan gives every resource in shares, so a stand arrives as ten tenths. It stays in
+    tenths when some work or some period has a part of it.
+    """
+    amounts = {
+        key: [row.capacity_units] for key, row in resources.items() if row.units_per_piece == FTE_UNITS
+    }
+    demands = [demand for task in tasks for demand in task.demands]
+    for key, units in [
+        *((row.resource_id, row.units) for row in demands),
+        *((row.resource_id, row.units_available) for row in closed),
+    ]:
+        if key in amounts:
+            amounts[key].append(units)
+    whole = {key for key, units in amounts.items() if not any(amount % FTE_UNITS for amount in units)}
+    for key in whole:
+        said = {"capacity_units": resources[key].capacity_units // FTE_UNITS, "units_per_piece": None}
+        resources[key] = resources[key].model_copy(update=said)
+
+    def counted(demand: Demand) -> Demand:
+        if demand.resource_id not in whole:
+            return demand
+        return demand.model_copy(update={"units": demand.units // FTE_UNITS})
+
+    tasks = [task.model_copy(update={"demands": [counted(row) for row in task.demands]}) for task in tasks]
+    return tasks, [
+        row.model_copy(update={"units_available": row.units_available // FTE_UNITS})
+        if row.resource_id in whole
+        else row
+        for row in closed
+    ]
 
 
 def _merge_demands(demands: list[Demand]) -> list[Demand]:

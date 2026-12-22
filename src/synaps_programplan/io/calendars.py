@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import calendar as months
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import NamedTuple
+from typing import NamedTuple, TypeVar
 
 ONE_DAY = timedelta(days=1)
 # Working minutes from Monday to Sunday where a file does not say: five days of eight hours.
@@ -22,6 +22,8 @@ _FROM, _TO = date(2000, 1, 1), date(2099, 12, 31)
 _WEEKDAYS = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
 
 Week = tuple[float | None, ...]
+Works = Callable[[date], bool]
+T = TypeVar("T")
 
 
 def dates(first: date, last: date) -> Iterator[date]:
@@ -29,6 +31,21 @@ def dates(first: date, last: date) -> Iterator[date]:
     while first <= last:
         yield first
         first += ONE_DAY
+
+
+def runs(days: dict[date, T], works: Works) -> list[tuple[date, date, T]]:
+    """The days as ranges of one value. A gap in which nobody ``works`` does not break a range."""
+    out: list[tuple[date, date, T]] = []
+    for day in sorted(days):
+        if (
+            out
+            and out[-1][2] == days[day]
+            and not any(map(works, dates(out[-1][1] + ONE_DAY, day - ONE_DAY)))
+        ):
+            out[-1] = (out[-1][0], day, days[day])
+        else:
+            out.append((day, day, days[day]))
+    return out
 
 
 # Of two exceptions for one day the first in this order stands.

@@ -600,6 +600,7 @@ class _Mapping:
                 code=row.name,
                 name=row.name,
                 capacity_units=units,
+                units_per_piece=None if row.kind is ResourceKind.PERSON else FTE_UNITS,
             )
             self.resources[row.uid] = resource
             if fewer:

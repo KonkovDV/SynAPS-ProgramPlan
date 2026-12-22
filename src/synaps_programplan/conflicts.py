@@ -102,29 +102,27 @@ class Analysis:
         return dict(counts)
 
 
-def source_positions(program: OKRProgram, axis: WorkdayAxis) -> dict[str, tuple[int, int]]:
-    """Axis positions of active tasks according to the source plan."""
+def _source_positions(program: OKRProgram, counter: DayCounter) -> dict[str, tuple[int, int]]:
+    """Active tasks in the source plan, in working days from the status date: a day before it is below 0."""
     refs = program.reference_dates()
+    base = counter.ordinal_on_or_after(program.program.planning_start)
     out: dict[str, tuple[int, int]] = {}
     for task in program.tasks:
         if task.status is TaskStatus.DONE or task.id not in refs:
             continue
         start, finish = refs[task.id]
-        if task.duration_wd == 0:
-            event = axis.boundary_after(finish)
-            out[task.id] = (event, event)
-        else:
-            out[task.id] = (axis.index_on_or_after(start), axis.boundary_after(finish))
+        begin, end = counter.ordinal_on_or_after(start) - base, counter.boundary_after(finish) - base
+        out[task.id] = (end, end) if task.duration_wd == 0 else (begin, end)
     return out
 
 
 def analyze(program: OKRProgram) -> Analysis:
     calendar = program_calendar(program)
     axis = WorkdayAxis.build(calendar, program.program.planning_start, program.program.horizon_end)
-    positions = source_positions(program, axis)
+    positions = _source_positions(program, DayCounter(calendar))
     conflicts = started_overloads(program)
     conflicts.extend(_overloads(program, axis, positions))
-    conflicts.extend(_broken_links(program, axis, positions))
+    conflicts.extend(_broken_links(program, positions))
     risk_conflicts, cpm_finish, critical, risk = _deadline_risk(program, axis, conflicts)
     conflicts.extend(risk_conflicts)
     return Analysis(
@@ -252,9 +250,7 @@ def _span(axis: WorkdayAxis, start: int, end: int) -> str:
     return f"{days}, {end - start}\u00a0р.д."  # no line break between the number and the unit
 
 
-def _broken_links(
-    program: OKRProgram, axis: WorkdayAxis, positions: dict[str, tuple[int, int]]
-) -> list[Conflict]:
+def _broken_links(program: OKRProgram, positions: dict[str, tuple[int, int]]) -> list[Conflict]:
     tasks = {task.id: task for task in program.tasks}
     names = Names(program)
     out: list[Conflict] = []

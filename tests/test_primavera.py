@@ -204,6 +204,28 @@ def test_shifts_of_a_resource_are_not_added_up(read: Read) -> None:
     assert project.fewer_units == {"xer.r1": [Units(date(2027, 1, 1), date.max, 5)]}
 
 
+def test_equipment_taken_whole_is_counted_in_pieces(read: Read) -> None:
+    def merged(share: float) -> tuple[int, int | None, list[int], list[int]]:
+        text = plan(
+            [task(1), task(2)],
+            resources=[resource(1, "Стенд", rsrc_type="RT_Equip"), resource(2, "Иванов")],
+            assignments=[assignment(1, 1, 2), assignment(2, 1, share), assignment(1, 2)],
+            rates=[rate(1, "2026-01-01", 2), rate(1, "2027-01-01", 1)],
+        )
+        prog, _ = merge_projects([read(text)[0]], program_id="p", name="п")
+        rows = {row.name: row for row in prog.resources}
+        bench, needs = rows["Стенд"], [row for item in prog.tasks for row in item.demands]
+        assert [row.units for row in needs if row.resource_id == rows["Иванов"].id] == [10]
+        return (
+            *(bench.capacity_units, bench.units_per_piece),
+            [row.units for row in needs if row.resource_id == bench.id],
+            [row.units_available for row in prog.capacity_exceptions if row.resource_id == bench.id],
+        )
+
+    assert merged(1) == (2, None, [2, 1], [1])
+    assert merged(0.5) == (20, 10, [20, 5], [10])  # half of a stand is taken, so all stays in tenths
+
+
 def test_a_resource_that_does_part_of_the_work_is_named(read: Read) -> None:
     text = plan(
         [task(1, 80), task(2, 80)],

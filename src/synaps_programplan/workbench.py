@@ -46,8 +46,8 @@ from synaps_programplan.conflicts import Analysis, analyze
 from synaps_programplan.edits import ReplanMode, check_moves, repair_with_moves
 from synaps_programplan.evidence import fingerprint
 from synaps_programplan.io import load_plan, save_plan
-from synaps_programplan.io.mspdi import write_plan_mspdi
 from synaps_programplan.io.plan_excel import write_plan_excel
+from synaps_programplan.io.plan_mspdi import write_plan_mspdi
 from synaps_programplan.journal import (
     JournalError,
     append_decision,

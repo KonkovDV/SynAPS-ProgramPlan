@@ -239,6 +239,7 @@ _FIELDS: dict[type[BaseModel], dict[str, _Rule]] = {
         "code": _TEXT,
         "name": _TEXT,
         "capacity_units": _NUMBER,
+        "units_per_piece": _NUMBER,
         "calendar_id": _id("calendar"),
         "skills": _ids("skill"),
         "org_unit": _TEXT,

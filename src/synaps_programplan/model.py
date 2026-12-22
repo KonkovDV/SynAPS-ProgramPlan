@@ -6,8 +6,10 @@ Time is measured in WORKING DAYS of the program calendar. Dates are calendar
 (MS Project convention). A milestone (``d = 0``) is an event at the END of its
 date.
 
-Resource demand is in integer units. For a person, 10 units = 100% FTE, so
-``capacity_units=10`` and a 50% assignment is ``units=5``.
+Resource demand is in integer units. For people and groups they are tenths of a
+full-time rate: ``capacity_units=10`` is one person, a 50% assignment is
+``units=5``. Stands and equipment are counted in pieces, or in tenths of a piece
+when ``Resource.units_per_piece`` is 10.
 """
 
 from __future__ import annotations
@@ -324,9 +326,39 @@ class Resource(_Strict):
     code: str
     name: str
     capacity_units: int = Field(ge=1)
+    # 10 when work takes parts of a stand, as the plans of Primavera and MS Project can say; else 1.
+    units_per_piece: int | None = None
     calendar_id: str | None = None
     skills: list[str] = Field(default_factory=list)
     org_unit: str | None = None
+
+    @property
+    def is_people(self) -> bool:
+        return self.kind in (ResourceKind.PERSON, ResourceKind.GROUP)
+
+    @property
+    def units_in_one(self) -> int:
+        """Units of one full-time person or of one piece."""
+        return FTE_UNITS if self.is_people else self.units_per_piece or 1
+
+    @model_validator(mode="after")
+    def _pieces(self) -> Self:
+        if self.units_per_piece not in (None, 1, FTE_UNITS):
+            raise ValueError(f"resource {self.id}: units_per_piece is 1 or {FTE_UNITS}")
+        if self.is_people and self.units_per_piece is not None:
+            raise ValueError(
+                f"resource {self.id}: units_per_piece is for stands and equipment, "
+                "people and groups are always in tenths of a full-time rate"
+            )
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_usual_pieces(self, handler: Any) -> Any:
+        """Written only when given: a program saved before the field existed keeps its hash."""
+        data = handler(self)
+        if isinstance(data, dict) and data.get("units_per_piece") is None:
+            data.pop("units_per_piece", None)
+        return data
 
 
 class Skill(_Strict):

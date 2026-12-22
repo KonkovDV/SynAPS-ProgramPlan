@@ -7,7 +7,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from synaps_programplan.model import Demand, TaskStatus, positive_cycle, skill_pool_conflicts
+from synaps_programplan.model import Demand, Resource, TaskStatus, positive_cycle, skill_pool_conflicts
 from synaps_programplan.planner import SolveConfig, plan
 from tests.conftest import dep, needs, person, program, stand, task, uses
 
@@ -142,3 +142,17 @@ def test_horizon_before_the_calendar_origin_is_refused() -> None:
 def test_reference_dates_prefer_baseline() -> None:
     prog = program([task("a", 2, planned_start=date(2026, 10, 5), planned_finish=date(2026, 10, 6))])
     assert prog.reference_dates()["a"] == (date(2026, 10, 5), date(2026, 10, 6))
+
+
+def test_a_stand_is_counted_in_pieces_or_in_tenths_of_a_piece() -> None:
+    whole, part = stand(capacity=2), stand(capacity=20).model_copy(update={"units_per_piece": 10})
+    assert (whole.units_in_one, part.units_in_one, person("p").units_in_one) == (1, 10, 10)
+    # Written only when given: the hash of a program saved before the field existed stays the same.
+    assert (
+        "units_per_piece" not in whole.model_dump_json() and '"units_per_piece":10' in part.model_dump_json()
+    )
+    fields = whole.model_dump()
+    with pytest.raises(ValidationError, match="units_per_piece is 1 or 10"):
+        Resource(**fields, units_per_piece=5)
+    with pytest.raises(ValidationError, match="always in tenths of a full-time rate"):
+        Resource(**fields | {"kind": "GROUP"}, units_per_piece=10)

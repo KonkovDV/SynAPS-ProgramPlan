@@ -91,3 +91,10 @@ def test_the_template_command_reports_the_sheets_it_writes(tmp_path: Path, capsy
     assert main(["template", "--out", str(out)]) == 0
     reported = json.loads(capsys.readouterr().out)["sheets"]
     assert reported == len(openpyxl.load_workbook(out).sheetnames) == 13
+
+
+def test_tenths_of_a_stand_survive_the_book(tmp_path: Path) -> None:
+    half = stand(capacity=10).model_copy(update={"units_per_piece": 10})
+    write_excel(program([task("a", 3, demands=uses("st", 5))], resources=[half]), tmp_path / "p.xlsx")
+    loaded = read_excel(tmp_path / "p.xlsx")
+    assert loaded.resources == [half] and loaded.tasks[0].demands == uses("st", 5)

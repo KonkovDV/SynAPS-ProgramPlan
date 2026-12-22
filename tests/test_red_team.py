@@ -147,8 +147,9 @@ def test_control_characters_in_names_do_not_break_the_exports(tmp_path: Path) ->
     from defusedxml import ElementTree as SafeET
     from openpyxl import load_workbook
 
-    from synaps_programplan.io.mspdi import read_mspdi, write_plan_mspdi
+    from synaps_programplan.io.mspdi import read_mspdi
     from synaps_programplan.io.plan_excel import write_plan_excel
+    from synaps_programplan.io.plan_mspdi import write_plan_mspdi
     from synaps_programplan.planner import SolveConfig, plan
     from tests.conftest import dep, program, task
 

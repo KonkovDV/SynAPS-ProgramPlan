@@ -33,7 +33,7 @@ from synaps_programplan.model import OKRProgram, TaskStatus, okr_finishes
 from synaps_programplan.planner import NothingToPlan, SolveConfig, plan, without_plan
 from synaps_programplan.publish import attestation_error
 from synaps_programplan.result import Claim, PlanResult
-from synaps_programplan.wording import verdict
+from synaps_programplan.wording import said_amount, verdict
 
 
 @dataclass
@@ -167,12 +167,14 @@ def check_what_if(program: OKRProgram, what_if: WhatIf) -> None:
 
 def describe_what_if(program: OKRProgram, what_if: WhatIf) -> list[str]:
     """The change in words, with names from the base program, for the comparison table."""
-    resources = {resource.id: resource.name for resource in program.resources}
+    resources = {resource.id: resource for resource in program.resources}
     tasks = {task.id: task.name for task in program.tasks}
     projects = {project.id: project.code or project.name for project in program.projects}
     out = []
     for resource_id, units in sorted(what_if.add_capacity.items()):
-        out.append(f"{units:+d} ед. ресурса «{resources.get(resource_id, resource_id)}»")
+        resource, sign = resources.get(resource_id), "+" if units > 0 else "−"
+        said = said_amount(resource, abs(units)) if resource else f"{abs(units)} ед."
+        out.append(f"«{resource.name if resource else resource_id}»: {sign}{said}")
     for task_id, day in sorted(what_if.move_deadline.items()):
         out.append(f"срок «{tasks.get(task_id, task_id)}» — {day.strftime('%d.%m.%Y')}")
     for project_id in what_if.drop_projects:
@@ -434,9 +436,7 @@ def compare(program: OKRProgram, plans: list[PlanResult]) -> list[dict[str, obje
             "ok": verified,
             "claim": result.outcome.claim.value,
             "proofs": result.outcome.proofs if verified else 0,
-            "says": verdict(
-                result.outcome, program, published=verified, variant=on_terms_of_its_own(result)
-            ),
+            "says": verdict(result.outcome, program, published=verified, variant=on_terms_of_its_own(result)),
             "duplicate_of": result.metadata.get("duplicate_of"),
         }
         if what_if is not None or result.metadata.get("what_if") is not None:

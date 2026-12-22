@@ -35,7 +35,7 @@ from synaps_programplan.compiler import (
 from synaps_programplan.conflicts import started_overloads
 from synaps_programplan.evidence import fingerprint
 from synaps_programplan.levers import Adjustments, adjustments_of
-from synaps_programplan.model import Dependency, OKRProgram, ResourceKind, TaskStatus
+from synaps_programplan.model import Dependency, OKRProgram, TaskStatus
 from synaps_programplan.planner import SolveConfig, plan, plan_hash
 from synaps_programplan.result import (
     CauseKind,
@@ -46,7 +46,7 @@ from synaps_programplan.result import (
     PlanResult,
     TaskPlan,
 )
-from synaps_programplan.wording import LINK_WORDS, fte_share, joined, plural, reasons
+from synaps_programplan.wording import LINK_WORDS, fte_share, in_shares, joined, plural, reasons
 
 
 @dataclass(frozen=True)
@@ -689,7 +689,7 @@ def _reserve_cause(ctx: _Ctx, row: TaskPlan, key: str, day: int) -> _Cause:
     if kind == "named":
         resource = next(item for item in ctx.program.resources if item.id == ref)
         whose, rid, whole = f"у ресурса «{resource.name}»", ref, availability[ref][day]
-        amount = fte_share if resource.kind is ResourceKind.PERSON else str
+        amount = fte_share if in_shares(resource) else str
     else:
         skill = next((item.name for item in ctx.program.skills if item.id == ref), ref)
         members = ctx.compiled.skill_members[ref]

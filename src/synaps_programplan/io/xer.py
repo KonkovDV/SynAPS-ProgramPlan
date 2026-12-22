@@ -603,6 +603,7 @@ def _resources(
             code=row.get("rsrc_short_name") or name,
             name=name,
             capacity_units=units,
+            units_per_piece=FTE_UNITS if kind is ResourceKind.EQUIPMENT else None,
         )
         resources.append(resource)
         by_id[row["rsrc_id"]] = resource

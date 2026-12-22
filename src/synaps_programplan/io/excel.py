@@ -112,7 +112,7 @@ _SHEETS: dict[str, list[str]] = {
     "Articles": ["id", "configuration_id", "code", "name", "resource_id"],
     "Demands": ["task_id", "resource_id", "skill_id", "units"],
     "Dependencies": ["src_task_id", "dst_task_id", "type", "lag_wd", "max_lag_wd", "hard", "source"],
-    "Resources": ["id", "kind", "code", "name", "capacity_units", "skills", "org_unit"],
+    "Resources": ["id", "kind", "code", "name", "capacity_units", "units_per_piece", "skills", "org_unit"],
     "Skills": ["id", "code", "name"],
     "Exceptions": ["resource_id", "start", "end", "units_available", "reason"],
     "Risks": ["id", "name", "probability", "low", "mode", "high", "task_ids", "owner", "group"],
@@ -288,6 +288,7 @@ def read_excel(path: Path, *, provenance: Provenance | None = None) -> OKRProgra
                 code=_opt(row, "code") or _text(row, "id"),
                 name=_text(row, "name"),
                 capacity_units=_int(row, "capacity_units", default=1),
+                units_per_piece=_optional_int(row, "units_per_piece"),
                 skills=[part for part in (_opt(row, "skills") or "").split(";") if part],
                 org_unit=_opt(row, "org_unit"),
             )
@@ -441,6 +442,7 @@ def _rows(program: OKRProgram) -> dict[str, list[dict[str, Any]]]:
                 "code": r.code,
                 "name": r.name,
                 "capacity_units": r.capacity_units,
+                "units_per_piece": r.units_per_piece,
                 "skills": ";".join(r.skills),
                 "org_unit": r.org_unit,
             }
