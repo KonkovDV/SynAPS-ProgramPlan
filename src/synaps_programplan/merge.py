@@ -175,7 +175,7 @@ def _closures(
     if left_out:
         owners = len({row.resource_id for row in left_out})
         report.note(
-            f"по ключу --no-resource-calendars не перенесены дни, когда ресурсы недоступны: ресурсов {owners}, "
+            f"по ключу --no-resource-calendars не перенесены дни, когда ресурсы закрыты: ресурсов {owners}, "
             f"периодов {len(left_out)}. План может занять их в отпуске и в ремонте",
             code="RESOURCE_CALENDARS_SKIPPED",
             object_id="program",
