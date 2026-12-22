@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -44,3 +44,16 @@ def test_day_counter_roundtrip() -> None:
     counter = DayCounter(RU)
     ordinal = counter.ordinal_on_or_after(date(2026, 11, 4))  # holiday -> next working day
     assert counter.date_of(ordinal) == date(2026, 11, 5)
+
+
+@pytest.mark.parametrize("closed", [90, 800])
+def test_day_counter_comes_back_from_a_long_shutdown(closed: int) -> None:
+    """A plant closed for a season, or for longer than a year, has a working day after it."""
+    off = frozenset(date(2026, 6, 1) + timedelta(days=k) for k in range(closed))
+    counter = DayCounter(WorkCalendar(CalendarBase.SEVEN_DAY, extra_holidays=off))
+    before = counter.boundary_after(date(2026, 5, 31))
+    assert counter.date_of(before - 1) == date(2026, 5, 31)
+    reopened = date(2026, 6, 1) + timedelta(days=closed)
+    assert counter.date_of(before) == reopened
+    assert counter.ordinal_on_or_after(date(2026, 7, 1)) == counter.boundary_after(date(2026, 7, 1)) == before
+    assert counter.boundary_after(reopened) == before + 1

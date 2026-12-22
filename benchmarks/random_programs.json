@@ -1,0 +1,357 @@
+{
+ "what": "Случайные программы, на которых все части системы должны сойтись. Что сверяется — в начале scripts/check_random_programs.py и в docs/formal-model.md.",
+ "command": "python scripts/check_random_programs.py",
+ "kernel_commit": "d4837ab395170f786fae40791ceda9fc4c9b191d",
+ "groups": [
+  {
+   "name": "все возможности вперемешку",
+   "small": true,
+   "objective": "finish",
+   "force": {
+    "tasks": 3
+   },
+   "reserve": null,
+   "first_seed": 2000000,
+   "seeds": 300,
+   "counts": {
+    "infeasible": 60,
+    "optimal": 238,
+    "programs": 298,
+    "proven_by_both": 298,
+    "read_back": 238,
+    "reasons": 126,
+    "risk_gives_plan": 238,
+    "search_steps": 126212,
+    "searched": 298
+   },
+   "first": {
+    "infeasible": 1,
+    "optimal": 9,
+    "programs": 10,
+    "proven_by_both": 10,
+    "read_back": 9,
+    "reasons": 3,
+    "risk_gives_plan": 9,
+    "search_steps": 1681,
+    "searched": 10
+   }
+  },
+  {
+   "name": "четыре работы",
+   "small": true,
+   "objective": "finish",
+   "force": {
+    "tasks": 4
+   },
+   "reserve": null,
+   "first_seed": 2010000,
+   "seeds": 50,
+   "counts": {
+    "infeasible": 13,
+    "optimal": 37,
+    "programs": 50,
+    "proven_by_both": 50,
+    "read_back": 37,
+    "reasons": 23,
+    "risk_gives_plan": 37,
+    "search_steps": 75208,
+    "searched": 50
+   },
+   "first": {
+    "infeasible": 3,
+    "optimal": 7,
+    "programs": 10,
+    "proven_by_both": 10,
+    "read_back": 7,
+    "reasons": 7,
+    "risk_gives_plan": 7,
+    "search_steps": 26244,
+    "searched": 10
+   }
+  },
+  {
+   "name": "вехи",
+   "small": true,
+   "objective": "due",
+   "force": {
+    "tasks": 4,
+    "events": true
+   },
+   "reserve": null,
+   "first_seed": 2020000,
+   "seeds": 150,
+   "counts": {
+    "infeasible": 27,
+    "optimal": 122,
+    "programs": 149,
+    "proven_by_both": 149,
+    "read_back": 122,
+    "reasons": 87,
+    "risk_gives_plan": 122,
+    "search_steps": 116382,
+    "searched": 149
+   },
+   "first": {
+    "infeasible": 2,
+    "optimal": 8,
+    "programs": 10,
+    "proven_by_both": 10,
+    "read_back": 8,
+    "reasons": 4,
+    "risk_gives_plan": 8,
+    "search_steps": 24629,
+    "searched": 10
+   }
+  },
+  {
+   "name": "переналадка стенда",
+   "small": true,
+   "objective": "finish",
+   "force": {
+    "tasks": 4,
+    "changeover": true
+   },
+   "reserve": null,
+   "first_seed": 2030000,
+   "seeds": 100,
+   "counts": {
+    "infeasible": 34,
+    "optimal": 65,
+    "programs": 99,
+    "proven_by_both": 99,
+    "read_back": 65,
+    "reasons": 47,
+    "risk_gives_plan": 65,
+    "search_steps": 200472,
+    "searched": 99
+   },
+   "first": {
+    "infeasible": 3,
+    "optimal": 7,
+    "programs": 10,
+    "proven_by_both": 10,
+    "read_back": 7,
+    "reasons": 5,
+    "risk_gives_plan": 7,
+    "search_steps": 3086,
+    "searched": 10
+   }
+  },
+  {
+   "name": "режимы",
+   "small": true,
+   "objective": "finish",
+   "force": {
+    "tasks": 4,
+    "modes": true
+   },
+   "reserve": null,
+   "first_seed": 2040000,
+   "seeds": 100,
+   "counts": {
+    "infeasible": 21,
+    "optimal": 79,
+    "programs": 100,
+    "proven_by_both": 100,
+    "read_back": 79,
+    "reasons": 131,
+    "risk_gives_plan": 79,
+    "search_steps": 544506,
+    "searched": 99,
+    "too_many_plans": 1
+   },
+   "first": {
+    "optimal": 10,
+    "programs": 10,
+    "proven_by_both": 10,
+    "read_back": 10,
+    "reasons": 15,
+    "risk_gives_plan": 10,
+    "search_steps": 23118,
+    "searched": 10
+   }
+  },
+  {
+   "name": "утверждённые даты",
+   "small": true,
+   "objective": "stability",
+   "force": {
+    "tasks": 4,
+    "refs": true
+   },
+   "reserve": null,
+   "first_seed": 2050000,
+   "seeds": 300,
+   "counts": {
+    "infeasible": 79,
+    "optimal": 220,
+    "programs": 299,
+    "proven_by_both": 299,
+    "read_back": 220,
+    "risk_gives_plan": 220,
+    "search_steps": 264533,
+    "searched": 299
+   },
+   "first": {
+    "optimal": 10,
+    "programs": 10,
+    "proven_by_both": 10,
+    "read_back": 10,
+    "risk_gives_plan": 10,
+    "search_steps": 5846,
+    "searched": 10
+   }
+  },
+  {
+   "name": "все возможности вперемешку",
+   "small": false,
+   "objective": "finish",
+   "force": {},
+   "reserve": null,
+   "first_seed": 2100000,
+   "seeds": 250,
+   "counts": {
+    "infeasible": 39,
+    "optimal": 207,
+    "programs": 246,
+    "proven_by_both": 246,
+    "read_back": 207,
+    "reasons": 256,
+    "risk_gives_plan": 207
+   },
+   "first": {
+    "infeasible": 1,
+    "optimal": 8,
+    "programs": 9,
+    "proven_by_both": 9,
+    "read_back": 8,
+    "reasons": 6,
+    "risk_gives_plan": 8
+   }
+  },
+  {
+   "name": "вехи и режимы",
+   "small": false,
+   "objective": "due",
+   "force": {
+    "events": true,
+    "modes": true
+   },
+   "reserve": null,
+   "first_seed": 2110000,
+   "seeds": 150,
+   "counts": {
+    "infeasible": 20,
+    "optimal": 127,
+    "programs": 147,
+    "proven_by_both": 147,
+    "read_back": 127,
+    "reasons": 280,
+    "risk_gives_plan": 127
+   },
+   "first": {
+    "infeasible": 2,
+    "optimal": 8,
+    "programs": 10,
+    "proven_by_both": 10,
+    "read_back": 8,
+    "reasons": 19,
+    "risk_gives_plan": 8
+   }
+  },
+  {
+   "name": "переналадка стенда",
+   "small": false,
+   "objective": "finish",
+   "force": {
+    "changeover": true
+   },
+   "reserve": null,
+   "first_seed": 2120000,
+   "seeds": 150,
+   "counts": {
+    "infeasible": 22,
+    "optimal": 127,
+    "programs": 149,
+    "proven_by_both": 149,
+    "read_back": 127,
+    "reasons": 170,
+    "risk_gives_plan": 127
+   },
+   "first": {
+    "infeasible": 3,
+    "optimal": 7,
+    "programs": 10,
+    "proven_by_both": 10,
+    "read_back": 7,
+    "reasons": 13,
+    "risk_gives_plan": 7
+   }
+  },
+  {
+   "name": "утверждённые даты и режимы",
+   "small": false,
+   "objective": "stability",
+   "force": {
+    "refs": true,
+    "modes": true
+   },
+   "reserve": null,
+   "first_seed": 2130000,
+   "seeds": 150,
+   "counts": {
+    "infeasible": 16,
+    "optimal": 133,
+    "programs": 149,
+    "proven_by_both": 149,
+    "read_back": 133,
+    "risk_gives_plan": 133
+   },
+   "first": {
+    "optimal": 10,
+    "programs": 10,
+    "proven_by_both": 10,
+    "read_back": 10,
+    "risk_gives_plan": 10
+   }
+  },
+  {
+   "name": "резерв ресурсов",
+   "small": false,
+   "objective": "finish",
+   "force": {},
+   "reserve": 0.8,
+   "first_seed": 2140000,
+   "seeds": 150,
+   "counts": {
+    "infeasible": 16,
+    "optimal": 133,
+    "programs": 149,
+    "proven_by_both": 149,
+    "read_back": 133,
+    "risk_gives_plan": 133
+   },
+   "first": {
+    "infeasible": 2,
+    "optimal": 8,
+    "programs": 10,
+    "proven_by_both": 10,
+    "read_back": 8,
+    "risk_gives_plan": 8
+   }
+  }
+ ],
+ "total": {
+  "infeasible": 347,
+  "optimal": 1488,
+  "programs": 1835,
+  "proven_by_both": 1835,
+  "read_back": 1488,
+  "reasons": 1120,
+  "risk_gives_plan": 1488,
+  "search_steps": 1327313,
+  "searched": 994,
+  "too_many_plans": 1
+ },
+ "disagreements": []
+}

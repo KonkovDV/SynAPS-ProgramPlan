@@ -6,7 +6,7 @@ the milestone. A delivery is an event after it. Taken for the other kind, one co
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -20,6 +20,7 @@ from synaps_programplan import explanations
 from synaps_programplan.checker import check_plan
 from synaps_programplan.conflicts import ConflictKind, analyze
 from synaps_programplan.dcma import CRITICAL_DELAY_WD, Verdict, assess
+from synaps_programplan.disrupt import roll_forward
 from synaps_programplan.edits import apply_moves, check_moves
 from synaps_programplan.io.excel import read_excel, write_excel
 from synaps_programplan.io.mspdi import read_mspdi
@@ -335,3 +336,21 @@ def test_a_source_plan_may_date_a_milestone_by_the_evening_before() -> None:
         prog = program(tasks, [dep("x", "m", "SS", max_lag_wd=0)])
         assert bool(_broken(prog)) is broken, on
         assert solved(prog).task("m").start == day(2)
+
+
+def test_it_is_ahead_on_its_own_day_and_past_on_the_next() -> None:
+    """The status date is a morning too: what this morning brings is still to come."""
+    hours = {"planned_start": day(0), "planned_finish": day(1), "ends_at": datetime(2026, 10, 6, 11)}
+    tasks = [task("x", 2, **hours), morning("m"), task("y", 3), task("end", 0)]
+    prog = program(tasks, [dep("x", "m"), dep("m", "y"), dep("y", "end")])
+    result = solved(prog)
+    for index, status, left in ((2, TaskStatus.PLANNED, None), (3, TaskStatus.DONE, 2)):
+        later = roll_forward(prog, result, day(index))
+        rows = {row.id: row for row in later.tasks}
+        assert (rows["m"].status, rows["y"].remaining_wd) == (status, left)
+        assert (rows["x"].status, rows["x"].ends_at) == (TaskStatus.DONE, None)
+        assert _broken(later) == []
+        again = solved(later)
+        assert {row.task_id: row.finish for row in again.tasks} == {
+            row.task_id: row.finish for row in result.tasks
+        }

@@ -222,37 +222,48 @@ class WorkdayAxis:
         return self.finish_date(boundary, boundary)
 
 
+_ORIGIN = date(2000, 1, 3)
+
+
+@lru_cache(maxsize=4096)
+def _workdays_of(calendar: WorkCalendar, year: int) -> tuple[date, ...]:
+    """The working days of a year. Kept: every check of a plan counts days by a counter of its own."""
+    return tuple(calendar.workdays(max(date(year, 1, 1), _ORIGIN), date(year, 12, 31)))
+
+
 @dataclass
 class DayCounter:
     """Working-day ordinals on an arbitrary date range (used by the checker)."""
 
     calendar: WorkCalendar
-    _cache: dict[date, int] = field(default_factory=dict)
-    _origin: date = date(2000, 1, 3)
-    _days: list[date] = field(default_factory=list)
+    # Working days from the origin to the start of each year, from the year of the origin on.
+    _before: list[int] = field(default_factory=lambda: [0])
 
-    def _extend_to(self, day: date) -> None:
-        if day < self._origin:
-            raise ValueError(f"dates before {self._origin} are not supported")
-        cursor = self._days[-1] + timedelta(days=1) if self._days else self._origin
-        while cursor <= day:
-            if self.calendar.is_workday(cursor):
-                self._days.append(cursor)
-            cursor += timedelta(days=1)
+    def _year(self, year: int) -> tuple[int, tuple[date, ...]]:
+        """How many working days are before the year, and the days of it."""
+        while len(self._before) <= year - _ORIGIN.year:
+            last = _workdays_of(self.calendar, _ORIGIN.year + len(self._before) - 1)
+            self._before.append(self._before[-1] + len(last))
+        return self._before[year - _ORIGIN.year], _workdays_of(self.calendar, year)
+
+    def _on(self, day: date) -> tuple[int, tuple[date, ...]]:
+        if day < _ORIGIN:
+            raise ValueError(f"dates before {_ORIGIN} are not supported")
+        return self._year(day.year)
 
     def ordinal_on_or_after(self, day: date) -> int:
-        self._extend_to(day + timedelta(days=14))
-        return bisect_left(self._days, day)
+        before, days = self._on(day)
+        return before + bisect_left(days, day)
 
     def boundary_after(self, day: date) -> int:
-        self._extend_to(day + timedelta(days=14))
-        return bisect_right(self._days, day)
+        before, days = self._on(day)
+        return before + bisect_right(days, day)
 
     def date_of(self, ordinal: int) -> date:
-        while len(self._days) <= ordinal:
-            last = self._days[-1] if self._days else self._origin
-            self._extend_to(last + timedelta(days=60))
-        return self._days[ordinal]
+        while self._before[-1] <= ordinal:
+            self._year(_ORIGIN.year + len(self._before))
+        before, days = self._year(_ORIGIN.year + bisect_right(self._before, ordinal) - 1)
+        return days[ordinal - before]
 
     def is_workday(self, day: date) -> bool:
         return self.calendar.is_workday(day)
@@ -260,7 +271,7 @@ class DayCounter:
     @property
     def origin(self) -> date:
         """First date the counter can number."""
-        return self._origin
+        return _ORIGIN
 
 
 def reference_anchor(counter: DayCounter, start: date, finish: date, closes_day: bool) -> int:

@@ -57,9 +57,15 @@ def roll_forward(
     tasks = []
     for task in program.tasks:
         row = rows[task.id]
-        update: dict[str, object] = {"planned_start": row.start, "planned_finish": row.finish}
+        # The plan has whole days: the hours of the source plan go with its dates.
+        update: dict[str, object] = {
+            "planned_start": row.start,
+            "planned_finish": row.finish,
+            "starts_at": None,
+            "ends_at": None,
+        }
         if task.status is not TaskStatus.DONE:
-            if row.finish < status_date or (row.is_milestone and row.finish < status_date):
+            if row.finish < status_date:
                 update.update(
                     status=TaskStatus.DONE,
                     actual_start=row.start,
