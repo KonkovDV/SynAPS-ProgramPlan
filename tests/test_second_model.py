@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from ortools.sat.python import cp_model
 from pydantic import ValidationError
 from scripts.random_programs import random_program
 from synaps.model import ScheduleResult, SolverStatus
@@ -39,6 +40,64 @@ def test_it_stays_independent_of_the_compiler_and_the_kernel() -> None:
         "synaps_programplan.model",
         "synaps_programplan.result",
     }
+
+
+# ---------- why there are two ----------
+
+
+def _four_jobs() -> cp_model.CpModel:
+    """b starts when a ends, c ends two days later at the earliest, d follows c: when is d done?
+
+    Each job is done in one of two ways: its days, the units of one person (8 a day) and whether it
+    needs the stand or a room. Both rooms are closed on days 10-14, and b starts on day 10 or later.
+    """
+    jobs = {
+        "a": ((2, 3, []), (4, 0, ["stand"])),
+        "b": ((1, 8, ["stand"]), (3, 0, ["room"])),
+        "c": ((3, 6, []), (5, 0, ["room"])),
+        "d": ((1, 0, []), (3, 8, [])),
+    }
+    m = cp_model.CpModel()
+    closed = m.new_fixed_size_interval_var(10, 5, "closed")
+    use: dict[str, list[tuple[Any, int]]] = {"person": [], "stand": [], "room": [(closed, 2)]}
+    start, end = {}, {}
+    for name, ways in jobs.items():
+        first = 10 if name == "b" else 0
+        start[name], end[name] = m.new_int_var(first, 25, name), m.new_int_var(first, 25, name)
+        chosen = [m.new_bool_var(f"{name}{k}") for k in range(len(ways))]
+        m.add_exactly_one(chosen)
+        for (days, units, places), way in zip(ways, chosen, strict=True):
+            m.add(end[name] == start[name] + days).only_enforce_if(way)
+            span = m.new_optional_interval_var(start[name], days, end[name], way, name)
+            for what, most in [("person", units), *((place, 1) for place in places)]:
+                if most:
+                    use[what].append((span, most))
+    m.add(start["b"] == end["a"])
+    m.add(end["c"] >= start["b"] + 2)
+    m.add(start["d"] >= end["c"])
+    for what, most in (("person", 8), ("stand", 1), ("room", 2)):
+        m.add_cumulative([span for span, _units in use[what]], [units for _span, units in use[what]], most)
+    done = m.new_int_var(0, 100, "done")
+    m.add(done >= end["d"])
+    m.minimize(done)
+    return m
+
+
+def test_the_pinned_solver_calls_a_worse_answer_the_best() -> None:
+    """One proof of CP-SAT can be wrong, so a verdict says how many of two different models gave it.
+
+    On paper: a on days 8-9, b on 10, c on 11-13, d on 14, the first way each; d is done when day 14
+    ends, at 15. The solver proves 17. When a new version gives 15, LIMITS.md names a mistake that is
+    no longer there.
+    """
+    answers = []
+    for presolve in (True, False):
+        solver = cp_model.CpSolver()
+        solver.parameters.num_workers = 1
+        solver.parameters.cp_model_presolve = presolve
+        assert solver.solve(_four_jobs()) == cp_model.OPTIMAL
+        answers.append(solver.objective_value)
+    assert answers == [17, 15]
 
 
 # ---------- the two models on the same programs ----------

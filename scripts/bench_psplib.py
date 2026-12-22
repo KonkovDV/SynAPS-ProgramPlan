@@ -5,9 +5,11 @@ Usage:
     python scripts/bench_psplib.py DIR_WITH_SCH --ref optimum.csv [--time-limit 10]
 
 For every instance the planner runs the normal pipeline (compile -> CP-SAT ->
-kernel check -> independent domain check) and reports the makespan, the
-verdict, the resource-free critical-path lower bound and - when a reference
-table is given - the gap to the published optimum or best known plan. A best
+second model -> kernel check -> independent domain check) and reports the
+makespan, the verdict and how many of the two models proved it, the
+resource-free critical-path lower bound and - when a reference table is given -
+the gap to the published optimum or best known plan. ``--jobs`` instances run at
+once: the verdicts and the makespans stay the same, the seconds grow. A best
 known plan that is not proven optimal is an upper bound: a verdict ``OPTIMAL``
 longer than it is a false claim, a plan shorter than it is counted, not failed.
 
@@ -27,6 +29,7 @@ import re
 import statistics
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -57,9 +60,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--time-limit", type=int, default=10)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--jobs", type=int, default=1, help="instances at once")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
-    logging.getLogger("synaps").setLevel(logging.WARNING)
     files = sorted(
         (p for p in args.directory.iterdir() if p.suffix.lower() in {".sm", ".sch"}),
         key=lambda p: [int(x) if x.isdigit() else x for x in _split(p.stem.lower())],
@@ -72,9 +75,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.ref:
         reference = read_max_reference(args.ref)
     config = SolveConfig(solver="cpsat", time_limit_s=args.time_limit, seed=args.seed, objective="finish")
-    rows = [_run(path, config, reference.get(path.stem.lower())) for path in files]
+    known = [reference.get(path.stem.lower()) for path in files]
+    with ProcessPoolExecutor(args.jobs) as pool:
+        rows = list(pool.map(_run, files, [config] * len(files), known))
     summary = _summary(rows)
-    summary.update({"time_limit_s": args.time_limit, "seed": args.seed})
+    summary.update({"time_limit_s": args.time_limit, "seed": args.seed, "jobs": args.jobs})
     payload = {
         "measured_on": date.today().isoformat(),
         "kernel_commit": installed_kernel_commit(),
@@ -88,6 +93,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run(path: Path, config: SolveConfig, ref: Reference | None) -> dict[str, Any]:
+    logging.getLogger("synaps").setLevel(logging.WARNING)
     started = time.perf_counter()
     row: dict[str, Any] = {"instance": path.stem}
     if ref is not None:
@@ -100,7 +106,7 @@ def _run(path: Path, config: SolveConfig, ref: Reference | None) -> dict[str, An
         return _judge(row, ref)
     result = plan(program, config)
     row["seconds"] = round(time.perf_counter() - started, 2)
-    row.update(claim=result.outcome.claim.value, ok=result.outcome.ok)
+    row.update(claim=result.outcome.claim.value, ok=result.outcome.ok, proofs=result.outcome.proofs)
     if result.outcome.ok:
         makespan = result.task(_sink(program)).end_index
         bound = _cpm_bound(program)
@@ -156,6 +162,7 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "instances": len(rows),
         "accepted": len(accepted),
         "optimal_claims": sum(r["claim"] == "OPTIMAL" for r in rows),
+        "proven_by_both": sum(r.get("proofs") == 2 for r in rows),
         "infeasible_claims": sum(r["claim"] == "INFEASIBLE" for r in rows),
         "reference_infeasible": len(infeasible_ref),
         "infeasible_proven": sum(r["claim"] == "INFEASIBLE" for r in infeasible_ref),
