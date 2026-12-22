@@ -220,6 +220,7 @@ def read_xer(
     recounted: dict[tuple[str, str], tuple[SourceCalendar, list[str]]] = {}
     used_calendars: dict[str, Counter[str]] = defaultdict(Counter)
     own_calendars: dict[str, dict[str, SourceCalendar]] = defaultdict(dict)
+    resumes: dict[str, dict[str, date]] = defaultdict(dict)
     tasks_by_project: dict[str, list[Task]] = defaultdict(list)
     for row in tables["TASK"]:
         if row["task_id"] not in task_ids:
@@ -234,6 +235,8 @@ def read_xer(
         elif calendar is not None:
             own_calendars[proj][task_id] = calendar
         task = _task(row, task_id, code, hpd, known_wbs, own, calendar, report, rules[proj])
+        if task.status is TaskStatus.IN_PROGRESS and (resume := _date(row.get("resume_date"))) is not None:
+            resumes[proj][task_id] = resume
         if calendar is not None and task.duration_wd and not calendar.is_five_days(hpd * 60):
             recounted.setdefault((code, calendar.name), (calendar, []))[1].append(task_id)
         task_clock[row["task_id"]] = (calendar, hpd * 60)
@@ -333,6 +336,7 @@ def read_xer(
                 resource_calendars={rid: resource_calendars[rid] for rid in used & resource_calendars.keys()},
                 fewer_units={rid: fewer_units[rid] for rid in used & fewer_units.keys()},
                 task_calendars={key: own for key, own in own_calendars[proj].items() if own is not calendar},
+                resumes=resumes[proj],
             )
         )
     report.note(
@@ -380,10 +384,8 @@ def _calendars(
         calendar = SourceCalendar(row.get("clndr_name") or clndr_id)
         base_of[clndr_id] = row.get("base_clndr_id", "")
         found[clndr_id] = calendar
-        # Without the days themselves only their number and length are known.
-        day = hours[clndr_id]
-        days = min(7, max(1, round(_float(row.get("week_hr_cnt"), 5 * day, field="week_hr_cnt") / day)))
-        calendar.week = tuple(day * 60 if k < days else 0.0 for k in range(7))
+        # Primavera takes a calendar without days for one from Monday to Friday.
+        calendar.week = tuple(hours[clndr_id] * 60 if k < 5 else 0.0 for k in range(7))
         if not row.get("clndr_data"):
             continue
         try:

@@ -82,6 +82,7 @@ class TaskRow:
     finish: date | None = None
     actual_start: date | None = None
     actual_finish: date | None = None
+    resume: date | None = None
     baseline_start: date | None = None
     baseline_finish: date | None = None
     deadline: date | None = None
@@ -157,6 +158,7 @@ class _Mapping:
         self.tasks: dict[str, Task] = {}
         self.task_calendars: dict[str, SourceCalendar] = {}
         self.rules: list[DateRule] = []
+        self.resumes: dict[str, date] = {}
         self.links: dict[tuple[str, str, DependencyType, int], Dependency] = {}
         self.into: dict[str, list[Dependency]] = defaultdict(list)
         self.out_of: dict[str, list[Dependency]] = defaultdict(list)
@@ -196,6 +198,7 @@ class _Mapping:
             fewer_units=self.fewer_units,
             task_calendars=self.task_calendars,
             rules=self.rules,
+            resumes=self.resumes,
         )
 
     # ---------- tasks ----------
@@ -267,6 +270,8 @@ class _Mapping:
                 recounted.setdefault(calendar.name, (calendar, []))[1].append(task_id)
             if row.calendar is not None and row.calendar is not self.plan.calendar:
                 self.task_calendars[task_id] = row.calendar
+            if task.status is TaskStatus.IN_PROGRESS and row.resume is not None:
+                self.resumes[task_id] = row.resume
             if task.status is TaskStatus.PLANNED:
                 if row.manual:
                     manual.append(task_id)

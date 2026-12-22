@@ -50,6 +50,8 @@ class ImportedProject:
     # By task id: the calendar of a task that has one of its own.
     task_calendars: dict[str, SourceCalendar] = field(default_factory=dict)
     rules: list[DateRule] = field(default_factory=list)
+    # By the id of work under way: the day the source plan goes on with it.
+    resumes: dict[str, date] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

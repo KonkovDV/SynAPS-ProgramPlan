@@ -416,7 +416,7 @@ def compare(program: OKRProgram, plans: list[PlanResult]) -> list[dict[str, obje
             "ok": verified,
             "claim": result.outcome.claim.value,
             "proofs": result.outcome.proofs if verified else 0,
-            "says": verdict(result.outcome, published=verified),
+            "says": verdict(result.outcome, program, published=verified),
             "duplicate_of": result.metadata.get("duplicate_of"),
         }
         if what_if is not None or result.metadata.get("what_if") is not None:

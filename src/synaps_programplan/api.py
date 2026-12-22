@@ -66,6 +66,7 @@ from synaps_programplan.quality import quality_report
 from synaps_programplan.result import PlanResult, Severity
 from synaps_programplan.signing import seal
 from synaps_programplan.versions import CLAIM_LEVEL, ISO16290_TRL, NAME, SYNAPS_COMMIT, VERSION
+from synaps_programplan.wording import verdict
 
 # No /docs, /redoc or /openapi.json: those pages load unpinned scripts from a
 # CDN, and a caller of this service needs neither them nor the schema.
@@ -474,7 +475,8 @@ def solve_program(body: bytes) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     payload = seal(result).model_dump(mode="json")
     if not result.outcome.ok:
-        raise HTTPException(status_code=409, detail={"accepted": False, "result": payload})
+        refusal = {"accepted": False, "says": verdict(result.outcome, program), "result": payload}
+        raise HTTPException(status_code=409, detail=refusal)
     rejected = attestation_error(program, result)
     if rejected:
         raise HTTPException(status_code=409, detail={"accepted": False, "detail": rejected})

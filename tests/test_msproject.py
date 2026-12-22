@@ -98,7 +98,7 @@ def _rich() -> str:
         ),
         task(6, 2, "2026-11-06", "2026-11-10", 24),
         task(7, 2, "2026-11-06", "2027-01-31", 400, Name="Подэтап", ConstraintType=3),
-        task(8, 3, "2026-10-12", "2026-11-13", 80, **STARTED),
+        task(8, 3, "2026-10-12", "2026-11-13", 80, Resume="2026-11-09T09:00:00", **STARTED),
         task(9, 3, "2026-10-05", "2026-10-09", 40, **DONE),
         *(
             task(uid, 3, A, B, 40, ConstraintType=kind, ConstraintDate=f"{B}T09:00:00")
@@ -143,6 +143,7 @@ def test_both_readers_give_the_same_project(tmp_path: Path) -> None:
         bare = [item.model_copy(update={"domain_attributes": {}}) for item in imported.tasks]
         found.append((dataclasses.replace(imported, tasks=bare), report.losses))
     assert found[0] == found[1]
+    assert found[0][0].resumes == {"okr.8": date(2026, 11, 9)}
     assert {loss.code for loss in found[0][1]} == {
         *("MATERIAL_RESOURCE", "ASSIGNMENT_CLAMPED", "SUMMARY_ASSIGNMENT", "UNITS_ROUNDED"),
         *("ASSIGNMENT_SHORTER", "CONSTRAINT_UNSUPPORTED", "INACTIVE_TASK", "EXTERNAL_TASK"),
@@ -153,9 +154,6 @@ def test_both_readers_give_the_same_project(tmp_path: Path) -> None:
 
 
 def test_a_day_is_open_where_mpxj_says_so(tmp_path: Path) -> None:
-    from java.time import LocalDate
-    from org.mpxj.reader import UniversalProjectReader
-
     every = {"Period": 1, "Occurrences": 9}
     summer = (
         "<WorkWeeks><WorkWeek><TimePeriod><FromDate>2028-07-03T00:00:00</FromDate>"
@@ -194,10 +192,15 @@ def test_a_day_is_open_where_mpxj_says_so(tmp_path: Path) -> None:
     resources = [resource(uid, f"Р{uid}", 1, uid) for uid in range(1, 6)]
     path = tmp_path / "calendars.xml"
     path.write_text(project_file([task(1, 1, A, B, 40)], resources, [], files), encoding="utf-8")
-    theirs = {str(item.getName()): item for item in UniversalProjectReader().read(str(path)).getCalendars()}
     span = date(2026, 12, 1), date(2028, 8, 31)
-    for reader in (read_mspdi, read_mpp):
-        for own in reader(path, code="okr").resource_calendars.values():
+    found = [reader(path, code="okr") for reader in (read_mspdi, read_mpp)]
+
+    from java.time import LocalDate  # MPXJ has read a file, so Java runs
+    from org.mpxj.reader import UniversalProjectReader
+
+    theirs = {str(item.getName()): item for item in UniversalProjectReader().read(str(path)).getCalendars()}
+    for imported in found:
+        for own in imported.resource_calendars.values():
             special, usual = own.days(*span), own.usual
             wrong = [
                 day
@@ -205,7 +208,7 @@ def test_a_day_is_open_where_mpxj_says_so(tmp_path: Path) -> None:
                 if ((special[day].minutes if day in special else usual[day.weekday()]) > 0)
                 != bool(theirs[own.name].isWorkingDate(LocalDate.of(day.year, day.month, day.day)))
             ]
-            assert not wrong, (reader.__name__, own.name, wrong[:5])
+            assert not wrong, (own.name, wrong[:5])
 
 
 # ---------- links ----------

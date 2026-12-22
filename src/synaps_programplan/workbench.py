@@ -499,7 +499,7 @@ def create_app(bench: Workbench) -> FastAPI:
             "scenario": scenario_id,
             "ok": result.outcome.ok,
             "claim": result.outcome.claim.value,
-            "says": verdict(result.outcome, published=error is None),
+            "says": verdict(result.outcome, bench.program, published=error is None),
             "detail": result.outcome.detail,
             "mode": replan.get("mode", body.mode),
             "requested_mode": body.mode,

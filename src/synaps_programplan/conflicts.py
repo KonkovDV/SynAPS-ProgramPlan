@@ -4,6 +4,8 @@ Works on the source plan exactly as imported (planned / baseline dates):
 
 * overloads of people, skill pools, stands and labs (exact daily profile);
 * contention: overloads that involve two or more OKR projects;
+* overloads by work already started: it goes on from the status date without
+  a break, so one such day means that no plan is possible;
 * broken links: source dates that violate a dependency (typical after merging
   independent project files and adding cross-project links);
 * deadline risk: CPM with all relation types and lags, no resources - negative
@@ -20,20 +22,34 @@ from enum import StrEnum
 
 from synaps_programplan.calendar import DayCounter, WorkdayAxis, started_work_left
 from synaps_programplan.capacity import Load, overloads
-from synaps_programplan.compiler import daily_availability, program_calendar
+from synaps_programplan.compiler import (
+    booking_table,
+    daily_availability,
+    overfilled_by_started_work,
+    program_calendar,
+)
 from synaps_programplan.cpm import cpm
 from synaps_programplan.model import (
     DependencyType,
     OKRProgram,
-    ResourceKind,
     Task,
     TaskStatus,
 )
 from synaps_programplan.quality import QualityIssue, quality_issues
-from synaps_programplan.wording import LINK_WORDS, Names, fte_share, joined, plural
+from synaps_programplan.wording import (
+    LINK_WORDS,
+    Names,
+    joined,
+    plural,
+    resource_load,
+    said_range,
+    skill_load,
+    started_overload,
+)
 
 
 class ConflictKind(StrEnum):
+    STARTED_OVERLOAD = "STARTED_OVERLOAD"
     OVERLOAD = "OVERLOAD"
     SHARED_CONTENTION = "SHARED_CONTENTION"
     SKILL_POOL_OVERLOAD = "SKILL_POOL_OVERLOAD"
@@ -106,7 +122,7 @@ def analyze(program: OKRProgram) -> Analysis:
     calendar = program_calendar(program)
     axis = WorkdayAxis.build(calendar, program.program.planning_start, program.program.horizon_end)
     positions = source_positions(program, axis)
-    conflicts: list[Conflict] = []
+    conflicts = started_overloads(program)
     conflicts.extend(_overloads(program, axis, positions))
     conflicts.extend(_broken_links(program, axis, positions))
     risk_conflicts, cpm_finish, critical, risk = _deadline_risk(program, axis, conflicts)
@@ -118,6 +134,47 @@ def analyze(program: OKRProgram) -> Analysis:
         critical_tasks=critical,
         milestone_risk=risk,
     )
+
+
+def started_overloads(program: OKRProgram) -> list[Conflict]:
+    """The days on which the work under way alone takes more of a resource than there is.
+
+    Its start is a fact and it is not interrupted, so no plan can move it out of the way.
+    """
+    tasks = {task.id: task for task in program.tasks}
+    left = {task_id: rest for task_id, (_, rest) in _started_spans(program, tasks).items()}
+    if not left:
+        return []
+    calendar, planning = program_calendar(program), program.program
+    axis = WorkdayAxis.build(calendar, planning.planning_start, planning.horizon_end)
+    counter = DayCounter(calendar)
+    base = counter.ordinal_on_or_after(planning.planning_start)
+    table = booking_table(program, {}, daily_availability(program, axis, counter, base))
+    names = Names(program)
+    return [
+        Conflict(
+            kind=ConflictKind.STARTED_OVERLOAD,
+            message=started_overload(
+                names,
+                key,
+                over.peak_units,
+                over.available,
+                axis.start_date(over.start),
+                axis.finish_date(over.start, over.end),
+                over.end - over.start,
+                list(over.refs),
+            )
+            + ", поэтому план не строится",
+            tasks=list(over.refs),
+            projects=sorted({tasks[ref].project_id for ref in over.refs}),
+            resource_id=key.removeprefix("res:"),
+            start=axis.start_date(over.start),
+            end=axis.finish_date(over.start, over.end),
+            peak_units=over.peak_units,
+            available_units=over.available,
+        )
+        for key, over in overfilled_by_started_work(tasks, left, table)
+    ]
 
 
 def _overloads(
@@ -138,24 +195,17 @@ def _overloads(
                 skill_loads[demand.skill_id].append(row)
     out: list[Conflict] = []
     names = Names(program)
-    resources = {resource.id: resource for resource in program.resources}
     for resource_id, rows in loads.items():
         for excess in overloads(rows, availability[resource_id], 0):
             projects = sorted({tasks[ref].project_id for ref in excess.refs})
             shared = len(projects) > 1
             kind = ConflictKind.SHARED_CONTENTION if shared else ConflictKind.OVERLOAD
-            if resources[resource_id].kind is ResourceKind.PERSON:
-                load = f"загрузка {fte_share(excess.peak_units)} при доступных {fte_share(excess.available)}"
-            else:
-                load = f"занято {excess.peak_units} при ёмкости {excess.available}"
+            load = resource_load(names, resource_id, excess.peak_units, excess.available)
             contest = f"; конкурируют {joined([names.project(p) for p in projects])}" if shared else ""
             out.append(
                 Conflict(
                     kind=kind,
-                    message=(
-                        f"{names.resource(resource_id)}: {load} "
-                        f"({_span(axis, excess.start, excess.end)}){contest}"
-                    ),
+                    message=f"{load} ({_span(axis, excess.start, excess.end)}){contest}",
                     tasks=list(excess.refs),
                     projects=projects,
                     resource_id=resource_id,
@@ -174,8 +224,7 @@ def _overloads(
                 Conflict(
                     kind=ConflictKind.SKILL_POOL_OVERLOAD,
                     message=(
-                        f"Компетенция {names.skill(skill_id)}: спрос {fte_share(excess.peak_units)} ставки "
-                        f"при доступных {fte_share(excess.available)} "
+                        f"{skill_load(names, skill_id, excess.peak_units, excess.available)} "
                         f"({_span(axis, excess.start, excess.end)})"
                     ),
                     tasks=list(excess.refs),
@@ -199,8 +248,7 @@ def _default_mode(task: Task) -> str | None:
 
 
 def _span(axis: WorkdayAxis, start: int, end: int) -> str:
-    first, last = axis.start_date(start), axis.finish_date(start, end)
-    days = f"{first:%d.%m.%Y}" if first == last else f"{first:%d.%m.%Y}–{last:%d.%m.%Y}"
+    days = said_range(axis.start_date(start), axis.finish_date(start, end))
     return f"{days}, {end - start}\u00a0р.д."  # no line break between the number and the unit
 
 

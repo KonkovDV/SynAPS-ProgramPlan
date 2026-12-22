@@ -132,6 +132,7 @@ def _task(node: Any, props: Any, calendars: dict[str, SourceCalendar]) -> TaskRo
         finish=_date(node.getFinish()),
         actual_start=_date(node.getActualStart()),
         actual_finish=_date(node.getActualFinish()),
+        resume=_date(node.getResume()),
         baseline_start=_date(node.getBaselineStart()),
         baseline_finish=_date(node.getBaselineFinish()),
         deadline=_date(node.getDeadline()),

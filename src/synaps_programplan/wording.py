@@ -6,6 +6,9 @@ tampered one. The report, the workbench and the edit check show the wording
 built here instead, with task names in place of ids and dates as the planner
 reads them. A message this module does not recognise is shown unchanged.
 
+The same goes for the reasons why no plan is possible, which the compiler finds
+before the solver starts (``Outcome.detail``): ``verdict`` says them in Russian.
+
 The helpers that name tasks, resources, skills and link types are shared with
 the conflict analysis of the source plans, so both read the same way.
 """
@@ -17,7 +20,7 @@ from collections.abc import Callable
 from datetime import date
 
 from synaps_programplan.calendar import DayCounter, WorkCalendar
-from synaps_programplan.model import FTE_UNITS, OKRProgram, ResourceKind
+from synaps_programplan.model import FTE_UNITS, OKRProgram, Resource, ResourceKind
 from synaps_programplan.result import REFUTED_PROOF, Claim, Outcome, Violation
 
 _ID = r"(?P<{}>\S+?)"
@@ -88,10 +91,11 @@ class Names:
                 return ""
             # The checker's counter: the same calendar and the same origin give the same ordinals.
             self._counter = DayCounter(WorkCalendar.from_model(cal))
-        first, last = self._counter.date_of(start), self._counter.date_of(end - 1)
-        if first == last:
-            return f" ({first:%d.%m.%Y})"
-        return f" ({first:%d.%m.%Y}–{last:%d.%m.%Y})"
+        return f" ({said_range(self._counter.date_of(start), self._counter.date_of(end - 1))})"
+
+
+def said_range(first: date, last: date) -> str:
+    return f"{first:%d.%m.%Y}" if first == last else f"{first:%d.%m.%Y}–{last:%d.%m.%Y}"
 
 
 _UNPROVEN = "что его нет, не доказано"
@@ -104,7 +108,7 @@ _NO_PLAN = {
 }
 
 
-def verdict(outcome: Outcome, *, published: bool = True) -> str:
+def verdict(outcome: Outcome, program: OKRProgram, *, published: bool = True) -> str:
     """What the verdict says to the planner. ``Outcome.detail`` is its reason in technical terms.
 
     ``published`` is False when the outcome claims acceptance and the publish gate refuses the plan.
@@ -114,6 +118,8 @@ def verdict(outcome: Outcome, *, published: bool = True) -> str:
     says = _verdict_says(outcome)
     if outcome.ok and outcome.detail == REFUTED_PROOF:
         return f"{says}; один из расчётов ошибся: он «доказал», что такого плана нет, и его вывод не учтён"
+    if outcome.claim is Claim.INFEASIBLE:
+        return ". ".join([says, *_reasons(outcome.detail, Names(program))])
     return says
 
 
@@ -182,26 +188,41 @@ def _max_lag(m: dict[str, str], n: Names, _v: Violation) -> str:
     return f"Связь {n.task(m['a'])} → {n.task(m['b'])}: превышен максимальный лаг на {over} р.д."
 
 
+def resource_load(names: Names, resource_id: str, used: int, free: int) -> str:
+    resource = names.resources.get(resource_id)
+    return _load(names.resource(resource_id), used, free, person=_is_person(resource))
+
+
+def _is_person(resource: Resource | None) -> bool:
+    return resource is not None and resource.kind is ResourceKind.PERSON
+
+
+def _load(name: str, used: int, free: int, *, person: bool) -> str:
+    """Of a person in shares of full time, of a stand in its units."""
+    if person:
+        return f"{name}: загрузка {fte_share(used)} при доступных {fte_share(free)}"
+    return f"{name}: занято {used} при ёмкости {free}"
+
+
+def skill_load(names: Names, skill_id: str, used: int, free: int) -> str:
+    return (
+        f"Компетенция {names.skill(skill_id)}: спрос {fte_share(used)} ставки при доступных {fte_share(free)}"
+    )
+
+
 def _capacity(m: dict[str, str], n: Names, v: Violation) -> str:
+    used, free = int(m["used"]), int(m["free"])
     if v.resource_id is not None and v.resource_id in n.resources:
-        name = n.resource(v.resource_id)
-        person = n.resources[v.resource_id].kind is ResourceKind.PERSON
+        load = resource_load(n, v.resource_id, used, free)
     else:
         name, person = n.resource_by_code(m["code"])
-    used, free = int(m["used"]), int(m["free"])
-    load = (
-        f"загрузка {fte_share(used)} при доступных {fte_share(free)}"
-        if person
-        else f"занято {used} при ёмкости {free}"
-    )
-    return f"{name}: {load}, перегрузка {m['days']} р.д.{n.period(v)}"
+        load = _load(name, used, free, person=person)
+    return f"{load}, перегрузка {m['days']} р.д.{n.period(v)}"
 
 
 def _pool(m: dict[str, str], n: Names, v: Violation) -> str:
-    return (
-        f"Компетенция {n.skill(m['skill'])}: спрос {fte_share(int(m['used']))} ставки "
-        f"при доступных {fte_share(int(m['free']))}, перегрузка {m['days']} р.д.{n.period(v)}"
-    )
+    load = skill_load(n, m["skill"], int(m["used"]), int(m["free"]))
+    return f"{load}, перегрузка {m['days']} р.д.{n.period(v)}"
 
 
 def _advisory(m: dict[str, str], _n: Names, _v: Violation) -> str:
@@ -391,6 +412,120 @@ _RULES: dict[str, list[tuple[re.Pattern[str], Render]]] = {
 }
 
 CODES = frozenset(_RULES)
+
+
+# ---------- why no plan is possible (``Outcome.detail`` of an INFEASIBLE verdict) ----------
+
+# What bounds the days a task can take (``TaskWindow.reasons_lo`` and ``reasons_hi``).
+_NO_EARLIER = {
+    "status_date": "не раньше даты статуса",
+    "earliest_start": "не раньше заданной даты",
+    "in_progress": "с даты статуса, потому что работа уже идёт",
+    "dep": "после работы {}",
+    "shift_limit": "не раньше, чем разрешает предел сдвига",
+    "pinned": "в закреплённый день",
+    "frozen": "в замороженный день",
+    "edit": "по ручной правке",
+    "scenario": "по условию варианта",
+}
+_NO_LATER = {
+    "horizon": "не позже конца горизонта планирования",
+    "deadline": "не позже жёсткого срока работы",
+    "project_deadline": "не позже срока ОКР",
+    "in_progress": "когда кончится её остаток",
+    "maxlag": "не позже наибольшего лага после работы {}",
+    "shift_limit": "не позже, чем разрешает предел сдвига",
+    "pinned": "по закреплённому дню начала",
+    "frozen": "по замороженному дню начала",
+    "edit": "по ручной правке",
+    "scenario": "по условию варианта",
+}
+
+
+def _bound(reason: str, words: dict[str, str], names: Names) -> str:
+    kind, _, task_id = reason.partition(":")
+    return words[kind].format(names.task(task_id))
+
+
+def _no_room(m: dict[str, str], n: Names) -> str:
+    need, room = int(m["need"]), max(0, int(m["hi"]) - int(m["lo"]))
+    bounds = f"начало — {_bound(m['by_lo'], _NO_EARLIER, n)}, окончание — {_bound(m['by_hi'], _NO_LATER, n)}"
+    if not need:
+        return f"{n.task(m['t'])}: даты несовместимы: {bounds}"
+    return f"{n.task(m['t'])}: нужно {need}\u00a0р.д., а помещается {room}: {bounds}"
+
+
+def _no_one(m: dict[str, str], n: Names) -> str:
+    asked = f"нужен один человек с компетенцией {n.skill(m['s'])} на {fte_share(int(m['need']))} ставки"
+    if m.get("best") is None:
+        return f"{asked}, а такой компетенции нет ни у кого"
+    return f"{asked}, а у каждого не больше {fte_share(int(m['best']))}"
+
+
+def started_overload(
+    names: Names, key: str, used: int, free: int, first: date, last: date, days: int, task_ids: list[str]
+) -> str:
+    """Work under way that by itself takes more of a row of capacity (``Compiled.rows``) than there is."""
+    kind, _, ref = key.partition(":")
+    load = skill_load if kind == "skill" else resource_load
+    works = listed([names.task(task_id) for task_id in task_ids])
+    who = f"начатая работа {works} идёт" if len(task_ids) == 1 else f"начатые работы {works} идут"
+    return (
+        f"{load(names, ref, used, free)} ({said_range(first, last)}, {days}\u00a0р.д.): "
+        f"{who} с даты статуса без перерыва"
+    )
+
+
+def _work_under_way(m: dict[str, str], n: Names) -> str:
+    first, last = date.fromisoformat(m["first"]), date.fromisoformat(m["last"])
+    used, free, days = int(m["used"]), int(m["free"]), int(m["days"])
+    return started_overload(n, m["key"], used, free, first, last, days, m["tasks"].split(", "))
+
+
+_NO_ONE = "skill {t:s} needs {n:need} units from one person, no one with it has more than {n:best}"
+_NO_SKILL = "skill {t:s} needs {n:need} units from one person, no resource has it"
+_WHY: list[tuple[re.Pattern[str], Callable[[dict[str, str], Names], str]]] = [
+    (
+        _p(
+            "{t:t}: window [{n:lo}, {n:hi}) cannot hold {n:need} working days "
+            "(start bound: {t:by_lo}, end bound: {t:by_hi})"
+        ),
+        _no_room,
+    ),
+    (
+        _p(
+            "{t:key}: work under way takes {n:used} units, {n:free} available, "
+            "{d:first} to {d:last}, {n:days} wd ({s:tasks})"
+        ),
+        _work_under_way,
+    ),
+    *(
+        (_p(f"{{t:t}}: {text}"), lambda m, n: f"{n.task(m['t'])}: {_no_one(m, n)}")
+        for text in (_NO_ONE, _NO_SKILL)
+    ),
+    *(
+        (
+            _p(f"{{t:t}}: no mode can be staffed ({text})"),
+            lambda m, n: f"{n.task(m['t'])}: ни один режим не укомплектовать людьми: {_no_one(m, n)}",
+        )
+        for text in (_NO_ONE, _NO_SKILL)
+    ),
+    (
+        _p("{t:t}: no choice of people covers its demands"),
+        lambda m, n: f"{n.task(m['t'])}: никакая расстановка людей не закрывает все её потребности",
+    ),
+]
+
+
+def _reasons(detail: str, names: Names) -> list[str]:
+    """The reasons of the compiler in Russian; what this module does not know is left out."""
+    said = []
+    for text in detail.split("; "):
+        for pattern, render in _WHY:
+            if match := pattern.match(text):
+                said.append(render(match.groupdict(), names))
+                break
+    return said
 
 
 def describe(violation: Violation, program: OKRProgram, names: Names | None = None) -> str:

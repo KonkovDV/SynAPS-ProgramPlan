@@ -20,7 +20,7 @@ from datetime import date, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from synaps_programplan.availability import closures, program_calendar
+from synaps_programplan.availability import closures, name_paused, program_calendar
 from synaps_programplan.calendar import DayCounter, WorkCalendar
 from synaps_programplan.io.imported import DateRule, ImportedProject, ImportReport
 from synaps_programplan.model import (
@@ -141,6 +141,7 @@ def merge_projects(
     index = {task.id: number for number, task in enumerate(tasks)}
     for rule in (rule for project in projects for rule in project.rules):
         tasks[index[rule.task_id]] = _held(tasks[index[rule.task_id]], rule, counter)
+    name_paused(projects, calendar, status, horizon, report)
     by_id = {row.id: row for row in sorted(shared.values(), key=lambda row: row.id)}
     span = first, status, horizon
     shut, tasks = _closures(projects, remap, by_id, tasks, calendar, span, report, kept=resource_calendars)

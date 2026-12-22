@@ -171,6 +171,7 @@ def _task(node: ET.Element, calendars: dict[str, SourceCalendar]) -> TaskRow:
         finish=_date(_text(node, "Finish")),
         actual_start=_date(_text(node, "ActualStart")),
         actual_finish=_date(_text(node, "ActualFinish")),
+        resume=_date(_text(node, "Resume")),
         baseline_start=_date(_baseline(node, "Start")),
         baseline_finish=_date(_baseline(node, "Finish")),
         deadline=_date(_text(node, "Deadline")),

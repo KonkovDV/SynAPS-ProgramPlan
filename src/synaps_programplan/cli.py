@@ -105,7 +105,7 @@ def _solve_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--edge-mode", choices=["native", "windows"], default="native")
 
 
-def _summary(result: PlanResult) -> dict[str, Any]:
+def _summary(program: OKRProgram, result: PlanResult) -> dict[str, Any]:
     """The verdict, and the figures of an accepted plan: dates that failed the check are nobody's plan."""
     kpi = result.kpi if result.outcome.ok else None
     return {
@@ -115,7 +115,7 @@ def _summary(result: PlanResult) -> dict[str, Any]:
         "claim": result.outcome.claim.value,
         "proofs": result.outcome.proofs,
         "gap": result.outcome.gap,
-        "says": verdict(result.outcome),
+        "says": verdict(result.outcome, program),
         "detail": result.outcome.detail,
         "program_finish": kpi.program_finish if kpi else None,
         "late": kpi.late_count if kpi else None,
@@ -268,7 +268,7 @@ def cmd_solve(args: argparse.Namespace) -> int:
         result.explanations = explain(program, result)
         attach_counterfactuals(program, result, top=args.counterfactuals)
     save_plan(result, args.out)
-    _print(_summary(result))
+    _print(_summary(program, result))
     return 0 if result.outcome.ok else 1
 
 
@@ -327,10 +327,10 @@ def cmd_replan(args: argparse.Namespace) -> int:
         mode=args.mode,
     )
     if attestation_error(program, result):
-        _print(_summary(result))
+        _print(_summary(program, result))
         return 1
     save_plan(result, args.out)
-    _print(_summary(result))
+    _print(_summary(program, result))
     return 0
 
 
@@ -595,7 +595,7 @@ def cmd_repair(args: argparse.Namespace) -> int:
         result.explanations = explain(disrupted, result)
     save_program(disrupted, args.out_program)
     save_plan(result, args.out)
-    _print(_summary(result))
+    _print(_summary(disrupted, result))
     return 0 if result.outcome.ok else 1
 
 

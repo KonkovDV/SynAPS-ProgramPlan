@@ -156,7 +156,7 @@ def test_a_false_optimum_of_the_kernel_is_refuted(monkeypatch: pytest.MonkeyPatc
     assert objective["kernel_bound"] > objective["value"] == honest.metadata["objective"]["value"]
     assert (result.outcome.claim, result.outcome.proofs, result.outcome.gap) == (Claim.OPTIMAL, 1, 0.0)
     assert result.outcome.detail == REFUTED_PROOF
-    assert "один из расчётов ошибся" in verdict(result.outcome)
+    assert "один из расчётов ошибся" in verdict(result.outcome, prog)
     assert attestation_error(prog, result) is None
 
 

@@ -57,6 +57,7 @@ from synaps_programplan.calendar import (
     reference_anchor,
     started_work_left,
 )
+from synaps_programplan.capacity import Load, Overload, overloads
 from synaps_programplan.levers import Adjustments, reserved_units
 from synaps_programplan.model import (
     Demand,
@@ -396,7 +397,7 @@ def compile_program(
             continue
         native.append(edge)
 
-    table = _booking_table(program, levers.capacity_scale, daily_availability(program, axis, counter, base))
+    table = booking_table(program, levers.capacity_scale, daily_availability(program, axis, counter, base))
     options = {
         task_id: (ways or {}).get(task_id) or _pooled_ways(tasks[task_id], windows[task_id], table, largest)
         for task_id in active
@@ -412,6 +413,17 @@ def compile_program(
                 f"(start bound: {window.reasons_lo[-1]}, end bound: {window.reasons_hi[-1]})"
             )
     infeasible.extend(_unstaffed_tasks(tasks, active, largest))
+    left = {
+        task_id: windows[task_id].duration
+        for task_id in active
+        if tasks[task_id].status is TaskStatus.IN_PROGRESS
+    }
+    for key, over in overfilled_by_started_work(tasks, left, table):
+        first, last = axis.start_date(over.start), axis.finish_date(over.start, over.end)
+        infeasible.append(
+            f"{key}: work under way takes {over.peak_units} units, {over.available} available, "
+            f"{first} to {last}, {over.end - over.start} wd ({', '.join(over.refs)})"
+        )
 
     due, finishes = _due_boundaries(program, axis, windows, levers, finish=finish)
     segments, rest = _segments(program, active, native, set(due))
@@ -505,7 +517,25 @@ def _due_boundaries(
     )
 
 
-def _booking_table(
+def overfilled_by_started_work(
+    tasks: dict[str, Task], left: dict[str, int], table: BookingTable
+) -> list[tuple[str, Overload]]:
+    """The rows of capacity that the work under way overfills by itself, and on which days.
+
+    ``left`` is the rest of each started task in working days. It goes on from the status date and
+    is not interrupted, so with one such day no plan is possible.
+    """
+    loads: dict[str, list[Load]] = defaultdict(list)
+    for task_id, days in left.items():
+        for key, units in table.books(tasks[task_id].demands).items():
+            loads[key].append(Load(start=0, end=days, units=units, ref=task_id))
+    days = max(left.values(), default=0)
+    return [
+        (key, over) for key in sorted(loads) for over in overloads(loads[key], table.units(key)[:days], 0)
+    ]
+
+
+def booking_table(
     program: OKRProgram, scale: dict[str, float], availability: dict[str, list[int]]
 ) -> BookingTable:
     demanded = {
@@ -645,12 +675,13 @@ def _base_window(
         if (task.pinned and program.freeze.freeze_pinned) or frozen:
             # The fixed window is the approved position inside every other
             # bound; a pin past a deadline leaves it empty (precheck).
+            # The last reason of a side is the one that binds: the position itself or what it breaks.
             label = "pinned" if task.pinned else "frozen"
+            window.reasons_lo.insert(len(window.reasons_lo) if ref_start >= window.lo else -1, label)
             window.lo = max(window.lo, ref_start)
             if not window.cap_start(ref_start, label):
-                window.reasons_hi.append(label)
+                window.reasons_hi.insert(-1, label)
             window.fixed = True
-            window.reasons_lo.append(label)
         elif task.shift_limit_wd is not None:
             delta = task.shift_limit_wd
             if ref_start - delta > window.lo:

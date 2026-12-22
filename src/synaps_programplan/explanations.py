@@ -32,6 +32,7 @@ from synaps_programplan.compiler import (
     changeover_leads,
     compile_program,
 )
+from synaps_programplan.conflicts import started_overloads
 from synaps_programplan.evidence import fingerprint
 from synaps_programplan.levers import Adjustments, adjustments_of
 from synaps_programplan.model import Dependency, OKRProgram, ResourceKind, TaskStatus
@@ -966,6 +967,20 @@ def infeasibility_witness(
     requirements = relaxable_requirements(program)
     if _status(program, config) != "infeasible":
         return {"infeasible": False}
+    if started := started_overloads(program):
+        rows = [
+            {"kind": "started_overload", "ref": item.resource_id or "", "text": item.message}
+            for item in started
+        ]
+        return {
+            "infeasible": True,
+            "fact_kind": CauseKind.INFEASIBILITY_CONFLICT.value,
+            "witness": rows,
+            "minimal": len(rows) == 1,
+            "text": "; ".join(row["text"] for row in rows) + ". Сроки и закрепления тут ни при чём",
+            "advice": "Уменьшите загрузку одной из начатых работ, дайте ей другой ресурс или отложите её "
+            "остаток: сделанное отметьте выполненным, а остаток заведите новой работой",
+        }
     if _status(relax(program, requirements), config) == "infeasible":
         return {
             "infeasible": True,

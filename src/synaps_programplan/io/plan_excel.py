@@ -271,7 +271,7 @@ def _about(book: Workbook, program: OKRProgram, plan: PlanResult) -> None:
         ["Программа", program.program.name],
         ["Вариант", plan.label or plan.scenario_id],
         ["Дата статуса", program.program.planning_start],
-        ["Вердикт", f"{plan.outcome.claim.value}: {verdict(plan.outcome)}"],
+        ["Вердикт", f"{plan.outcome.claim.value}: {verdict(plan.outcome, program)}"],
         ["Проверка ядра", "пройдена" if plan.outcome.kernel_verified else "не пройдена"],
         ["Жёстких нарушений по независимой проверке", plan.outcome.domain_hard_violations],
         ["Окончание программы", kpi.program_finish if kpi else None],
