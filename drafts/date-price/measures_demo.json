@@ -1,0 +1,16 @@
+{"currency": "ед.", "measures": [
+ {"kind": "units", "id": "ts1-2027h2", "name": "Второй стенд ТС-1, II полугодие 2027", "cost": 60, "resource_id": "stand-1", "units": 1, "start": "2027-07-01", "end": "2027-12-31", "lead_days": 90},
+ {"kind": "units", "id": "ts1-2028h1", "name": "Второй стенд ТС-1, I полугодие 2028", "cost": 60, "resource_id": "stand-1", "units": 1, "start": "2028-01-01", "end": "2028-06-30", "lead_days": 90},
+ {"kind": "units", "id": "ts1-2028h2", "name": "Второй стенд ТС-1, II полугодие 2028", "cost": 60, "resource_id": "stand-1", "units": 1, "start": "2028-07-01", "end": "2028-12-31", "lead_days": 90},
+ {"kind": "units", "id": "ts2-2028h1", "name": "Второй стенд ТС-2, I полугодие 2028", "cost": 60, "resource_id": "stand-2", "units": 1, "start": "2028-01-01", "end": "2028-06-30", "lead_days": 90},
+ {"kind": "person", "id": "designer", "name": "Ещё один конструктор", "cost": 40, "skills": ["designer"], "start": "2027-02-01", "end": "2028-12-31", "lead_days": 45},
+ {"kind": "person", "id": "electronics", "name": "Ещё один схемотехник", "cost": 40, "skills": ["electronics"], "start": "2027-02-01", "end": "2028-12-31", "lead_days": 45},
+ {"kind": "person", "id": "software", "name": "Ещё один программист", "cost": 40, "skills": ["software"], "start": "2027-02-01", "end": "2028-12-31", "lead_days": 45},
+ {"kind": "person", "id": "systems", "name": "Ещё один системный инженер", "cost": 40, "skills": ["systems"], "start": "2027-02-01", "end": "2028-12-31", "lead_days": 45},
+ {"kind": "person", "id": "technologist", "name": "Ещё один технолог", "cost": 40, "skills": ["technologist"], "start": "2027-02-01", "end": "2028-12-31", "lead_days": 45},
+ {"kind": "person", "id": "tester", "name": "Ещё один испытатель", "cost": 40, "skills": ["tester"], "start": "2027-02-01", "end": "2028-12-31", "lead_days": 45},
+ {"kind": "faster", "id": "ai-okr1", "name": "ИИ-помощник в документах ОКР-1", "cost": 25, "percent": 30, "projects": ["okr1"], "stages": ["TZ", "EP", "TP", "RKD"]},
+ {"kind": "faster", "id": "ai-okr2", "name": "ИИ-помощник в документах ОКР-2", "cost": 25, "percent": 30, "projects": ["okr2"], "stages": ["TZ", "EP", "TP", "RKD"]},
+ {"kind": "faster", "id": "ai-okr3", "name": "ИИ-помощник в документах ОКР-3", "cost": 25, "percent": 30, "projects": ["okr3"], "stages": ["TZ", "EP", "TP", "RKD"]},
+ {"kind": "faster", "id": "ai-okr4", "name": "ИИ-помощник в документах ОКР-4", "cost": 25, "percent": 30, "projects": ["okr4"], "stages": ["TZ", "EP", "TP", "RKD"]}
+]}

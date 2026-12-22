@@ -131,7 +131,7 @@ def test_two_models_give_one_verdict_on_random_programs(
         if outcome.ok:
             assert attestation_error(prog, result) is None, seed
             # Both models give the published dates one value.
-            rules = second_model._Rules(prog, adjustments_of(result), objective)
+            rules = second_model.Rules(prog, adjustments_of(result), objective)
             dates = {row.task_id: (row.start_index, row.end_index) for row in result.tasks}
             value = rules.score(Schedule(dates, {}, {})).value
             assert value == result.metadata["objective"]["value"], seed
@@ -167,7 +167,7 @@ def test_it_improves_the_plan_of_a_program_too_large_to_prove(monkeypatch: pytes
     assert (result.outcome.claim, result.metadata["second_look"]["plan"]) == (Claim.FEASIBLE, "better")
     [(args, settings, look)] = asked
     program_, levers, objective, in_hand = args
-    rules = second_model._Rules(program_, levers, objective)
+    rules = second_model.Rules(program_, levers, objective)
     before, after = rules.score(in_hand).value, result.metadata["objective"]["value"]
     assert after < before
     # The bound is the higher of the two models' and never above the plan.
@@ -272,7 +272,7 @@ def test_people_by_groups_bound_the_plan_and_one_by_one_give_it(monkeypatch: pyt
     # Three jobs of 0.6 of a person on two people: the group has room for all three at once.
     jobs = [task(f"t{k}", 5, demands=needs("S", 6)) for k in range(3)]
     prog = program(jobs, resources=[person("A", ["S"]), person("B", ["S"])], skills=["S"])
-    rules = second_model._Rules(prog, Adjustments(), "finish")
+    rules = second_model.Rules(prog, Adjustments(), "finish")
 
     def look_at(found: Schedule | None) -> SecondLook:
         return second_look(prog, Adjustments(), "finish", found, limit_s=2, seed=42)

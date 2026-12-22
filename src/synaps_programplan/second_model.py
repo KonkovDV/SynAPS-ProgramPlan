@@ -62,7 +62,7 @@ class Schedule:
 class SecondLook:
     """What the second model says about a plan, or about a program without one."""
 
-    # Proven: no plan of the program has a value below it (``_Rules.score``). 0 says nothing.
+    # Proven: no plan of the program has a value below it (``Rules.score``). 0 says nothing.
     bound: int = 0
     # Proven: the program has no plan at all.
     no_plan: bool = False
@@ -161,7 +161,7 @@ class _Due:
     boundary: int
 
 
-class _Rules:
+class Rules:
     """The program in working days from the status date, read the way the checker reads it."""
 
     def __init__(self, program: OKRProgram, levers: Adjustments, objective: str) -> None:
@@ -387,7 +387,7 @@ class _Placed:
 class _Model:
     """The rules as a CP-SAT model, people by their groups or one by one."""
 
-    def __init__(self, rules: _Rules, *, by_name: bool) -> None:
+    def __init__(self, rules: Rules, *, by_name: bool) -> None:
         self.rules, self.by_name = rules, by_name
         self.m = cp_model.CpModel()
         self.true = self.m.new_constant(1)
@@ -622,7 +622,7 @@ def second_look(
     good it can be. The looks stop on the solver's deterministic time, so the answer does not
     depend on the speed of the machine.
     """
-    rules = _Rules(program, levers, objective)
+    rules = Rules(program, levers, objective)
     stop_at = time.monotonic() + LOOKS_CLOCK * limit_s
     out, best = SecondLook(), plan
     for look in _LOOKS:
@@ -686,5 +686,5 @@ def prove(program: OKRProgram, saved: PlanResult, *, limit_s: float) -> PlanProo
         {row.task_id: row.bound for row in rows},
     )
     look = second_look(program, levers, settings["objective"], plan, limit_s=limit_s, seed=settings["seed"])
-    score = _Rules(program, levers, settings["objective"]).score
+    score = Rules(program, levers, settings["objective"]).score
     return PlanProof(score(plan).value, look.bound, None if look.found is None else score(look.found).value)

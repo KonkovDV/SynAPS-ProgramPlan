@@ -6,7 +6,7 @@ from synaps_programplan import planner as P, second_model as S
 from synaps_programplan.synthetic import SyntheticSpec, generate
 limit = int(sys.argv[1]); real = P.second_look
 def spy(program, levers, objective, plan, **kw):
-    rules = S._Rules(program, levers, objective); before = plan and rules.score(plan)
+    rules = S.Rules(program, levers, objective); before = plan and rules.score(plan)
     looks = S._LOOKS; t0 = time.time(); out = None
     # one look at a time, only to time them
     solve = S.cp_model.CpSolver.solve

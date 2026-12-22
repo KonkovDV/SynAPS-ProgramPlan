@@ -7,7 +7,7 @@ from scripts.random_programs import random_program as make
 from synaps_programplan import planner as P
 from synaps_programplan.levers import Adjustments, adjustments_of
 from synaps_programplan.publish import attestation_error
-from synaps_programplan.second_model import _Rules
+from synaps_programplan.second_model import Rules
 lo, hi, budget = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3])
 force = eval(sys.argv[4]) if len(sys.argv) > 4 else {}; kind = sys.argv[5] if len(sys.argv) > 5 else "finish"
 count = collections.Counter(); show = collections.defaultdict(list); spent = [0.0, 0.0]; t0 = time.time(); n = 0
@@ -29,7 +29,7 @@ for seed in range(lo, hi):
     if o.ok:
         error = attestation_error(prog, res)
         if error: count["GATE"] += 1; show["GATE"].append((seed, error[:200]))
-        rules = _Rules(prog, adjustments_of(res), objective); pass
+        rules = Rules(prog, adjustments_of(res), objective); pass
         comp_value = None
     if "wrong" in o.detail: count["CONTRADICTION"] += 1; show["CONTRADICTION"].append((seed, o.detail))
 print(f"{n} programmes, {time.time()-t0:.0f}s, second look {spent[1]:.1f}s")
