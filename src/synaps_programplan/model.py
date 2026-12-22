@@ -924,6 +924,13 @@ def _stand_issues(issues: list[str], program: OKRProgram, resources: dict[str, R
             issues.append(f"task {task.id} cannot combine execution modes with stand state {named.id}")
         if not any(demand.resource_id == named.resource_id for demand in task.all_demands()):
             issues.append(f"task {task.id} stand state {named.id} requires resource {named.resource_id}")
+        # The state of the other stand would be unknown, and its changeovers would be passed over.
+        used = {demand.resource_id for demand in task.all_demands()} & changeover_stands
+        for other in sorted(str(key) for key in used - {named.resource_id}):
+            issues.append(
+                f"task {task.id} has a state of stand {named.resource_id} and also uses {other}, "
+                "which has changeovers of its own: split it into a task on each stand"
+            )
         if (
             named.configuration_id is not None
             and task.configuration_id is not None

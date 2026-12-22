@@ -13,6 +13,7 @@ from synaps_programplan.explanations import explain, fact_errors
 from synaps_programplan.model import (
     Changeover,
     ExecutionMode,
+    OKRProgram,
     Product,
     ProductConfiguration,
     StandState,
@@ -201,3 +202,24 @@ def test_a_program_without_changeover_omits_the_new_fields() -> None:
     assert "stand_states" not in dumped
     assert "changeovers" not in dumped
     assert "stand_state_id" not in dumped["tasks"][0]
+
+
+@pytest.mark.parametrize("hall_has_changeovers", [False, True])
+def test_work_on_two_stands_names_the_state_of_the_only_one_with_changeovers(
+    hall_has_changeovers: bool,
+) -> None:
+    """One task has one state: the changeovers of a second stand would be passed over in silence."""
+    both = task("a", 2, demands=[*uses("st"), *uses("hall")], stand_state_id="alpha")
+    states, matrix = _states(), _matrix()
+    if hall_has_changeovers:
+        states += [StandState(id=key, resource_id="hall", code=key) for key in ("dry", "wet")]
+        matrix.append(Changeover(resource_id="hall", from_state_id="dry", to_state_id="wet", duration_wd=1))
+
+    def made() -> OKRProgram:
+        return program([both], resources=[stand(), stand("hall")], stand_states=states, changeovers=matrix)
+
+    if hall_has_changeovers:
+        with pytest.raises(ValidationError, match="also uses hall, which has changeovers of its own"):
+            made()
+    else:
+        assert plan(made(), SolveConfig(time_limit_s=2)).outcome.claim is Claim.OPTIMAL
