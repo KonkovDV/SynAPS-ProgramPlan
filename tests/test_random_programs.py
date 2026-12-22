@@ -15,6 +15,7 @@ from synaps_programplan.levers import Adjustments
 from synaps_programplan.model import Dependency, OKRProgram, counted_links, event_day
 from synaps_programplan.planner import SolveConfig, plan
 from synaps_programplan.versions import SYNAPS_COMMIT
+from synaps_programplan.wording import plural
 from tests.conftest import START, needs, person, program, task, uses
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,10 +33,10 @@ def test_the_record_is_of_this_script_and_nothing_in_it_disagrees(record: dict[s
         (group.name, group.first_seed, group.seeds, group.force) for group in GROUPS
     ]
     total = record["total"]
-    assert total["programs"] == total["proven_by_both"] == total["optimal"] + total["infeasible"]
+    assert total["verdicts"] == total["proven_by_both"] == total["optimal"] + total["infeasible"]
     assert total["optimal"] == total["read_back"]
     assert total["optimal"] == total["risk_gives_plan"] + total.get("risk_says_off_plan", 0)
-    small = sum(row["counts"]["programs"] for row in record["groups"] if row["small"])
+    small = sum(row["counts"]["verdicts"] for row in record["groups"] if row["small"])
     assert small == total["searched"] + total["too_many_plans"]
 
 
@@ -48,17 +49,26 @@ def test_the_first_programs_of_a_group_are_judged_as_recorded(record: dict[str, 
 
 
 def test_the_documents_quote_the_record(record: dict[str, Any]) -> None:
-    said = {key: f"{value:,}".replace(",", " ") for key, value in record["total"].items()}
+    total = record["total"]
+    said = {key: f"{value:,}".replace(",", " ") for key, value in total.items()}
+
+    def counted(key: str, *forms: str) -> str:
+        return f"{said[key]} {plural(total[key], *forms)}"
+
+    verdict = ("вердикт", "вердикта", "вердиктов")
     text = (ROOT / "docs" / "formal-model.md").read_text(encoding="utf-8")
-    verdicts = f"{said['programs']} программ: {said['optimal']} `OPTIMAL`, {said['infeasible']} `INFEASIBLE`"
+    split = f"{said['optimal']} `OPTIMAL`, {said['infeasible']} `INFEASIBLE`"
     for quoted in (
-        f"| {verdicts} | 0 |",
-        f"| {said['searched']} программы | 0 |",
-        f"| {said['reasons']} причин | 0 |",
-        f"| {said['risk_gives_plan']} планов | 0 |",
-        f"| {said['read_back']} планов | 0 |",
+        f"| {counted('verdicts', *verdict)}: {split} | 0 |",
+        f"| {counted('searched', *verdict)} | 0 |",
+        f"| {counted('balance', 'вариант', 'варианта', 'вариантов')} | 0 |",
+        f"| {counted('priority', 'вариант', 'варианта', 'вариантов')} | 0 |",
+        f"| {counted('reasons', 'причина', 'причины', 'причин')} | 0 |",
+        f"повторяет план | {counted('risk_gives_plan', 'план', 'плана', 'планов')} | 0 |",
+        f"с теми же датами | {counted('read_back', 'план', 'плана', 'планов')} | 0 |",
+        f"Программ — {said['programs']}.",
     ):
-        assert quoted in text
+        assert quoted in text, quoted
     assert record["total"]["too_many_plans"] == 1 and "Одна программа оказалась для него велика" in text
     for name in ("docs/quality-assurance.md", "CLAIMS_REGISTRY.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
@@ -139,5 +149,5 @@ def test_a_mistake_both_models_share_is_seen_by_the_search(monkeypatch: pytest.M
     monkeypatch.setattr(second_model, "event_day", lambda *link: event_day(*link) + 1)
     first = GROUPS[0].first_seed
     _place, count, wrong = part((0, first, first + 10))
-    assert count["proven_by_both"] == count["programs"]
+    assert count["proven_by_both"] == count["verdicts"]
     assert any(row["says"].startswith("OPTIMAL is false") for row in wrong)

@@ -13,6 +13,8 @@ script gives them the same random programs and records where they differ. For ea
   OPTIMAL plan and nothing at all in an INFEASIBLE program;
 - a reason holds: the task it explains cannot start a day earlier, or it can, and the reason says
   that the choice was free;
+- every variant of the plan (reserve, stability, balance, priority) is the best one under its own
+  conditions, and the OKRs of the highest priority are as little late as they can be;
 - with no spread the risk run gives the plan back, or says that it does not;
 - the plan written for MS Project and read by the import has the same dates.
 
@@ -45,7 +47,7 @@ from scripts.random_programs import random_program  # noqa: E402
 
 from synaps_programplan.calendar import DayCounter, WorkCalendar  # noqa: E402
 from synaps_programplan.checker import check_plan  # noqa: E402
-from synaps_programplan.edits import check_moves  # noqa: E402
+from synaps_programplan.edits import apply_moves  # noqa: E402
 from synaps_programplan.explanations import explain  # noqa: E402
 from synaps_programplan.io.imported import ImportReport  # noqa: E402
 from synaps_programplan.io.mspdi import read_mspdi  # noqa: E402
@@ -71,6 +73,7 @@ from synaps_programplan.result import (  # noqa: E402
     Severity,
     TaskPlan,
 )
+from synaps_programplan.scenarios import run_scenarios  # noqa: E402
 from synaps_programplan.versions import SYNAPS_COMMIT  # noqa: E402
 
 RECORD = ROOT / "benchmarks" / "random_programs.json"
@@ -88,6 +91,7 @@ class Group:
     force: dict[str, Any] = field(default_factory=dict)
     small: bool = False
     reserve: float | None = None  # the share of every person and stand that a plan may use
+    variants: bool = False  # all the variants of the plan and not only the first one
 
 
 GROUPS = (
@@ -97,6 +101,15 @@ GROUPS = (
     Group("переналадка стенда", 2_030_000, 100, "finish", {"tasks": 4, "changeover": True}, small=True),
     Group("режимы", 2_040_000, 100, "finish", {"tasks": 4, "modes": True}, small=True),
     Group("утверждённые даты", 2_050_000, 300, "stability", {"tasks": 4, "refs": True}, small=True),
+    Group("варианты плана", 2_060_000, 200, force={"tasks": 3, "refs": True}, small=True, variants=True),
+    Group(
+        "варианты с переналадкой, режимами и вехами",
+        2_070_000,
+        100,
+        force={"tasks": 3, "refs": True, "changeover": True, "modes": True, "events": True},
+        small=True,
+        variants=True,
+    ),
     Group("все возможности вперемешку", 2_100_000, 250),
     Group("вехи и режимы", 2_110_000, 150, "due", {"events": True, "modes": True}),
     Group("переналадка стенда", 2_120_000, 150, "finish", {"changeover": True}),
@@ -135,6 +148,13 @@ class EveryPlan:
         self.steps = 0
         self._pairs: dict[tuple[str, int, str, int], bool] = {}
         self._dues = self._lateness_from()
+        self._stand = {
+            (row.resource_id, row.from_state_id, row.to_state_id): row.duration_wd
+            for row in program.changeovers
+        }
+        self._limits: dict[tuple[str, str], list[int]] = {}
+        if levers.capacity_scale:
+            self._limits = self._reserve(levers.capacity_scale)
 
     def _after(self, day: date) -> int:
         return self.counter.boundary_after(day) - self.base
@@ -145,12 +165,17 @@ class EveryPlan:
         """Tasks and the boundary the last of them is late from."""
         approved = self.levers.due_override or {}
         opens = {task.id: int(task.opens_day) for task in self.program.tasks}
+        light = self.levers.ignore_due_projects
         out = [((key,), max(0, end) + opens[key]) for key, end in approved.items()]
         out += [
-            ((key,), self._after(day)) for key, day in own_dates(self.program).items() if key not in approved
+            ((key,), self._after(day))
+            for key, day in own_dates(self.program).items()
+            if key not in approved and self.tasks[key].project_id not in light
         ]
         for okr in okr_finishes(self.program):
             ends = tuple(key for key in okr.tasks if key not in approved)
+            if okr.project_id in light:
+                continue
             if ends and okr.due is not None:
                 out.append((ends, self._after(okr.due)))
             elif ends and self.objective == "finish":
@@ -166,6 +191,110 @@ class EveryPlan:
             late += max(0, max(placed) - due) if placed else 0
         finish = 0 if self.objective == "stability" else max(end.values(), default=0)
         return late * (self.size + 1) + finish
+
+    # ---------- the reserve of variant B, from its definition (docs/methodology.md, section 7) ----------
+
+    def _reserve(self, share: dict[str, float]) -> dict[tuple[str, str], list[int]]:
+        """What work going on at once may take on each day of a resource by name and of a group."""
+        skills = {demand.skill_id for task in self.tasks.values() for demand in task.all_demands()}
+        groups = {("name", key): [key] for key in share}
+        for skill in skills - {None}:
+            groups["skill", str(skill)] = [row.id for row in self.program.resources if skill in row.skills]
+        whole = {row.id: row.capacity_units for row in self.program.resources}
+        days = [self.counter.date_of(self.base + index) for index in range(self.size)]
+        largest: Counter[tuple[str, str]] = Counter()
+        held: dict[tuple[str, str], Counter[int]] = {key: Counter() for key in groups}
+        for task in self.tasks.values():
+            places = self._places(task) if task.status is not TaskStatus.DONE else []
+            ways = task.modes or [None]
+            most: Counter[tuple[str, str]] = Counter()
+            for mode in ways if places and not task.is_milestone else ():
+                most |= self._takes(task, None if mode is None else mode.code)
+            largest |= most
+            if most and self._cannot_move(task):
+                first, last = self._span(places[0])[0], max(self._span(row)[1] for row in places)
+                for key, units in most.items():
+                    held.setdefault(key, Counter()).update(dict.fromkeys(range(first, last), units))
+        out: dict[tuple[str, str], list[int]] = {}
+        for key, members in groups.items():
+            out[key] = []
+            for index, day in enumerate(days):
+                free = {name: self._available(name, day) for name in members}
+                spare = sum(min(int(whole[name] * share.get(name, 1)), units) for name, units in free.items())
+                out[key].append(min(sum(free.values()), max(spare, largest[key], held[key][index])))
+        return out
+
+    def _available(self, name: str, day: date) -> int:
+        resource = next(row for row in self.program.resources if row.id == name)
+        own = next((row for row in self.program.calendars if row.id == resource.calendar_id), None)
+        if own is not None and not WorkCalendar.from_model(own).is_workday(day):
+            return 0
+        lost = [
+            row.units_available
+            for row in self.program.capacity_exceptions
+            if row.resource_id == name and row.start <= day <= row.end
+        ]
+        return min([resource.capacity_units, *lost])
+
+    def _cannot_move(self, task: Task) -> bool:
+        freeze, approved = self.program.freeze, self.program.reference_dates().get(task.id)
+        frozen = approved and freeze.freeze_until is not None and approved[0] < freeze.freeze_until
+        pinned = task.pinned and freeze.freeze_pinned and approved
+        return bool(task.status is TaskStatus.IN_PROGRESS or frozen or pinned)
+
+    def _takes(self, task: Task, mode_code: str | None) -> Counter[tuple[str, str]]:
+        """Units a way of the task takes of a resource by name, and of the groups its people are in."""
+        skills_of = {row.id: row.skills for row in self.program.resources}
+        out: Counter[tuple[str, str]] = Counter()
+        for demand in task.demands_for(mode_code):
+            if demand.skill_id is not None:
+                out["skill", demand.skill_id] += demand.units
+            elif demand.resource_id is not None:
+                out["name", demand.resource_id] += demand.units
+                for skill in skills_of[demand.resource_id]:
+                    out["skill", skill] += demand.units
+        return out
+
+    def _span(self, row: TaskPlan) -> tuple[int, int]:
+        """The working days of a row that are not behind the status date."""
+        return max(0, self.counter.ordinal_on_or_after(row.start) - self.base), self._after(row.finish)
+
+    def _over_reserve(self, rows: list[TaskPlan], complete: bool) -> bool:
+        if not self._limits:
+            return False
+        used: dict[tuple[str, str], Counter[int]] = {key: Counter() for key in self._limits}
+        last_on: dict[str, str] = {}
+        states = {row.id: row.resource_id for row in self.program.stand_states}
+        for row in sorted(rows, key=lambda row: row.start):
+            task = self.tasks[row.task_id]
+            if row.status is TaskStatus.DONE or row.is_milestone:
+                continue
+            first, last = self._span(row)
+            state = task.stand_state_id
+            if complete and state is not None:  # a changeover holds what the job after it uses
+                before = last_on.get(states[state])
+                first -= self._stand.get((states[state], before or "", state), 0)
+                last_on[states[state]] = state
+            for key, units in self._takes(task, row.mode_code).items():
+                if key in used:
+                    used[key].update(dict.fromkeys(range(first, last), units))
+        return any(
+            units > self._limits[key][day] for key, taken in used.items() for day, units in taken.items()
+        )
+
+    def stands(self, rows: list[TaskPlan]) -> bool:
+        """Whether these dates are a plan of the program under the conditions of the variant."""
+        return (
+            all(self._allowed(self.tasks[row.task_id], *self._bounds(row)) for row in rows)
+            and not self._over_reserve(rows, complete=True)
+            and not _hard(self.program, rows)
+        )
+
+    def _bounds(self, row: TaskPlan) -> tuple[int, int]:
+        task, end = self.tasks[row.task_id], self._after(row.finish)
+        if task.is_milestone:
+            return end - task.opens_day, end - task.opens_day
+        return self._span(row)[0], end
 
     # ---------- the search ----------
 
@@ -197,6 +326,8 @@ class EveryPlan:
                 continue
             if len(rows) > 2 and self._broken([*rows, *self.history]):
                 continue
+            if self._over_reserve(rows, len(rows) == len(choices)):
+                continue
             yield from self._plans(choices, rows, [*taken, index], value)
 
     def _places(self, task: Task) -> list[TaskPlan]:
@@ -214,11 +345,23 @@ class EveryPlan:
                     row = _row(task, day, days[index + length - 1], mode)
                 else:
                     break
-                start = index + task.closes_day
-                held = task.status is TaskStatus.PLANNED and start < self.levers.hold.get(task.id, 0)
-                if not held and not self._broken([row, *self.history]):
+                end = index if task.opens_day else index + (1 if length == 0 else length)
+                if task.status is TaskStatus.IN_PROGRESS:
+                    end = index + 1
+                if self._allowed(task, index + task.closes_day, end) and not self._broken(
+                    [row, *self.history]
+                ):
                     out.append(row)
         return out
+
+    def _allowed(self, task: Task, start: int, end: int) -> bool:
+        """The bounds of the variant the plan was made for."""
+        levers = self.levers
+        if end > levers.extra_hi.get(task.id, end):
+            return False
+        earliest = max(levers.extra_lo.get(task.id, 0), levers.hold.get(task.id, 0))
+        planned = task.status is TaskStatus.PLANNED
+        return not planned or earliest <= start <= levers.last_start.get(task.id, start)
 
     def _staffed(self, rows: list[TaskPlan]) -> Iterator[list[TaskPlan]]:
         """These dates with every choice of people that the check accepts for the whole program."""
@@ -286,39 +429,78 @@ def _hard(program: OKRProgram, rows: list[TaskPlan]) -> set[str]:
 def examine(seed: int, group: Group) -> tuple[Counter[str], list[str]]:
     """What was counted on the program of ``seed`` and what did not agree."""
     count: Counter[str] = Counter()
+    horizon = {"horizon_days": SMALL_HORIZON_DAYS} if group.small else {}
     try:
-        horizon = {"horizon_days": SMALL_HORIZON_DAYS} if group.small else {}
         program = random_program(seed, **horizon, **group.force)
-        result = plan(
-            program,
-            SolveConfig(time_limit_s=2, objective=group.objective),
-            adjustments=_kept_free(program, group.reserve),
-        )
-    except NothingToPlan:
-        return count, []
     except ValueError:  # the draw breaks a rule of the model
         return count, []
+    config = SolveConfig(time_limit_s=2, objective=group.objective)
+    try:
+        if not group.variants:
+            result = plan(program, config, adjustments=_kept_free(program, group.reserve))
+            count["programs"] += 1
+            return count, _judged(program, result, group.objective, group, count)
+        plans = run_scenarios(program, config).plans
+    except NothingToPlan:
+        return count, []
     count["programs"] += 1
+    wrong: list[str] = []
+    for result in plans:
+        objective: Objective = "stability" if result.scenario_id in ("C", "D") else group.objective
+        said = _judged(program, result, objective, group, count)
+        wrong += [f"{result.scenario_id}: {text}" for text in said]
+    return count, wrong + _promises(program, {result.scenario_id: result for result in plans}, count)
+
+
+def _judged(
+    program: OKRProgram, result: PlanResult, objective: Objective, group: Group, count: Counter[str]
+) -> list[str]:
     outcome, wrong = result.outcome, []
     if outcome.claim not in (Claim.OPTIMAL, Claim.INFEASIBLE):
-        return count, [f"{outcome.claim.value}: {outcome.detail}"]
+        return [f"{outcome.claim.value}: {outcome.detail}"]
+    count["verdicts"] += 1
     count[outcome.claim.value.lower()] += 1
     count["proven_by_both"] += outcome.proofs == 2
     if outcome.detail == REFUTED_PROOF or result.metadata.get("second_look", {}).get("plan") == "refused":
         wrong.append(f"the models disagree: {outcome.detail or 'a plan is refused'}")
-    every = EveryPlan(program, group.objective, adjustments_of(result))
+    every = EveryPlan(program, objective, adjustments_of(result))
     if outcome.ok:
         wrong += _published(program, result, every)
     if group.small:
         wrong += _searched(result, every, count)
-    # A plan held to approved dates is asked why a task is not later, and a reserve is a condition
-    # of the variant, not a rule the check knows.
-    if outcome.ok and group.objective != "stability" and group.reserve is None:
-        wrong += _reasons(program, result, count)
+    # A plan held to approved dates is asked why a task is not later.
+    if outcome.ok and objective != "stability":
+        wrong += _reasons(program, result, every, count)
     if outcome.ok:
         wrong += _risk(program, result, count)
         wrong += _round_trip(program, result, count)
-    return count, wrong
+    return wrong
+
+
+def _promises(program: OKRProgram, plans: dict[str, PlanResult], count: Counter[str]) -> list[str]:
+    """What the names of the variants say, whatever conditions the plans carry."""
+    wrong: list[str] = []
+    base, balance, priority = (plans.get(key) for key in "ADP")
+    if base is not None and balance is not None and base.outcome.ok and balance.outcome.ok:
+        every = EveryPlan(program, "finish", Adjustments())
+        ends = [every.value(row.tasks) % (every.size + 1) for row in (base, balance)]
+        count["balance"] += 1
+        if ends[1] * 100 > ends[0] * 105:
+            wrong.append(f"D: {ends[1]} days are more than 5 % over the {ends[0]} days of A")
+    if priority is not None and priority.outcome.ok:
+        open_okrs = {task.project_id for task in program.tasks if task.status is not TaskStatus.DONE}
+        first = max(row.priority for row in program.projects if row.id in open_okrs)
+        rest = frozenset(row.id for row in program.projects if row.priority < first)
+        every = EveryPlan(program, "finish", Adjustments(ignore_due_projects=rest))
+        late = every.value(priority.tasks) // (every.size + 1)
+        try:
+            better = every.better_than(late * (every.size + 1))
+        except TimeoutError:
+            return wrong
+        count["priority"] += 1
+        if better is not None:
+            wrong.append("P: the OKRs of the highest priority can be less late")
+    return wrong
 
 
 def _kept_free(program: OKRProgram, share: float | None) -> Adjustments:
@@ -351,10 +533,9 @@ def _searched(result: PlanResult, every: EveryPlan, count: Counter[str]) -> list
     return ["the search does not find the plan itself"] if blind else []
 
 
-def _reasons(program: OKRProgram, result: PlanResult, count: Counter[str]) -> list[str]:
-    """Move each explained task a working day earlier and ask the check."""
-    calendar = next(row for row in program.calendars if row.id == program.program.calendar_id)
-    counter = DayCounter(WorkCalendar.from_model(calendar))
+def _reasons(program: OKRProgram, result: PlanResult, every: EveryPlan, count: Counter[str]) -> list[str]:
+    """Move each explained task a working day earlier and ask whether the plan still stands."""
+    counter = every.counter
     out: list[str] = []
     for item in explain(program, result):
         row = result.task(item.task_id)
@@ -363,7 +544,7 @@ def _reasons(program: OKRProgram, result: PlanResult, count: Counter[str]) -> li
             continue
         count["reasons"] += 1
         free = item.cause_code == CauseKind.OPTIMIZER_CHOICE.value
-        if check_moves(program, result, {row.task_id: before})["ok"] != free:
+        if every.stands(apply_moves(program, result, {row.task_id: before})) != free:
             out.append(f"{row.task_id} on {row.start}: the reason {item.cause_code} is false")
     return out
 

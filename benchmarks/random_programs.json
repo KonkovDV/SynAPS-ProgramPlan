@@ -22,7 +22,8 @@
     "reasons": 126,
     "risk_gives_plan": 238,
     "search_steps": 126212,
-    "searched": 298
+    "searched": 298,
+    "verdicts": 298
    },
    "first": {
     "optimal": 5,
@@ -32,7 +33,8 @@
     "reasons": 2,
     "risk_gives_plan": 5,
     "search_steps": 1403,
-    "searched": 5
+    "searched": 5,
+    "verdicts": 5
    }
   },
   {
@@ -54,7 +56,8 @@
     "reasons": 23,
     "risk_gives_plan": 37,
     "search_steps": 75208,
-    "searched": 50
+    "searched": 50,
+    "verdicts": 50
    },
    "first": {
     "infeasible": 2,
@@ -65,7 +68,8 @@
     "reasons": 3,
     "risk_gives_plan": 3,
     "search_steps": 16334,
-    "searched": 5
+    "searched": 5,
+    "verdicts": 5
    }
   },
   {
@@ -88,7 +92,8 @@
     "reasons": 87,
     "risk_gives_plan": 122,
     "search_steps": 116382,
-    "searched": 149
+    "searched": 149,
+    "verdicts": 149
    },
    "first": {
     "infeasible": 1,
@@ -99,7 +104,8 @@
     "reasons": 2,
     "risk_gives_plan": 4,
     "search_steps": 5930,
-    "searched": 5
+    "searched": 5,
+    "verdicts": 5
    }
   },
   {
@@ -122,7 +128,8 @@
     "reasons": 47,
     "risk_gives_plan": 65,
     "search_steps": 200472,
-    "searched": 99
+    "searched": 99,
+    "verdicts": 99
    },
    "first": {
     "infeasible": 1,
@@ -133,7 +140,8 @@
     "reasons": 5,
     "risk_gives_plan": 4,
     "search_steps": 1597,
-    "searched": 5
+    "searched": 5,
+    "verdicts": 5
    }
   },
   {
@@ -157,7 +165,8 @@
     "risk_gives_plan": 79,
     "search_steps": 544506,
     "searched": 99,
-    "too_many_plans": 1
+    "too_many_plans": 1,
+    "verdicts": 100
    },
    "first": {
     "optimal": 5,
@@ -167,7 +176,8 @@
     "reasons": 6,
     "risk_gives_plan": 5,
     "search_steps": 19005,
-    "searched": 5
+    "searched": 5,
+    "verdicts": 5
    }
   },
   {
@@ -189,7 +199,8 @@
     "read_back": 220,
     "risk_gives_plan": 220,
     "search_steps": 264533,
-    "searched": 299
+    "searched": 299,
+    "verdicts": 299
    },
    "first": {
     "optimal": 5,
@@ -198,7 +209,90 @@
     "read_back": 5,
     "risk_gives_plan": 5,
     "search_steps": 2271,
-    "searched": 5
+    "searched": 5,
+    "verdicts": 5
+   }
+  },
+  {
+   "name": "варианты плана",
+   "small": true,
+   "objective": "finish",
+   "force": {
+    "tasks": 3,
+    "refs": true
+   },
+   "reserve": null,
+   "first_seed": 2060000,
+   "seeds": 200,
+   "counts": {
+    "balance": 152,
+    "infeasible": 113,
+    "optimal": 548,
+    "priority": 43,
+    "programs": 200,
+    "proven_by_both": 661,
+    "read_back": 548,
+    "reasons": 233,
+    "risk_gives_plan": 548,
+    "search_steps": 125039,
+    "searched": 661,
+    "verdicts": 661
+   },
+   "first": {
+    "balance": 4,
+    "infeasible": 4,
+    "optimal": 16,
+    "priority": 2,
+    "programs": 5,
+    "proven_by_both": 20,
+    "read_back": 16,
+    "reasons": 11,
+    "risk_gives_plan": 16,
+    "search_steps": 3008,
+    "searched": 20,
+    "verdicts": 20
+   }
+  },
+  {
+   "name": "варианты с переналадкой, режимами и вехами",
+   "small": true,
+   "objective": "finish",
+   "force": {
+    "tasks": 3,
+    "refs": true,
+    "changeover": true,
+    "modes": true,
+    "events": true
+   },
+   "reserve": null,
+   "first_seed": 2070000,
+   "seeds": 100,
+   "counts": {
+    "balance": 80,
+    "infeasible": 56,
+    "optimal": 273,
+    "priority": 17,
+    "programs": 100,
+    "proven_by_both": 329,
+    "read_back": 273,
+    "reasons": 130,
+    "risk_gives_plan": 273,
+    "search_steps": 135001,
+    "searched": 329,
+    "verdicts": 329
+   },
+   "first": {
+    "balance": 4,
+    "infeasible": 2,
+    "optimal": 13,
+    "programs": 5,
+    "proven_by_both": 15,
+    "read_back": 13,
+    "reasons": 6,
+    "risk_gives_plan": 13,
+    "search_steps": 11553,
+    "searched": 15,
+    "verdicts": 15
    }
   },
   {
@@ -216,7 +310,8 @@
     "proven_by_both": 246,
     "read_back": 207,
     "reasons": 256,
-    "risk_gives_plan": 207
+    "risk_gives_plan": 207,
+    "verdicts": 246
    },
    "first": {
     "optimal": 4,
@@ -224,7 +319,8 @@
     "proven_by_both": 4,
     "read_back": 4,
     "reasons": 1,
-    "risk_gives_plan": 4
+    "risk_gives_plan": 4,
+    "verdicts": 4
    }
   },
   {
@@ -245,7 +341,8 @@
     "proven_by_both": 147,
     "read_back": 127,
     "reasons": 280,
-    "risk_gives_plan": 127
+    "risk_gives_plan": 127,
+    "verdicts": 147
    },
    "first": {
     "infeasible": 2,
@@ -254,7 +351,8 @@
     "proven_by_both": 5,
     "read_back": 3,
     "reasons": 9,
-    "risk_gives_plan": 3
+    "risk_gives_plan": 3,
+    "verdicts": 5
    }
   },
   {
@@ -274,7 +372,8 @@
     "proven_by_both": 149,
     "read_back": 127,
     "reasons": 170,
-    "risk_gives_plan": 127
+    "risk_gives_plan": 127,
+    "verdicts": 149
    },
    "first": {
     "infeasible": 2,
@@ -283,7 +382,8 @@
     "proven_by_both": 5,
     "read_back": 3,
     "reasons": 4,
-    "risk_gives_plan": 3
+    "risk_gives_plan": 3,
+    "verdicts": 5
    }
   },
   {
@@ -303,14 +403,16 @@
     "programs": 149,
     "proven_by_both": 149,
     "read_back": 133,
-    "risk_gives_plan": 133
+    "risk_gives_plan": 133,
+    "verdicts": 149
    },
    "first": {
     "optimal": 5,
     "programs": 5,
     "proven_by_both": 5,
     "read_back": 5,
-    "risk_gives_plan": 5
+    "risk_gives_plan": 5,
+    "verdicts": 5
    }
   },
   {
@@ -327,7 +429,9 @@
     "programs": 149,
     "proven_by_both": 149,
     "read_back": 133,
-    "risk_gives_plan": 133
+    "reasons": 185,
+    "risk_gives_plan": 133,
+    "verdicts": 149
    },
    "first": {
     "infeasible": 2,
@@ -335,21 +439,26 @@
     "programs": 5,
     "proven_by_both": 5,
     "read_back": 3,
-    "risk_gives_plan": 3
+    "reasons": 4,
+    "risk_gives_plan": 3,
+    "verdicts": 5
    }
   }
  ],
  "total": {
-  "infeasible": 347,
-  "optimal": 1488,
-  "programs": 1835,
-  "proven_by_both": 1835,
-  "read_back": 1488,
-  "reasons": 1120,
-  "risk_gives_plan": 1488,
-  "search_steps": 1327313,
-  "searched": 994,
-  "too_many_plans": 1
+  "balance": 232,
+  "infeasible": 516,
+  "optimal": 2309,
+  "priority": 60,
+  "programs": 2135,
+  "proven_by_both": 2825,
+  "read_back": 2309,
+  "reasons": 1668,
+  "risk_gives_plan": 2309,
+  "search_steps": 1587353,
+  "searched": 1984,
+  "too_many_plans": 1,
+  "verdicts": 2825
  },
  "disagreements": []
 }

@@ -269,9 +269,11 @@ def run_scenarios(
         )
         plans.append(_named_for_what_it_holds(stable))
         if base.outcome.ok and base.tasks:
-            finish = max(row.end_index for row in base.tasks if row.task_id in _active(program))
-            cap = int(finish * (1 + epsilon)) + 1
-            caps = dict.fromkeys(_active(program), cap)
+            # Working days from the status date to the end of the last day of A, and what the share adds.
+            opens = {task.id: int(task.opens_day) for task in program.tasks if task.id in _active(program)}
+            finish = max(row.end_index + opens[row.task_id] for row in base.tasks if row.task_id in opens)
+            cap = finish + int(finish * epsilon + 1e-9)
+            caps = {task_id: cap - day for task_id, day in opens.items()}
             balanced = plan(
                 program,
                 stable_config,
