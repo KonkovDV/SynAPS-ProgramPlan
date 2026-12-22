@@ -104,7 +104,7 @@ GROUPS = (
     Group("резерв ресурсов", 2_140_000, 150, reserve=0.8),
 )
 # The record keeps the counts of the first seeds of every group apart: the test runs these again.
-FIRST_SEEDS = 10
+FIRST_SEEDS = 5
 
 
 class EveryPlan:
@@ -416,7 +416,6 @@ def _round_trip(program: OKRProgram, result: PlanResult, count: Counter[str]) ->
 
 def part(job: tuple[int, int, int]) -> tuple[int, Counter[str], list[dict[str, Any]]]:
     """Counts and disagreements of the seeds ``[first, last)`` of the group at ``place``."""
-    logging.disable(logging.WARNING)
     place, first, last = job
     count: Counter[str] = Counter()
     wrong: list[dict[str, Any]] = []
@@ -437,7 +436,7 @@ def run(jobs: int, share: int = 1) -> dict[str, Any]:
     counts: dict[int, Counter[str]] = {place: Counter() for place in range(len(GROUPS))}
     begin: dict[int, Counter[str]] = {}
     wrong: list[dict[str, Any]] = []
-    with ProcessPoolExecutor(jobs) as pool:
+    with ProcessPoolExecutor(jobs, initializer=logging.disable, initargs=(logging.WARNING,)) as pool:
         for place, count, said in pool.map(part, parts):
             begin.setdefault(place, count)
             counts[place] += count

@@ -25,15 +25,14 @@
     "searched": 298
    },
    "first": {
-    "infeasible": 1,
-    "optimal": 9,
-    "programs": 10,
-    "proven_by_both": 10,
-    "read_back": 9,
-    "reasons": 3,
-    "risk_gives_plan": 9,
-    "search_steps": 1681,
-    "searched": 10
+    "optimal": 5,
+    "programs": 5,
+    "proven_by_both": 5,
+    "read_back": 5,
+    "reasons": 2,
+    "risk_gives_plan": 5,
+    "search_steps": 1403,
+    "searched": 5
    }
   },
   {
@@ -58,15 +57,15 @@
     "searched": 50
    },
    "first": {
-    "infeasible": 3,
-    "optimal": 7,
-    "programs": 10,
-    "proven_by_both": 10,
-    "read_back": 7,
-    "reasons": 7,
-    "risk_gives_plan": 7,
-    "search_steps": 26244,
-    "searched": 10
+    "infeasible": 2,
+    "optimal": 3,
+    "programs": 5,
+    "proven_by_both": 5,
+    "read_back": 3,
+    "reasons": 3,
+    "risk_gives_plan": 3,
+    "search_steps": 16334,
+    "searched": 5
    }
   },
   {
@@ -92,15 +91,15 @@
     "searched": 149
    },
    "first": {
-    "infeasible": 2,
-    "optimal": 8,
-    "programs": 10,
-    "proven_by_both": 10,
-    "read_back": 8,
-    "reasons": 4,
-    "risk_gives_plan": 8,
-    "search_steps": 24629,
-    "searched": 10
+    "infeasible": 1,
+    "optimal": 4,
+    "programs": 5,
+    "proven_by_both": 5,
+    "read_back": 4,
+    "reasons": 2,
+    "risk_gives_plan": 4,
+    "search_steps": 5930,
+    "searched": 5
    }
   },
   {
@@ -126,15 +125,15 @@
     "searched": 99
    },
    "first": {
-    "infeasible": 3,
-    "optimal": 7,
-    "programs": 10,
-    "proven_by_both": 10,
-    "read_back": 7,
+    "infeasible": 1,
+    "optimal": 4,
+    "programs": 5,
+    "proven_by_both": 5,
+    "read_back": 4,
     "reasons": 5,
-    "risk_gives_plan": 7,
-    "search_steps": 3086,
-    "searched": 10
+    "risk_gives_plan": 4,
+    "search_steps": 1597,
+    "searched": 5
    }
   },
   {
@@ -161,14 +160,14 @@
     "too_many_plans": 1
    },
    "first": {
-    "optimal": 10,
-    "programs": 10,
-    "proven_by_both": 10,
-    "read_back": 10,
-    "reasons": 15,
-    "risk_gives_plan": 10,
-    "search_steps": 23118,
-    "searched": 10
+    "optimal": 5,
+    "programs": 5,
+    "proven_by_both": 5,
+    "read_back": 5,
+    "reasons": 6,
+    "risk_gives_plan": 5,
+    "search_steps": 19005,
+    "searched": 5
    }
   },
   {
@@ -193,13 +192,13 @@
     "searched": 299
    },
    "first": {
-    "optimal": 10,
-    "programs": 10,
-    "proven_by_both": 10,
-    "read_back": 10,
-    "risk_gives_plan": 10,
-    "search_steps": 5846,
-    "searched": 10
+    "optimal": 5,
+    "programs": 5,
+    "proven_by_both": 5,
+    "read_back": 5,
+    "risk_gives_plan": 5,
+    "search_steps": 2271,
+    "searched": 5
    }
   },
   {
@@ -220,13 +219,12 @@
     "risk_gives_plan": 207
    },
    "first": {
-    "infeasible": 1,
-    "optimal": 8,
-    "programs": 9,
-    "proven_by_both": 9,
-    "read_back": 8,
-    "reasons": 6,
-    "risk_gives_plan": 8
+    "optimal": 4,
+    "programs": 4,
+    "proven_by_both": 4,
+    "read_back": 4,
+    "reasons": 1,
+    "risk_gives_plan": 4
    }
   },
   {
@@ -251,12 +249,12 @@
    },
    "first": {
     "infeasible": 2,
-    "optimal": 8,
-    "programs": 10,
-    "proven_by_both": 10,
-    "read_back": 8,
-    "reasons": 19,
-    "risk_gives_plan": 8
+    "optimal": 3,
+    "programs": 5,
+    "proven_by_both": 5,
+    "read_back": 3,
+    "reasons": 9,
+    "risk_gives_plan": 3
    }
   },
   {
@@ -279,13 +277,13 @@
     "risk_gives_plan": 127
    },
    "first": {
-    "infeasible": 3,
-    "optimal": 7,
-    "programs": 10,
-    "proven_by_both": 10,
-    "read_back": 7,
-    "reasons": 13,
-    "risk_gives_plan": 7
+    "infeasible": 2,
+    "optimal": 3,
+    "programs": 5,
+    "proven_by_both": 5,
+    "read_back": 3,
+    "reasons": 4,
+    "risk_gives_plan": 3
    }
   },
   {
@@ -308,11 +306,11 @@
     "risk_gives_plan": 133
    },
    "first": {
-    "optimal": 10,
-    "programs": 10,
-    "proven_by_both": 10,
-    "read_back": 10,
-    "risk_gives_plan": 10
+    "optimal": 5,
+    "programs": 5,
+    "proven_by_both": 5,
+    "read_back": 5,
+    "risk_gives_plan": 5
    }
   },
   {
@@ -333,11 +331,11 @@
    },
    "first": {
     "infeasible": 2,
-    "optimal": 8,
-    "programs": 10,
-    "proven_by_both": 10,
-    "read_back": 8,
-    "risk_gives_plan": 8
+    "optimal": 3,
+    "programs": 5,
+    "proven_by_both": 5,
+    "read_back": 3,
+    "risk_gives_plan": 3
    }
   }
  ],
