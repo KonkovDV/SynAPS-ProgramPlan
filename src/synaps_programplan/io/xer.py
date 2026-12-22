@@ -30,7 +30,7 @@ from datetime import date
 from pathlib import Path
 
 from synaps_programplan.io import number
-from synaps_programplan.io.mspdi import ImportedProject, ImportReport
+from synaps_programplan.io.imported import ImportedProject, ImportReport
 from synaps_programplan.model import (
     FTE_UNITS,
     Demand,

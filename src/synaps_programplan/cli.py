@@ -32,8 +32,9 @@ from synaps_programplan.evidence import fingerprint
 from synaps_programplan.explanations import attach_counterfactuals, explain, infeasibility_witness
 from synaps_programplan.io import file_sha256, load_plan, load_program, save_plan, save_program
 from synaps_programplan.io.excel import TEMPLATE_SHEETS, read_excel, write_template
+from synaps_programplan.io.imported import ImportReport
 from synaps_programplan.io.mpp import read_mpp
-from synaps_programplan.io.mspdi import ImportReport, read_mspdi, write_plan_mspdi
+from synaps_programplan.io.mspdi import read_mspdi, write_plan_mspdi
 from synaps_programplan.io.plan_excel import write_plan_excel
 from synaps_programplan.io.xer import read_xer
 from synaps_programplan.journal import read_journal, verify_journal

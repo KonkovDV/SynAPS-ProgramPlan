@@ -16,7 +16,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from synaps_programplan.io.mspdi import ImportedProject, ImportReport
+from synaps_programplan.io.imported import ImportedProject, ImportReport
+from synaps_programplan.io.mspdi import elapsed_days
 from synaps_programplan.model import (
     FTE_UNITS,
     Demand,
@@ -339,6 +340,7 @@ def _exact_days(duration: Any, minutes_per_day: float) -> tuple[float, bool]:
         return 0.0, False
     unit = str(duration.getUnits())
     amount = float(duration.getDuration())
+    elapsed = unit.startswith("e")
     per_unit = {
         "d": minutes_per_day,
         "w": minutes_per_day * 5,
@@ -346,12 +348,9 @@ def _exact_days(duration: Any, minutes_per_day: float) -> tuple[float, bool]:
         "y": minutes_per_day * 250,
     }.get(unit, _MINUTES.get(unit))
     if per_unit is None:
-        return 0.0, unit.startswith("e")
-    days = amount * per_unit / minutes_per_day
-    elapsed = unit.startswith("e")
-    if elapsed:
-        days *= 5 / 7
-    return days, elapsed
+        return 0.0, elapsed
+    minutes = amount * per_unit
+    return (elapsed_days(minutes) if elapsed else minutes / minutes_per_day), elapsed
 
 
 def _py_date(value: Any) -> date | None:

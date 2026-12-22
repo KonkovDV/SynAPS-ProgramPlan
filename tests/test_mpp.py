@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from synaps_programplan.io.imported import ImportReport
 from synaps_programplan.io.mpp import read_mpp
 from synaps_programplan.io.mspdi import read_mspdi
 from synaps_programplan.model import DependencyType, TaskKind
@@ -51,3 +52,16 @@ def test_mpx_roundtrip_keeps_tasks_links_and_resources(tmp_path: Path) -> None:
     assert imported.dependencies[0].type is DependencyType.FS
     assert imported.resources[0].capacity_units == 10
     assert imported.tasks[0].demands[0].units == 10
+
+
+def test_elapsed_time_counts_round_the_clock_in_both_readers(tmp_path: Path) -> None:
+    # Ten elapsed days are ten dates, 7.14 working days: not the thirty eight-hour days in 240 hours.
+    text = _XML.replace("PT24H0M0S</Duration>", "PT240H0M0S</Duration><DurationFormat>8</DurationFormat>")
+    text = text.replace("<LinkLag>0</LinkLag><LagFormat>7<", "<LinkLag>144000</LinkLag><LagFormat>8<")
+    xml = tmp_path / "okr.xml"
+    xml.write_text(text, encoding="utf-8")
+    for read in (read_mpp, read_mspdi):
+        report = ImportReport()
+        imported = read(xml, code="okr1", report=report)
+        assert imported.tasks[0].duration_wd == 7 and imported.dependencies[0].lag_wd == 7
+        assert {loss.code for loss in report.losses} == {"ELAPSED_DURATION", "ELAPSED_LAG"}

@@ -22,13 +22,13 @@ from __future__ import annotations
 import math
 import re
 import xml.etree.ElementTree as ET  # noqa: S405 - used for writing; parsing goes through defusedxml
-from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
 from defusedxml import ElementTree as SafeET
 
 from synaps_programplan.io import number, xml_text
+from synaps_programplan.io.imported import ImportedProject, ImportReport
 from synaps_programplan.model import (
     FTE_UNITS,
     Demand,
@@ -50,81 +50,6 @@ _LINK = {"0": DependencyType.FF, "1": DependencyType.FS, "2": DependencyType.SF,
 _ELAPSED_FORMATS = {"4", "6", "8", "10", "12", "36", "38", "40", "42", "44"}
 _PERCENT_FORMATS = {"19", "20"}
 _DURATION = re.compile(r"^-?PT(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?$")
-
-
-@dataclass
-class ImportedProject:
-    code: str
-    name: str
-    tasks: list[Task]
-    wbs: list[WBSNode]
-    dependencies: list[Dependency]
-    resources: list[Resource]
-    status_date: date | None
-    start: date | None
-    finish: date | None
-    source_hash: str = ""
-
-
-@dataclass(frozen=True)
-class ImportLoss:
-    """One thing the import did not carry across unchanged."""
-
-    code: str
-    object_id: str
-    action: str
-    message: str
-
-    def as_dict(self) -> dict[str, str]:
-        return {
-            "code": self.code,
-            "object_id": self.object_id,
-            "action": self.action,
-            "message": self.message,
-        }
-
-
-@dataclass
-class ImportReport:
-    notes: list[str] = field(default_factory=list)
-    losses: list[ImportLoss] = field(default_factory=list)
-
-    def note(
-        self,
-        text: str,
-        *,
-        code: str = "NOTE",
-        object_id: str = "",
-        action: str = "info",
-    ) -> None:
-        """``action`` is ``skipped``, ``approximated``, ``clamped`` or ``info``.
-
-        Only ``info`` is allowed through ``--strict``. The others are losses.
-        """
-        self.notes.append(text)
-        self.losses.append(ImportLoss(code=code, object_id=object_id, action=action, message=text))
-
-    def rounded(
-        self,
-        exact: float,
-        value: int,
-        *,
-        label: str,
-        object_id: str,
-        unit: str = "раб. дн.",
-        code: str = "DURATION_ROUNDED",
-    ) -> None:
-        """Record that ``exact`` was stored as ``value``. A value that is already whole is no loss."""
-        if abs(exact - value) > 1e-9:
-            self.note(
-                f"{object_id}: {label} {exact:g} {unit} округлено до {value} {unit}",
-                code=code,
-                object_id=object_id,
-                action="approximated",
-            )
-
-    def blocking(self) -> list[ImportLoss]:
-        return [item for item in self.losses if item.action != "info"]
 
 
 def _q(tag: str) -> str:
@@ -153,6 +78,11 @@ def duration_minutes(value: str | None) -> float:
     if not math.isfinite(total):
         raise ValueError(f"MSPDI duration {value[:40]!r} is too long")
     return -total if value.startswith("-") else total
+
+
+def elapsed_days(minutes: float) -> float:
+    """Working days in elapsed time: it runs round the clock, and five dates of seven are working days."""
+    return minutes / 1440 * 5 / 7
 
 
 def read_mspdi(
@@ -243,7 +173,8 @@ def _task(
     task_id = f"{prefix}{uid}"
     name = _text(node, "Name") or task_id
     minutes = duration_minutes(_text(node, "Duration"))
-    exact_duration = minutes / minutes_per_day
+    elapsed = _text(node, "DurationFormat") in _ELAPSED_FORMATS
+    exact_duration = elapsed_days(minutes) if elapsed else minutes / minutes_per_day
     duration = round(exact_duration)
     milestone = _text(node, "Milestone") == "1" or minutes == 0
     if milestone:
@@ -253,6 +184,13 @@ def _task(
         report.note(
             f"{task_id}: длительность < 1 раб. дня округлена до 1",
             code="DURATION_ROUNDED",
+            object_id=task_id,
+            action="approximated",
+        )
+    elif elapsed:
+        report.note(
+            f"{task_id}: календарная длительность приближена рабочими днями ({duration})",
+            code="ELAPSED_DURATION",
             object_id=task_id,
             action="approximated",
         )
@@ -272,9 +210,12 @@ def _task(
     if status is TaskStatus.IN_PROGRESS:
         remaining_minutes = duration_minutes(_text(node, "RemainingDuration"))
         if remaining_minutes:
-            exact_remaining = remaining_minutes / minutes_per_day
+            exact_remaining = (
+                elapsed_days(remaining_minutes) if elapsed else remaining_minutes / minutes_per_day
+            )
             remaining = max(1, round(exact_remaining))
-            report.rounded(exact_remaining, remaining, label="остаток", object_id=task_id)
+            if not elapsed:
+                report.rounded(exact_remaining, remaining, label="остаток", object_id=task_id)
         actual_finish = None
     constraint = _text(node, "ConstraintType") or "0"
     constraint_date = _date(_text(node, "ConstraintDate"))
@@ -383,10 +324,8 @@ def _links(
             lag = round(exact_lag)
             report.rounded(exact_lag, lag, label="задержка", object_id=f"{src}->{dst}")
         else:
-            exact_lag = lag_raw / 10 / minutes_per_day
-            lag = round(exact_lag)
             if lag_format in _ELAPSED_FORMATS:
-                lag = round(lag * 5 / 7)
+                lag = round(elapsed_days(lag_raw / 10))
                 report.note(
                     f"{src}->{dst}: календарный лаг приближён рабочими днями ({lag})",
                     code="ELAPSED_LAG",
@@ -394,6 +333,8 @@ def _links(
                     action="approximated",
                 )
             else:
+                exact_lag = lag_raw / 10 / minutes_per_day
+                lag = round(exact_lag)
                 report.rounded(exact_lag, lag, label="задержка", object_id=f"{src}->{dst}")
         out.append(Dependency(src_task_id=src, dst_task_id=dst, type=kind, lag_wd=lag))
     return out

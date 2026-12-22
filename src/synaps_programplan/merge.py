@@ -3,6 +3,8 @@
 * every imported file becomes one OKR project (ids are prefixed by its code);
 * resources with the same normalised name are one shared resource: that is
   exactly where cross-project overloads come from;
+* the days off that every plan states go into the calendar of the program, leave and
+  repair of a resource into its closures (``availability``);
 * cross-project links come from a separate table (CSV), because separate
   MS Project files cannot reference each other's tasks reliably.
 """
@@ -16,10 +18,11 @@ from datetime import date, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from synaps_programplan.io.mspdi import ImportedProject, ImportLoss
+from synaps_programplan.availability import closures, program_calendar
+from synaps_programplan.io.imported import ImportedProject, ImportReport
 from synaps_programplan.model import (
     Calendar,
-    CalendarBase,
+    CapacityException,
     Demand,
     Dependency,
     DependencySource,
@@ -30,15 +33,14 @@ from synaps_programplan.model import (
     Provenance,
     ProvenanceKind,
     Resource,
+    Task,
 )
 
 
 @dataclass
-class MergeReport:
+class MergeReport(ImportReport):
     shared_resources: dict[str, list[str]] = field(default_factory=dict)
     capacity_conflicts: list[str] = field(default_factory=list)
-    notes: list[str] = field(default_factory=list)
-    losses: list[ImportLoss] = field(default_factory=list)
 
 
 def normalise(name: str) -> str:
@@ -59,6 +61,7 @@ def merge_projects(
     links: list[Dependency] | None = None,
     provenance: Provenance | None = None,
     aliases: dict[str, str] | None = None,
+    resource_calendars: bool = True,
 ) -> tuple[OKRProgram, MergeReport]:
     report = MergeReport()
     shared: dict[str, Resource] = {}
@@ -71,15 +74,10 @@ def merge_projects(
             key = normalise(agreed_name or resource.name)
             display = agreed_name or resource.name
             if agreed_name and normalise(resource.name) != key:
-                message = f"{project.code}: «{resource.name}» сопоставлено с «{display}»"
-                report.notes.append(message)
-                report.losses.append(
-                    ImportLoss(
-                        code="ALIAS_APPLIED",
-                        object_id=resource.name,
-                        action="info",
-                        message=message,
-                    )
+                report.note(
+                    f"{project.code}: «{resource.name}» сопоставлено с «{display}»",
+                    code="ALIAS_APPLIED",
+                    object_id=resource.name,
                 )
             existing = shared.get(key)
             if existing is None:
@@ -119,15 +117,11 @@ def merge_projects(
     known = {task.id for task in tasks}
     for link in links or []:
         if link.src_task_id not in known or link.dst_task_id not in known:
-            message = f"межпроектная связь {link.src_task_id}->{link.dst_task_id}: работа не найдена"
-            report.notes.append(message)
-            report.losses.append(
-                ImportLoss(
-                    code="CROSS_LINK_MISSING",
-                    object_id=f"{link.src_task_id}->{link.dst_task_id}",
-                    action="skipped",
-                    message=message,
-                )
+            report.note(
+                f"межпроектная связь {link.src_task_id}->{link.dst_task_id}: работа не найдена",
+                code="CROSS_LINK_MISSING",
+                object_id=f"{link.src_task_id}->{link.dst_task_id}",
+                action="skipped",
             )
             continue
         dependencies.append(link)
@@ -136,25 +130,58 @@ def merge_projects(
     status = _status_date(projects, status_date, min(starts), report)
     finishes = [p.finish for p in projects if p.finish] or [max(starts)]
     horizon = horizon_end or date(max(*finishes, status).year + 3, 12, 28)
+    # Plans are often merged before the first of them starts.
+    first = min(*starts, status)
+    calendar = program_calendar(projects, first, horizon, report, calendar_id="ru")
+    by_id = {row.id: row for row in sorted(shared.values(), key=lambda row: row.id)}
     program = OKRProgram(
         program=Program(
             id=program_id,
             name=name,
             calendar_id="ru",
-            # Plans are often merged before the first of them starts.
-            horizon_start=min(*starts, status),
+            horizon_start=first,
             horizon_end=horizon,
             status_date=status,
         ),
-        calendars=[Calendar(id="ru", base=CalendarBase.RU_PRODUCTION)],
+        calendars=[calendar],
         projects=[Project(id=p.code, code=p.code, name=p.name) for p in projects],
         wbs=wbs,
         tasks=tasks,
         dependencies=dependencies,
-        resources=sorted({r.id: r for r in shared.values()}.values(), key=lambda r: r.id),
+        resources=list(by_id.values()),
+        capacity_exceptions=_closures(
+            projects, remap, by_id, tasks, calendar, first, horizon, report, kept=resource_calendars
+        ),
         provenance=provenance or Provenance(kind=ProvenanceKind.EXPERIMENT, source="mspdi merge"),
     )
     return program, report
+
+
+def _closures(
+    projects: list[ImportedProject],
+    remap: dict[str, str],
+    resources: dict[str, Resource],
+    tasks: list[Task],
+    calendar: Calendar,
+    first: date,
+    last: date,
+    report: MergeReport,
+    *,
+    kept: bool,
+) -> list[CapacityException]:
+    if kept:
+        return closures(projects, remap, resources, tasks, calendar, first, last, report)
+    left_out = closures(projects, remap, resources, tasks, calendar, first, last, ImportReport())
+    if left_out:
+        owners = len({row.resource_id for row in left_out})
+        report.note(
+            f"по ключу --no-resource-calendars не перенесены дни, когда ресурсы недоступны: ресурсов {owners}, "
+            f"периодов {len(left_out)}. План может занять их в отпуске и в ремонте",
+            code="RESOURCE_CALENDARS_SKIPPED",
+            object_id="program",
+            action="skipped",
+        )
+    return []
 
 
 def _status_date(
@@ -189,13 +216,12 @@ def _status_date(
         return first
     finished = [task.actual_finish for project in projects for task in project.tasks if task.actual_finish]
     status = max(first, max(facts)[0], *(day + timedelta(days=1) for day in finished))
-    message = (
+    report.note(
         f"дата статуса в файлах не указана: по последнему факту ({max(facts)[1]}) взята {status:%d.%m.%Y}; "
-        "другую задаёт ключ --status-date"
-    )
-    report.notes.append(message)
-    report.losses.append(
-        ImportLoss(code="STATUS_DATE_ASSUMED", object_id="program", action="approximated", message=message)
+        "другую задаёт ключ --status-date",
+        code="STATUS_DATE_ASSUMED",
+        object_id="program",
+        action="approximated",
     )
     return status
 
@@ -207,18 +233,11 @@ def _note_similar_names(shared: dict[str, Resource], report: MergeReport) -> Non
         for right in keys[index + 1 :]:
             if SequenceMatcher(None, left, right).ratio() < 0.86:
                 continue
-            message = (
+            report.note(
                 f"похожие ресурсы «{shared[left].name}» и «{shared[right].name}» "
-                "не объединены: добавьте строку в таблицу соответствий"
-            )
-            report.notes.append(message)
-            report.losses.append(
-                ImportLoss(
-                    code="SIMILAR_RESOURCE",
-                    object_id=f"{shared[left].id}|{shared[right].id}",
-                    action="info",
-                    message=message,
-                )
+                "не объединены: добавьте строку в таблицу соответствий",
+                code="SIMILAR_RESOURCE",
+                object_id=f"{shared[left].id}|{shared[right].id}",
             )
 
 
